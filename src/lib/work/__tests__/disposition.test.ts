@@ -73,7 +73,7 @@ describe('releaseTicket', () => {
   })
   it('holds with the named blocker and logs it', async () => {
     const t: Record<string, any>[] = [claimed()]
-    expect(await releaseTicket(fakeDb(t), 'p', 'claude', { hold: true, result: 'waits on council #1722 merging' })).toMatchObject({ ok: true })
+    expect(await releaseTicket(fakeDb(t), 'p', 'claude', { hold: true, holdReason: 'owner-choice', result: 'waits on council #1722 merging' })).toMatchObject({ ok: true })
     expect(t[0]).toMatchObject({ state: 'held' })
     expect((t[0].basis as { hold: { reason: string } }).hold.reason).toMatch(/1722/)
   })
@@ -87,6 +87,11 @@ describe('releaseTicket', () => {
     expect(t[1].basis).toMatchObject({ parent: 'p', move: 'clean up', quest: 'Dress the village', part: 1, of: 3 })
     expect(String(t[1].brief)).toMatch(/done: the harness is in the kit store/)
     expect(t[1].sourceKey).toBe('split:p:1')
+  })
+  it('refuses a hold that names neither what it waits on nor why it waits on nothing', async () => {
+    const t: Record<string, any>[] = [claimed()]
+    expect(await releaseTicket(fakeDb(t), 'p', 'claude', { hold: true, result: 'waits on council #1722 merging' })).toMatchObject({ ok: false, status: 400 })
+    expect(t[0]).toMatchObject({ state: 'claimed' })
   })
   it('keeps one lane from releasing another lane\'s ticket', async () => {
     expect(await releaseTicket(fakeDb([claimed()]), 'p', 'freebuff', { hold: true, result: 'waits on council #1722 merging' })).toMatchObject({ ok: false, status: 403 })

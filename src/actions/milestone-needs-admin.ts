@@ -54,7 +54,7 @@ export async function listCampaignMilestonesForSteward(campaignRef: string): Pro
   if (!gate.ok) return { ok: false, error: gate.error }
 
   const milestones = await db.campaignMilestone.findMany({
-    where: { campaignRef: ref },
+    where: { campaignRef: ref, milestoneKind: 'numeric' },
     orderBy: { createdAt: 'asc' },
     select: {
       id: true,
@@ -94,7 +94,7 @@ export async function createMilestoneNeed(raw: unknown): Promise<CreateMilestone
 
   // Milestone must belong to this campaignRef.
   const milestone = await db.campaignMilestone.findFirst({
-    where: { id: milestoneId, campaignRef: campaignRef.trim() },
+    where: { id: milestoneId, campaignRef: campaignRef.trim(), milestoneKind: 'numeric' },
     select: { id: true },
   })
   if (!milestone) return { ok: false, error: 'Milestone not found for this campaign.' }

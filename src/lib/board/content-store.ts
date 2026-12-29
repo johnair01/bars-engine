@@ -58,6 +58,9 @@ const ALLOWED = [
   /** A strand's callsheet (its signed stages and its NEXT steps) and the floors a place owes (pipeline-mcp, 2026-11-13):
    * the pipeline door's brief and status read them. Top-level callsheets only; a round's files are allowed above. */
   /^council\/callsheets\/[A-Za-z0-9._-]+\.md$/i,
+  /** A strand's pipeline artifacts (its game frame, its roles), one folder per strand, at most one folder deeper.
+   * pipeline_status names them. Keep in step with six-faces-council board/push_content.py. */
+  /^council\/callsheets\/pipeline\/[A-Za-z0-9._-]+\/([A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+\.md$/,
   /^council\/look\/floors\.json$/,
   /** A look's reference frames and the recipe that regenerates them (2026-11-09): the pictures a look was drawn
    * against. Served only to the owner or a council session, never at /board/stills. */
@@ -293,6 +296,11 @@ export async function readText(path: string): Promise<string | null> {
   const t = await new Response(f.body).text()
   if (f.sha) { if (texts.size > 200) texts.clear(); texts.set(f.sha, t) }
   return t
+}
+
+/** Every path pushed under a folder, at any depth, sorted. The store only. */
+export async function listPaths(folder: string): Promise<string[]> {
+  return Object.keys((await manifest()).files).filter(p => p.startsWith(folder) && allowedPath(p)).sort()
 }
 
 /** The file names pushed under a folder (`council/ledger/`), as the GitHub contents listing used to give them. */

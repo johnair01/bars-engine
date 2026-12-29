@@ -62,7 +62,7 @@ title/description, `visibility: 'private'`, `creatorId` owner, and `rootId` poin
 string is the revision: every tend is a conditional update on it and every new-round insert is fenced on the previous
 round's unchanged revision. The native birth coin comes from existing `mintBarVibulon` in the same transaction as the
 unique initial insert. A prior `bar_mint` mark prevents a second birth coin. No separate chat table or persistence layer
-stores play state.
+stores new play state. Existing owner-private BetweenPrivate play rows remain untouched. If a player reopens an old game before deliberate migration, its valid event history is read for them and mutation is refused; missing, duplicate or damaged history is not replaced by a blank native BAR.
 
 `by` keeps owner-only executor provenance, is never shown in an answer or included in the digest, so two clients show the
 same bytes. Optional `goalId`/`campaignId` bind onto the native row (`lensGoalId`, `campaignRef`) when present. No raw
@@ -71,6 +71,8 @@ with `round`; after a refined outcome, `new_bar` starts another native BAR while
 
 `MCP_PRIVATE_BAR_KEY` is a separately managed stable 32-byte key encoded as 64 hex digits. Do not rotate it without a
 recovery/migration plan. Shared or publicized native BAR rows are refused by this seam.
+
+For a carried Commons NPC seed, the deterministic native seed id is the game id and the very same CustomBar row is planted. The source row's owner, private status, quest provenance, unplanted state and selected campaign plot are fenced at the first transaction. Original title, intention, metadata and attachments remain. Sources cannot be replanted, retargeted, or duplicated via new_bar. The authenticated Commons route exposes only owned seed projection, actual attachable campaign choices and offered native actions, not a raw private event history. An EA settlement remains distinct from a legal campaign Show Up harvest.
 
 ## Boundary and remaining dependencies
 

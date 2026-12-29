@@ -1,6 +1,6 @@
 import { EXECUTION_LANE } from './execution-fence'
 import type { PrismaClient } from '@prisma/client'
-import { pushTicket } from './queue'
+import { carriedTickets, fileAnswer } from './carrier'
 import { recentAnswers, SWEEP_DAYS } from './saves'
 
 /**
@@ -14,10 +14,12 @@ export async function sweepTickets(db: PrismaClient, opts: { dry?: boolean; now?
   const keys = answers.map(a => a.draft.sourceKey)
   const have = new Set((await db.workTicket.findMany({ where: { lane: { not: EXECUTION_LANE }, sourceKey: { in: keys } }, select: { sourceKey: true } }))
     .map(t => t.sourceKey))
+  // An answer its carrier ticket already holds has its ticket, under that ticket's own key.
+  for (const k of (await carriedTickets(db, answers.map(a => a.draft))).keys()) have.add(k)
   const missing = answers.filter(a => !have.has(a.draft.sourceKey))
   const made: { row: string; sourceKey: string; savedAt: string }[] = []
   for (const a of missing) {
-    if (!opts.dry) await pushTicket(db, a.draft)
+    if (!opts.dry && !(await fileAnswer(db, a.draft, now))) continue
     made.push({ row: a.docId, sourceKey: a.draft.sourceKey, savedAt: a.savedAt.toISOString() })
   }
   return { dry: !!opts.dry, looked: answers.length, created: made.length, tickets: made }

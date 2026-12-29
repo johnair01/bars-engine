@@ -10,6 +10,8 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import type { PrismaClient } from '@prisma/client'
 import { mintBarVibulon } from '@/lib/economy/bar-mint'
+import { COMMONS_SEED_ID, COMMONS_SEED_QUEST, ownedCommonsSeedId } from '@/lib/live/commons-first-adventure-seed'
+export { COMMONS_SEED_ID, COMMONS_SEED_QUEST, ownedCommonsSeedId } from '@/lib/live/commons-first-adventure-seed'
 import { replay, type CultivationEvent } from '../contract'
 
 const FORMAT = 'private-cultivation-v1'
@@ -42,8 +44,10 @@ export type NativePayload = {
   /** Optional native LensGoal/campaign context bound when the BAR is planted. */
   goalId?: string
   campaignId?: string
+  /** The carried native row is itself the planted BAR. Bound once, never replaced. */
+  sourceSeedId?: string
 }
-type Row = { id: string; creatorId: string; type: string; visibility: string; inputs: string; rootId: string | null }
+type Row = { id: string; creatorId: string; type: string; visibility: string; inputs: string; rootId: string | null; status: string; questSource: string | null; gardenId: string | null; campaignRef: string | null; lensGoalId: string | null; archivedAt: Date | null }
 
 export const nativeBarStorageConfigured = () => /^[a-fA-F0-9]{64}$/.test(process.env.MCP_PRIVATE_BAR_KEY ?? '')
 function secret(): Buffer {
@@ -52,6 +56,7 @@ function secret(): Buffer {
   return Buffer.from(key, 'hex')
 }
 export function nativeBarId(playerId: string, game: string, round: number): string {
+  if (round === 1 && COMMONS_SEED_ID.test(game)) return game
   return 'cult-' + createHash('sha256').update(JSON.stringify([playerId, game, round])).digest('hex')
 }
 function aad(playerId: string, id: string): Buffer {
@@ -98,22 +103,30 @@ export function validReading(input: unknown): Reading | null {
   return out
 }
 
-const select = { id: true, creatorId: true, type: true, visibility: true, inputs: true, rootId: true } as const
+const select = { id: true, creatorId: true, type: true, visibility: true, inputs: true, rootId: true, status: true, questSource: true, gardenId: true, campaignRef: true, lensGoalId: true, archivedAt: true } as const
 function unwrap(row: Row, playerId: string, game: string): NativePayload {
   if (row.creatorId !== playerId || row.type !== 'bar' || row.visibility !== 'private'
       || row.rootId !== nativeBarId(playerId, game, 1)) throw new Error('Private BAR access refused.')
   const payload = decodeNativePayload(playerId, row.id, row.inputs)
   if (payload.game !== game) throw new Error('Private BAR encounter mismatch.')
+  if (COMMONS_SEED_ID.test(game) && (payload.sourceSeedId !== row.id || row.archivedAt !== null || row.status !== 'active' || row.questSource !== COMMONS_SEED_QUEST || row.gardenId !== 'personal:' + playerId || row.campaignRef !== payload.campaignId || (row.lensGoalId ?? undefined) !== payload.goalId))
+    throw new Error('Native seed plot integrity failed.')
   validate(payload)
   return payload
 }
 export async function readNativeRound(db: Db, playerId: string, game: string, round: number) {
+  if (COMMONS_SEED_ID.test(game) && (round !== 1 || ownedCommonsSeedId(playerId) !== game)) return null
   const id = nativeBarId(playerId, game, round)
   const row = await db.customBar.findUnique({ where: { id }, select })
   if (!row) return null
+  if (COMMONS_SEED_ID.test(game) && row.creatorId === playerId && row.type === 'bar_seed' && row.status === 'seed') return null
   return { id, revision: row.inputs, payload: unwrap(row, playerId, game) }
 }
 export async function readNativeGame(db: Db, playerId: string, game: string) {
+  if (COMMONS_SEED_ID.test(game)) {
+    const round = await readNativeRound(db, playerId, game, 1)
+    return round ? [round] : []
+  }
   const rootId = nativeBarId(playerId, game, 1)
   const rows = await db.customBar.findMany({ where: { creatorId: playerId, rootId, id: { startsWith: 'cult-' } }, select })
   const rounds = rows.map(row => ({ id: row.id, revision: row.inputs, payload: unwrap(row, playerId, game) }))
@@ -137,6 +150,8 @@ function validate(payload: NativePayload): void {
   if (payload.before !== undefined && !validReading(payload.before)) throw new Error('Invalid before reading.')
   if (payload.after !== undefined && !validReading(payload.after)) throw new Error('Invalid after reading.')
   if (payload.goalId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,79}$/.test(payload.goalId)) throw new Error('Invalid goal id.')
+  if (COMMONS_SEED_ID.test(payload.game) && (payload.round !== 1 || payload.sourceSeedId !== payload.game || !payload.campaignId)) throw new Error('A carried seed must be planted once in an existing campaign plot.')
+  if (payload.sourceSeedId !== undefined && payload.sourceSeedId !== payload.game) throw new Error('Invalid source seed identity.')
   if (payload.campaignId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,79}$/.test(payload.campaignId)) throw new Error('Invalid campaign id.')
 }
 /** Unique native BAR insert and existing birth mint participate in one transaction. */
@@ -146,6 +161,34 @@ export async function createNativeRound(db: Db, playerId: string, payload: Nativ
   const rootId = nativeBarId(playerId, payload.game, 1)
   const inputs = encodeNativePayload(playerId, id, payload)
   return db.$transaction(async tx => {
+    if (payload.sourceSeedId) {
+      if (ownedCommonsSeedId(playerId) !== id) return false
+      const seed = await tx.customBar.findUnique({ where: { id }, select })
+      if (!seed || seed.creatorId !== playerId || seed.type !== 'bar_seed' || seed.status !== 'seed'
+        || seed.visibility !== 'private' || seed.rootId !== id || seed.questSource !== COMMONS_SEED_QUEST
+        || seed.archivedAt !== null || seed.gardenId !== null || seed.campaignRef !== null || seed.lensGoalId !== null || seed.inputs !== '[]') return false
+      const campaign = await tx.instance.findFirst({
+        where: { OR: [{ campaignRef: payload.campaignId }, { slug: payload.campaignId }] },
+        select: { campaignRef: true, slug: true },
+      })
+      if (!campaign || (campaign.campaignRef ?? campaign.slug) !== payload.campaignId) return false
+      if (payload.goalId) {
+        const goal = await tx.lensGoal.findUnique({ where: { id: payload.goalId }, select: { playerId: true } })
+        if (!goal || goal.playerId !== playerId) return false
+      }
+      // Exact status/input/plot compare-and-swap: another player or plot cannot plant the same seed again.
+      const planted = await tx.customBar.updateMany({
+        where: { id, creatorId: playerId, type: 'bar_seed', status: 'seed', visibility: 'private',
+          rootId: id, questSource: COMMONS_SEED_QUEST, archivedAt: null, gardenId: null, campaignRef: null, lensGoalId: null, inputs: '[]' },
+        data: { type: 'bar', status: 'active', inputs, gardenId: 'personal:' + playerId, campaignRef: payload.campaignId,
+          ...(payload.goalId ? { lensGoalId: payload.goalId } : {}) },
+      })
+      if (planted.count !== 1) return false
+      // Keep NPC title, description, recipe attachments, provenance and row identity intact.
+      const birth = await tx.vibulonMark.findFirst({ where: { playerId, originId: id, originSource: BIRTH_MINT_SOURCE, act: 'minted' }, select: { id: true } })
+      if (!birth) await mintBarVibulon(tx, { barId: id, playerId, title: TITLE })
+      return true
+    }
     if (payload.round > 1) {
       const previousId = nativeBarId(playerId, payload.game, payload.round - 1)
       const previous = await tx.customBar.findUnique({ where: { id: previousId }, select })
@@ -196,16 +239,19 @@ export async function tendNativeRound(db: Db, playerId: string, game: string, ro
   for (const stage of ['before', 'after'] as const) {
     if (previous[stage] && JSON.stringify(previous[stage]) !== JSON.stringify(payload[stage])) throw new Error('Confirmed reading cannot be rewritten.')
   }
+  if (previous.sourceSeedId !== payload.sourceSeedId) throw new Error('Confirmed source seed cannot be rewritten.')
   if (previous.goalId && payload.goalId !== previous.goalId) throw new Error('Confirmed goal cannot be rewritten.')
   if (previous.campaignId && payload.campaignId !== previous.campaignId) throw new Error('Confirmed campaign cannot be rewritten.')
   const prevS = previous.settlement
+  if (previous.sourceSeedId && previous.campaignId !== payload.campaignId) throw new Error('Confirmed source plot cannot be rewritten.')
   if (prevS) {
     if (payload.settlement?.eventId !== prevS.eventId) throw new Error('Confirmed settlement cannot be rewritten.')
     if (prevS.status === 'settled' && JSON.stringify(payload.settlement) !== JSON.stringify(prevS)) throw new Error('Settlement cannot be rewritten.')
     if (prevS.status === 'ineligible' && payload.settlement?.status !== 'ineligible') throw new Error('Settlement cannot be rewritten.')
   }
   const inputs = encodeNativePayload(playerId, id, payload)
-  const saved = await db.customBar.updateMany({ where: { id, creatorId: playerId, type: 'bar', visibility: 'private', inputs: revision }, data: { inputs } })
+  const sourceFence = payload.sourceSeedId ? { archivedAt: null, status: 'active', questSource: COMMONS_SEED_QUEST, rootId: id, gardenId: 'personal:' + playerId, campaignRef: payload.campaignId, lensGoalId: payload.goalId ?? null } as const : {}
+  const saved = await db.customBar.updateMany({ where: { id, creatorId: playerId, type: 'bar', visibility: 'private', inputs: revision, ...sourceFence }, data: { inputs } })
   return saved.count === 1
 }
 
@@ -222,8 +268,9 @@ export async function settleNativeRound(db: Db, playerId: string, game: string, 
   if (!payload.after) return { ok: false }
   const id = nativeBarId(playerId, game, round)
   const claimed = encodeNativePayload(playerId, id, payload)
+  const sourceFence = payload.sourceSeedId ? { archivedAt: null, status: 'active', questSource: COMMONS_SEED_QUEST, rootId: id, gardenId: 'personal:' + playerId, campaignRef: payload.campaignId, lensGoalId: payload.goalId ?? null } as const : {}
   return db.$transaction(async tx => {
-    const claim = await tx.customBar.updateMany({ where: { id, creatorId: playerId, type: 'bar', visibility: 'private', inputs: revision }, data: { inputs: claimed } })
+    const claim = await tx.customBar.updateMany({ where: { id, creatorId: playerId, type: 'bar', visibility: 'private', inputs: revision, ...sourceFence }, data: { inputs: claimed } })
     if (claim.count !== 1) return { ok: false }
     const prior = await tx.vibulonMark.findFirst({ where: { playerId, originId: id, originSource: CULTIVATION_SETTLEMENT_SOURCE, act: 'minted' }, select: { vibulonId: true } })
     const coinId = prior?.vibulonId ?? await mintBarVibulon(tx, { barId: id, playerId, title: 'Private cultivation settlement', source: CULTIVATION_SETTLEMENT_SOURCE })

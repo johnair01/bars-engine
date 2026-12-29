@@ -1,5 +1,7 @@
 # Tasks: Chapter 1 demo, the route into the Heaven sect
 
+> **Composted 2026-12-25** (see spec.md). None of these tasks should be claimed.
+
 ## Before the build
 
 - [ ] T001 [claude] FR-002 Run the three handoff click tests and record the result here.

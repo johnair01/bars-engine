@@ -20,10 +20,41 @@ Rules:
 - Skip Clean Up or Grow Up only with a reason (`skipped`); never skip Wake Up, Open Up or Show Up. Do not Wake twice in a row without a named new fact. The board enforces these (below).
 - A proposed action is not a completed action. Say what you did and what you did not check.
 - Each move: one BAR via `create_custom_bar` (with `agent`), then one `log_move` result against the ticket (bars #1471). Same move, ticket and result on the same day is one record.
-- Anything "not done" becomes a ticket with a remediation plan (`post_ticket`).
+- Anything "not done" becomes a ticket with a remediation plan (`post_ticket`), and the server checks it: `work_finish`
+  and `close_ticket` refuse a close without `leftovers` (`{ticket}`, `{question}`, or `{none: reason}`). Unchecked,
+  unmerged and undeployed work counts as left over.
+- `post_ticket` takes one of two grounds. His words in chat: `ruling` and `source`. Work you found while on a ticket:
+  `from: <that ticket id>`, with `by` and `done`; it keeps that ticket's goal and repo and goes to the claude lane.
+  Work for another goal, or a choice that is his, is a board question.
+- Every loop answer carries `loop.line`, naming the stage you are in: say it when you report. Lost your key or place,
+  call `loop_status`. Advance each stage as you do it; stages written down afterwards are left out of `loop_velocity`.
+- Every `work_finish` and `close_ticket` runs `graph_doctor` with `fix: true` and answers what it found. It names
+  missing links, unexplained holds and blockers with no ticket, and repairs the ones with one answer. The HTTP and Box close routes are not gated; the
+  doctor lists their tickets as closed without leftovers.
 - Vibeulons: put the felt shift in `log_move`'s `pendingAward`, or run `award_vibeulon` dry. Only Wendell's own sign-in writes a live vibeulon. A thread never claims one for itself, and does not state a charge he has not reported.
-- Questions for Wendell go to the project chat, not a board row.
+- Questions for Wendell go to the Council Board as a row, never the project chat (CLAUDE.md).
+- The six faces steward the graph (`src/lib/board/stewards.ts`). `graph_doctor` answers each face's own list of what is
+  torn. A face mends what has one right answer in its own domain without asking, and files a ticket for what has a
+  choice in it. There is no meeting and no standing agent.
 - The coordinator's chat runs the same loop on his asks.
+
+## Every move names its worker
+
+A move names three parties: the **worker** answers for it, the **lane** carried it, and the **summoner** called him
+(record `named-worker-compost-regent-001`).
+
+- Call a worker with `work_begin { ticketId, worker: "Tiller", summoner: "Wendell" }`. One name is one worker. A name used
+  before brings that worker back, and the answer's `earlier` hands him his own earlier work to build on. Whoever calls a
+  new worker names him. A worker's name is neither a chat's name nor a lane's.
+- Log his moves with `agent` set to his name. While he holds the ticket, `log_move` signs the record with `worker`,
+  `lane`, `summoner` and `claimId`, read from the live claim. A move logged under another name is not signed as his.
+- What a move hands over goes in `work_advance`'s `evidence.made: [{ title, href }]`. It shows on his page,
+  `/board/workers/<name>`.
+- The claim's lock stays random per chat, so one worker called in two chats holds two claims and shares neither.
+- A worker grows in the fifteen development lines (`src/lib/work/lines.ts`; record `tool-shed-lines-grain-ruling-001`).
+  His Grow Up names the tool it used, `builds: ["tool:compose_sprite"]`. When a person charges that move or its BAR, he has
+  grown in that tool's line. `work_begin` answers his `lines`, and his page shows them. Nothing is refused by line yet.
+- A claim with no worker works as before. Old moves are not given a worker afterwards.
 
 ## The server enforces the order (NPG-15)
 
@@ -33,8 +64,9 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
 - **Moves nest in frames** (NPG-15b; records `living-binding-move-as-recursive-creation-wake-001` and
   `living-binding-recursive-turns-wake-001`). A ticket's frames are `root`, any BAR as `bar:<id>`, and `legacy`. A move
   names its `frame` (root when left out); the first move in a new frame names the frame it nests in (`parentFrame`), or
-  a BAR frame nests in its parent BAR's frame when that frame is on the ticket. A Show Up returns its own frame. It never
-  closes the ticket, and a child returning never completes its parent: further work after a Show Up opens a child frame.
+  a BAR frame nests in its parent BAR's frame when that frame is on the ticket. A Show Up that is picked returns its own
+  frame. It never closes the ticket, and a child returning never completes its parent: further work after that opens a child
+  frame.
 - `next_move { ticket, frame? }` (read only) answers what comes next in a frame and what it must carry: `next` is
   `wakeUp`, `openUp`, `cleanUp`, `growUp`, `showUp`, `returned` (open a child frame) or `composted`, `needs` names the
   fields, `call` names the tools that make the move, in order, with the arguments it already knows, and `frames` lists
@@ -44,7 +76,7 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
   carries its fields beside `result`: Wake Up `cites` (at least one id it found) and, straight after another Wake Up,
   `newFact`; Open Up `unpacking` with all six questions (`q1` and `q3` with `sources`, `q2` and `q4` feelings each with
   `origin`, `q5` the logic for each of those feelings, `q6` reservations); Clean Up `block`; Grow Up `builds`; Show Up
-  `shows`. Moving forward past Clean Up or Grow Up needs `skipped: [{ move, reason }]`, or an exemption Wake Up or Open
+  `shows`. Open Up, Grow Up and Show Up also carry a receipt (next section). Moving forward past Clean Up or Grow Up needs `skipped: [{ move, reason }]`, or an exemption Wake Up or Open
   Up recorded (`exemptions`). Open Up and Wake Up are never passed over. Going back to an earlier move before Show Up is
   allowed. The order is kept within each frame.
 - An agent's `q2` and `q4` are always `origin: "rolled"`, from two rolls of the Emotional Alchemy d20 in `rolls`
@@ -58,11 +90,44 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
   read as written. Records from before the rules are composted, not destroyed: read through an upcaster into the frame
   `legacy` with only the move they hold, never rewritten in the store, never taking a new move and never closing the
   root. The root frame's first Wake Up cites them (`cites` includes `frame:legacy`), so the old work feeds the new.
+- A tool is put down in one of three cases (Wendell, 2026-12-26, record `tools-equipped-by-default-ruling-001`).
+  `work_release` needs `exit`: `no-energy` (say why in `reason`), `next-move` (the next move is not yours; `waitsOn` names
+  what it waits on) or `no-plots` (refused while a ready ticket sits beside your own work). `loop_status` with `by` answers
+  `equip`: what you last held and the ticket to pick up. The code is `src/lib/work/equip.ts`.
+- Publishing to a live page needs `ticket`, an open ticket's id; `<game>/candidate/` is free (`src/lib/live/ticket-lock.ts`).
 - The claim's work loop (`work_begin`, `work_advance`, `work_finish`) takes its move order from the same module with the
   `fenced` policy: forward only, and Clean Up or Grow Up is skipped with a validated reason (Wendell, 2026-12-20), never
   past a stage still open.
 - The record shapes are published as JSON Schema in `schemas/moves/` (`npx tsx scripts/export-move-schemas.ts`); Python
   tools build their Pydantic models from those files and call `next_move` instead of keeping ordering logic of their own.
+
+## A move leaves a receipt the game can audit
+
+Wendell, 2026-12-26 (records `farm-move-mapping-ruling-002` and `-003`): *"5 options with unpacking is ok that almost
+satisfies but doesn't leave reciepts for the game to audit."* and *"Growing up in a certain game master face means providing
+the compost that that face takes in and outputs capabilities"*. `log_move` refuses these three without their receipt:
+
+- **Open Up** makes space for the seed. `plot: { domain, campaign }` says where: one of the four allyship domains, and a
+  ticket, record, BAR or goal the board holds. `options: [{ option, state, why }]` lists each option as its own entry,
+  `offered`, `chosen`, `folded` or `parked`; a chosen one needs `chosenBy`. `answeredBy` says who gave each of the six
+  answers: `person`, `record` (the code or the store), `roll` or `agent`. An agent names q1 and q3 and the server fills in the
+  rest. An agent that logs a person's answer says where they gave it (`source`). `socratic` and `stillOpen` are optional.
+  When no person gave an answer or made the choice, the record is stored `simulated`, and `next_move` says so.
+- **Grow Up** feeds a weed to a face. `feedings: [{ face, compost, capability, seen? }]` names the Game Master face, the
+  Clean Up record or BAR it was fed, and what can be done now that could not before, beside `builds`. The board looks the
+  compost up and refuses one from another move. With no weed to feed, pass over Grow Up with a reason.
+- **Show Up** says how far it `reached`: `planted`, `watered`, `ripened` or `picked`. The frame stays open until it is
+  picked. Log a further Show Up as it gets further, or go back to a Clean Up when something comes up. The closing read is
+  asked once it is ripened.
+
+The four stages are his (`farm-move-mapping-ruling-002`). What each means for a piece of software is the agent's reading, not
+ruled: planted is built, watered is tested and shown, ripened is live, and picked is used where it lives with how it landed
+known.
+
+`auditReceipt` and `auditFrame` in `src/lib/board/move-rules.ts` read stored moves back with the same rules, and `next_move`
+answers what they find as `audit`. Moves logged before 2026-12-26 are not refused or rewritten: their gaps are listed, and a
+Show Up with no stage still returns its frame. The rules can check that a weed exists and a face is named. They cannot check
+that the growth was real; `seen` is where that is written.
 
 ## The EA d20 rolls inside log_move
 
@@ -87,3 +152,33 @@ The ticket's `attempts` is both its retry count and the loop claim's fencing tok
 ## Known holes (tickets)
 - Every claude.ai session signs in as `test-admin` with the same client, so a BAR's `creatorId` is `test-admin`. The `agent` argument (this PR) signs the agent's name into the author stamp; `query_custom_bars {agent}` finds it. Per-agent player accounts are a separate ticket.
 - `award_vibeulon` live writes only on the board owner's sign-in (by rule, `award.ts`).
+
+## Open Up from an interview (alternative)
+
+The six-question and roll practice remains unchanged. When `next_move.alternatives`
+offers `ouroboros` or `chat`, an owner-authorized `log_move` may carry `interview`
+instead of unpacking, rolls or awards. The owner's existing chat-ruling attestation
+(`artifactShown: true` and `decision: approve`) is required, and only his own sign-in
+can save it. Do not submit on behalf of a human or invent an assent. A research record
+alone does not authorize a human decision.
+
+**Ouroboros.** Use the exact completed state's private kit path, SHA256, session id,
+revision, approval record and body SHA256, the exact goal and affirmative assent. The
+receiver hashes the retained bytes and approval, checks the completed state, scope,
+revision and explicit approval, and applies the same native frame rules.
+
+**Chat interview.** Set `source: "chat"`. Carry the chat session id, the answers record
+id and body SHA256 (`bar-to-seed-open-up-answers-001` for the seed interview), the saved
+charge card row id, the reported feelings with their strengths copied from his real
+saved answer (`reportedFeelings: [{ feeling, strength }]`), the approved goal record id
+and body SHA256 (`bar-to-seed-goal-line-ruling-001`), the exact goal line and his
+explicit assent. The receiver hashes both records, reads his saved charge answer, and
+refuses if any feeling or strength differs, if the answers record does not cite the
+ticket, charge card and goal record, or if the goal record does not include the chat
+session, goal, assent and ticket. The move record keeps his reported feelings from his
+answer and cites both records and the charge row; it never invents rolls or awards.
+
+A stable session/frame receipt replays without recording a second move; altered
+witnesses conflict. This alternative neither rolls nor grants a vibeulon.
+The next Clean Up has no inferred elemental pair: qualify its card or BAR
+from real evidence. No private transcript is copied into the move record.

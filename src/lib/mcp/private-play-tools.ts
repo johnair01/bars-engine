@@ -33,6 +33,7 @@ export const PLAY_TOOLS = [
         game: { type: 'string', description: 'The BAR\'s game name.' },
         say: { type: 'string', description: 'The player\'s pick: a number from the list, then their words if asked.' },
         digest: { type: 'string', description: 'The digest from the answer the player saw.' },
+        sourceSeedId: { type: 'string', description: 'Existing carried Commons seed; must match game id and belong to you.' },
         goalId: { type: 'string', description: 'Optional native LensGoal this BAR serves; it must belong to the signed-in player.' },
         campaignId: { type: 'string', description: 'Optional campaign reference to bind on the first plant.' },
       },

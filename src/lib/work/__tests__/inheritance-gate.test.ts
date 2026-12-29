@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { UNPACKING_QUESTIONS } from '@/lib/quest-grammar/unpacking-constants'
 import {
-  checkInheritance, compileForGame, compileInheritance, isCandidatePath, refusalText, sha256,
+  checkInheritance, compileForGame, compileInheritance, glbAnimationNames, isCandidatePath, refusalText, sha256,
   type InheritanceReader, type Pin, type Submission,
 } from '../inheritance-gate'
 
@@ -18,6 +18,26 @@ const STUDIO = 'live/character-studio-006e/index.html'
 const STUDIO_SHA = 'a'.repeat(64)
 const ANIM = `uaf:anim-ual@${'1'.repeat(64)}`
 const PIC = ['b'.repeat(64), 'c'.repeat(64), 'd'.repeat(64)]
+// Wendell's own figure: revision 1 (custody only, run and bow, no talking clip) and revision 2 (2026-12-20, talking idle).
+const GM_REV1 = 'uaf:wendell-gm-character@8d0af2b36f15d4d906ffe33d6eb2696cbc8120a315e05bbb0796b8fea9e97774'
+const GM = 'uaf:wendell-gm-character@34c664e5865cc2dd0d98b9b67068a38c8026ebc6d4d66dfe66d5816b462b7152'
+
+/** A minimal binary glTF whose JSON chunk names these animations; the gate reads names from bytes like these. */
+function glb(names: string[]): Uint8Array {
+  let json = JSON.stringify({ asset: { version: '2.0' }, animations: names.map((name) => ({ name, channels: [], samplers: [] })) })
+  while (json.length % 4) json += ' '
+  const body = new TextEncoder().encode(json)
+  const out = new Uint8Array(20 + body.length)
+  const v = new DataView(out.buffer)
+  v.setUint32(0, 0x46546c67, true); v.setUint32(4, 2, true); v.setUint32(8, out.length, true)
+  v.setUint32(12, body.length, true); v.setUint32(16, 0x4e4f534a, true); out.set(body, 20)
+  return out
+}
+const ASSETS: Record<string, { path: string; clips: string[] }> = {
+  [ANIM]: { path: '/sect/cult/ual.glb', clips: ['Idle_Loop', 'Idle_Talking_Loop', 'Walk_Loop'] },
+  [GM_REV1]: { path: '/live/wendell-gm-encounter-001/wendell.glb', clips: ['run.001', 'bow.001'] },
+  [GM]: { path: '/live/wendell-gm-figure-001/wendell.glb', clips: ['run.001', 'bow.001', 'Idle_Talking_Loop', 'Idle_Loop'] },
+}
 
 function store(over: Partial<Record<string, string | null>> = {}) {
   const ids = ['unpacking-resolution-002-ontology-coverage-proof-plan', 'wendell-gm-encounter-001-author-ruling',
@@ -29,14 +49,15 @@ function store(over: Partial<Record<string, string | null>> = {}) {
   const reader: InheritanceReader = {
     record: async (id) => (typeof records[id] === 'string' ? { body: records[id] as string } : null),
     liveSha: async (p) => (p === 'character-studio-006e/index.html' ? STUDIO_SHA : null),
-    assetPath: async (ref) => (ref === ANIM ? '/sect/cult/ual.glb' : null),
+    assetPath: async (ref) => ASSETS[ref]?.path ?? null,
+    assetClips: async (ref) => (ASSETS[ref] ? glbAnimationNames(glb(ASSETS[ref].clips)) : null),
     picture: async (s) => PIC.includes(s),
   }
   return { reader, records }
 }
 
-async function pinFor(reader: InheritanceReader): Promise<Pin> {
-  const c = await compileInheritance({ artifactType: 'player-encounter' }, reader)
+async function pinFor(reader: InheritanceReader, artifactType = 'gm-encounter'): Promise<Pin> {
+  const c = await compileInheritance({ artifactType }, reader)
   if (!c.ok || !c.pin) throw new Error('no pin')
   return c.pin
 }
@@ -50,12 +71,12 @@ function retrieved(pin: Pin, receiver = 'claude'): Submission {
 const POSITIVE = [{ path: 'gm-encounter-002/index.html', text: `<script type="module">
 import { questions } from './unpack.js'
 const studio = new URL('../character-studio-006e/index.html', location.href)
-const clip = '../sect/cult/ual.glb'
+const gm = '../wendell-gm-figure-001/wendell.glb'
 </script>` }, { path: 'gm-encounter-002/unpack.js', text: `export const questions = ${JSON.stringify(UNPACKING_QUESTIONS.map((q) => q.label))}` }]
 
 function full(pin: Pin): Submission {
   return { ...retrieved(pin), artDirection: 'gm-encounter-002-art-direction',
-    bindings: [{ requirement: 'character-3d', target: STUDIO, sha: STUDIO_SHA }, { requirement: 'gm-motion', target: ANIM }],
+    bindings: [{ requirement: 'character-3d', target: STUDIO, sha: STUDIO_SHA }, { requirement: 'gm-motion', target: GM }],
     runtime: [{ requirement: 'character-3d', kind: 'browser-preflight', pictures: [PIC[0]] },
       { requirement: 'gm-motion', kind: 'motion-frames', pictures: [PIC[1], PIC[2]] },
       { requirement: 'browser-preflight', kind: 'browser-preflight', pictures: [PIC[0]] }] }
@@ -96,7 +117,7 @@ describe('inheritance gate', () => {
     const by = (id: string) => r.missing.filter((m) => m.requirement === id).map((m) => m.reason)
     expect(by('unpacking-canonical')[0]).toMatch(/^reinvented: \d of 6/)                    // failure 1
     expect(by('character-3d')).toContain('unbound')                                         // failure 2
-    expect(by('gm-motion')).toContain(`unauthorized-target: uaf:wendell-gm-character@${'8'.repeat(64)}`) // failure 3
+    expect(by('gm-motion')).toContain(`missing: uaf:wendell-gm-character@${'8'.repeat(64)}`) // failure 3: no such revision
     expect(by('gm-motion')).toContain('motion-frames absent')
     expect(by('immersive-ui-art-direction')).toContain('art-direction absent')               // failures 5, 6
     expect(by('browser-preflight')).toContain('browser-preflight absent')                    // failure 7
@@ -118,12 +139,58 @@ describe('inheritance gate', () => {
     expect(r.produced.map((p) => p.sha)).toEqual(POSITIVE.map((f) => sha256(f.text)))
   })
 
+  it('NEGATIVE: the UAL mannequin talking in his place is refused, though it is a registered, animated figure', async () => {
+    const { reader } = store()
+    const pin = await pinFor(reader)
+    const page = [{ path: POSITIVE[0].path, text: POSITIVE[0].text + "\nconst clip = '../sect/cult/ual.glb'" }, POSITIVE[1]]
+    const sub = { ...full(pin), bindings: [full(pin).bindings![0], { requirement: 'gm-motion', target: ANIM }] }
+    const r = await checkInheritance(pin, sub, page, reader)
+    expect(r.ok).toBe(false)
+    expect(r.missing).toEqual([expect.objectContaining({ requirement: 'gm-motion', tier: 'binding', reason: `unauthorized-target: ${ANIM}` })])
+    expect(refusalText(r)).toMatch(/Bind uaf:wendell-gm-character at a revision that carries a talking clip/)
+  })
+
+  it('NEGATIVE: his figure at a revision with no talking clip is refused, and so is a clip the gate cannot read', async () => {
+    const { reader } = store()
+    const pin = await pinFor(reader)
+    const page = [{ path: POSITIVE[0].path, text: POSITIVE[0].text + "\nconst old = '../wendell-gm-encounter-001/wendell.glb'" }, POSITIVE[1]]
+    const sub = { ...full(pin), bindings: [full(pin).bindings![0], { requirement: 'gm-motion', target: GM_REV1 }] }
+    let r = await checkInheritance(pin, sub, page, reader)
+    expect(r.missing.map((m) => m.reason)).toEqual([`no-talk-clip: ${GM_REV1}`])
+    r = await checkInheritance(pin, full(pin), POSITIVE, { ...reader, assetClips: undefined })
+    expect(r.missing.map((m) => m.reason)).toEqual([`clip-unread: ${GM}`])
+  })
+
+  it('POSITIVE: his own revision with a talking clip is admitted for gm-motion', async () => {
+    const { reader } = store()
+    const pin = await pinFor(reader)
+    const r = await checkInheritance(pin, full(pin), POSITIVE, reader)
+    expect(r.tiers.binding.find((b) => b.requirement === 'gm-motion')).toEqual({ requirement: 'gm-motion', target: GM, status: 'bound' })
+    expect(r.admissible).toBe(true)
+  })
+
+  it('a player-encounter pin (the Chapter 1 stranger run) keeps the old motion rule: his figure is not required there', async () => {
+    const { reader } = store()
+    const pin = await pinFor(reader, 'player-encounter')
+    expect(pin.profiles).toEqual(['player-encounter-v1'])
+    const page = [{ path: POSITIVE[0].path, text: POSITIVE[0].text + "\nconst clip = '../sect/cult/ual.glb'" }, POSITIVE[1]]
+    const sub = { ...full(pin), bindings: [full(pin).bindings![0], { requirement: 'gm-motion', target: ANIM }] }
+    const r = await checkInheritance(pin, sub, page, reader)
+    expect(r.missing).toEqual([])
+    expect((await pinFor(reader)).profiles).toEqual(['gm-encounter-v1'])
+  })
+
+  it('reads animation names from GLB bytes and refuses anything else', () => {
+    expect(glbAnimationNames(glb(['Idle_Talking_Loop', 'bow.001']))).toEqual(['Idle_Talking_Loop', 'bow.001'])
+    expect(glbAnimationNames(new TextEncoder().encode('not a glb at all, twenty bytes'))).toBeNull()
+  })
+
   it('citing a component is not binding it', async () => {
     const { reader } = store()
     const pin = await pinFor(reader)
     const cites = [{ path: 'gm-encounter-002/index.html', text: POSITIVE[1].text + '\n// inherits Character Studio 006E and uaf:anim-ual' }]
     const r = await checkInheritance(pin, full(pin), cites, reader)
-    expect(r.missing.filter((m) => m.tier === 'binding').map((m) => m.reason)).toEqual([`cited-not-bound: ${STUDIO}`, `cited-not-bound: ${ANIM}`])
+    expect(r.missing.filter((m) => m.tier === 'binding').map((m) => m.reason)).toEqual([`cited-not-bound: ${STUDIO}`, `cited-not-bound: ${GM}`])
   })
 
   it('refuses stale, missing, mismatched and unauthorized dependencies', async () => {

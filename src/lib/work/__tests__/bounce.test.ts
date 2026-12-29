@@ -70,7 +70,7 @@ describe('breakdown into five quests', () => {
     expect(tickets[1].brief).toMatch(/Consult the Council MCP first/)
     expect(tickets[3].brief).toMatch(/cut the work into slices/)
     expect(tickets[0]).toMatchObject({ state: 'held', attempts: 0 })
-    expect(tickets[0].basis.campaign.quests).toHaveLength(5)
+    expect(tickets[0].basis.breakdown.quests).toHaveLength(5)
     await breakdownTicket(db, 'p1', { by: 't' })
     expect(tickets).toHaveLength(6)
   })

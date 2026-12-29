@@ -26,6 +26,14 @@ the card's budget the hook and the nudge tell the agent to stop and write a stat
 continuing; work.py done, release and failed post the final count onto the card's inside.tokens.spent.
 
     python3 council/tools/context_size.py --spend                 the claimed card's spend so far, against its budget
+
+Long-context art loops (Wendell, 2026-12-01): a multi-round, self-validating art thread on a long-context model hands
+off near 700,000. Since 2026-12-23 that is every thread's line (Wendell: "We need to fix that rule. It's an hindrance
+now more than a help"), so the opt-in below changes nothing unless CONTEXT_HANDOFF_AT has lowered the default:
+
+    python3 council/tools/context_size.py --long-context          this session hands off at 700,000, stops at 750,000
+
+CONTEXT_HANDOFF_AT=<tokens> in the environment sets the line outright (the stop line sits 50,000 above it).
 """
 import json
 import os
@@ -33,7 +41,24 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-HANDOFF_AT = 250_000
+HANDOFF_AT = 700_000
+LONG_HANDOFF_AT = 700_000
+LONG_STOP_AT = 750_000
+
+
+def long_context_dir():
+    return Path(os.environ.get("LONG_CONTEXT_DIR") or Path.home() / ".claude" / "long-context")
+
+
+def lines(session=None):
+    """(handoff line, stop line) for this session: the env override, then the long-context opt-in, then the default."""
+    override = os.environ.get("CONTEXT_HANDOFF_AT", "").replace("_", "")
+    if override.isdigit():
+        return int(override), int(override) + 50_000
+    session = session or os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if session and (long_context_dir() / session).exists():
+        return LONG_HANDOFF_AT, LONG_STOP_AT
+    return HANDOFF_AT, STOP_AT
 
 
 def latest_transcript():
@@ -194,12 +219,12 @@ def spend_order(path=None, claim=None):
 
 
 HANDOFF_ORDER = (
-    "HANDOFF LINE PASSED: this thread rereads {n:,} tokens on every call (line {line:,}). Do not start a new step. "
-    "Finish the one in hand, record the work (callsheet, board rows), send the coordinator the handoff, drop PR "
+    "HANDOFF LINE PASSED: this thread rereads {n:,} tokens on every call (line {line:,}). Finish the piece in "
+    "hand and do not take a second one. Then record the work (callsheet, board rows), send the coordinator the handoff, drop PR "
     "watches and resolve the thread (CLAUDE.md, Short sessions)."
 )
 STOP_ORDER = " Past {stop:,}: stop after this call and hand off."
-STOP_AT = 300_000
+STOP_AT = 750_000
 NEXT_CHAT = "\n\nPaste into a new chat: {prompt}"
 
 
@@ -231,14 +256,15 @@ def hook(stdin):
             return 0
         tokens = context_tokens(path)
         spend = spend_order(path)
-        if spend and (tokens is None or tokens < HANDOFF_AT):
+        handoff_at, stop_at = lines(event.get("session_id") or path.stem)
+        if spend and (tokens is None or tokens < handoff_at):
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": spend}}))
             return 0
-        if tokens is None or tokens < HANDOFF_AT:
+        if tokens is None or tokens < handoff_at:
             return 0
-        text = (spend + " " if spend else "") + HANDOFF_ORDER.format(n=tokens, line=HANDOFF_AT)
-        if tokens >= STOP_AT:
-            text += STOP_ORDER.format(stop=STOP_AT)
+        text = (spend + " " if spend else "") + HANDOFF_ORDER.format(n=tokens, line=handoff_at)
+        if tokens >= stop_at:
+            text += STOP_ORDER.format(stop=stop_at)
         prompt = handoff_prompt()
         if prompt:
             text += NEXT_CHAT.format(prompt=prompt)
@@ -263,11 +289,12 @@ def nudge(stream=None):
         spend = spend_order(path)
         if spend:
             print("\n" + spend, file=stream or sys.stderr)
-        if tokens is None or tokens < HANDOFF_AT:
+        handoff_at, stop_at = lines(path.stem)
+        if tokens is None or tokens < handoff_at:
             return
-        text = HANDOFF_ORDER.format(n=tokens, line=HANDOFF_AT)
-        if tokens >= STOP_AT:
-            text += STOP_ORDER.format(stop=STOP_AT)
+        text = HANDOFF_ORDER.format(n=tokens, line=handoff_at)
+        if tokens >= stop_at:
+            text += STOP_ORDER.format(stop=stop_at)
         print("\n" + text, file=stream or sys.stderr)
     except Exception:
         pass
@@ -276,6 +303,16 @@ def nudge(stream=None):
 def main(argv):
     if len(argv) > 1 and argv[1] == "--hook":
         return hook(sys.stdin)
+    if len(argv) > 1 and argv[1] == "--long-context":
+        path = latest_transcript()
+        session = os.environ.get("CLAUDE_CODE_SESSION_ID") or (path.stem if path else "")
+        if not session:
+            print("no session found to mark")
+            return 1
+        long_context_dir().mkdir(parents=True, exist_ok=True)
+        (long_context_dir() / session).write_text(datetime.now(timezone.utc).isoformat(timespec="seconds") + "\n")
+        print(f"{session}: long-context art loop, handoff at {LONG_HANDOFF_AT:,}, stop at {LONG_STOP_AT:,}")
+        return 0
     if len(argv) > 1 and argv[1] == "--opening":
         path = Path(argv[2]) if len(argv) > 2 else latest_transcript()
         records = calls(path) if path and path.exists() else []
@@ -299,8 +336,9 @@ def main(argv):
     if tokens is None:
         print("no transcript usage found")
         return 0
-    verdict = "hand off now" if tokens >= HANDOFF_AT else "under the handoff line"
-    print(f"{tokens:,} tokens reread per call ({verdict}, line {HANDOFF_AT:,})")
+    handoff_at, _ = lines(path.stem)
+    verdict = "hand off now" if tokens >= handoff_at else "under the handoff line"
+    print(f"{tokens:,} tokens reread per call ({verdict}, line {handoff_at:,})")
     return 0
 
 

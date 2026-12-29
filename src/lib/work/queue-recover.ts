@@ -1,3 +1,6 @@
+import { alreadyTold } from './ticket'
+import { unmergedRefusal } from './merged-gate'
+import { linkBlockers, type HoldCause } from './waits-on'
 import type { Prisma } from '@prisma/client'
 import { CALRUNIAN_LANE, CHATGPT_LANE, isLane, LANES } from './lanes'
 import { writeTicketEdges } from '@/lib/board/edges-write'
@@ -6,6 +9,7 @@ import { wakeClaudeAfter } from './claude-wake'
 import { advanceQuest, breakdownTicket, classifyBounce } from './bounce'
 import { conceptGate, IMAGE_LANES, isImageLane, needsImage, NEEDS_IMAGE, releaseDependents, splitForConcept } from './concept-art'
 import { continueAfterReceipt } from './continuation'
+import { vestOnCompletion, ticketEvent } from '@/lib/board/vesting'
 import { MAX_ATTEMPTS, invalidLaneBoundary, notFoundBoundary, recoveryRecord, ticketBoundary, withRecovery,
   type BoundaryCause, type RecoveryRecord, type TicketBoundary } from './recovery'
 import { dryLanes, type Db } from './queue-shared'
@@ -61,12 +65,15 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
     const c = contractGatesEnforced() ? contractFinding(t, 'close', now) : null
     if (c?.wouldRefuse) return { ok: false as const, status: 412, error: `contract-gate: ${c.findings.join('; ')}` }
   }
+  const unmerged = await unmergedRefusal(result)
+  if (unmerged) return { ok: false as const, status: 409, error: unmerged }
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
     ...(pr ? { draft: { url: pr[0], label: `${pr[2]} #${pr[3]}` } } : {}) }
   const ticket = await db.workTicket.update({ where: { id }, data: {
     state: 'done', result, doneAt: now, leaseUntil: null, basis: basis as Prisma.InputJsonValue } })
   await writeTicketEdges(db, ticket)
+  await vestOnCompletion(db, ticketEvent(ticket.id), now)
   // A concept ticket the council closes with the picture ids releases the builds waiting on it.
   const released = pictures.length ? await releaseDependents(db, id, pictures, result, now) : []
   await advanceQuest(db, ticket, now)
@@ -107,7 +114,7 @@ export async function retryTicket(db: Db, id: string, aar: string, by: string, n
  * claimed, done or failed ticket is left alone: its crew holds it, and the crew's own `release` gives it back. Fleet
  * by altitude, his A + C on fleet-altitude-look-1 (2026-11-13). Both the harbour page and the MCP tool come here.
  */
-export async function steerTicket(db: Db, id: string, to: string, by: string, now = new Date()) {
+export async function steerTicket(db: Db, id: string, to: string, by: string, now = new Date(), cause: HoldCause | null = null) {
   const dry = await dryLanes(db, now)
   if (!['hold', 'split', 'breakdown', 'unbounce'].includes(to) && !isLane(to))
     return refuse(400, invalidLaneBoundary(to, LANES), `to must be hold, split, breakdown, unbounce or one of ${LANES.join(', ')}`)
@@ -132,6 +139,8 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
     const ticket = await db.workTicket.findUniqueOrThrow({ where: { id } })
     return { ok: true as const, ticket, bounce: r.bounce, quests: r.quests, recovery: null, boundary: ticketBoundary(ticket, { now, dry }) }
   }
+  if (to === 'hold' && cause && alreadyTold(t.basis, cause.nodes))
+    return refuse(409, ticketBoundary(t, { now, dry }), 'He has already answered what this would wait on, and his answer is on the ticket. Claim it and carry the answer out.')
   // `split` breaks the ticket into a concept ticket in an image lane and this ticket as the build, held until the concept has pictures.
   if (to === 'split') {
     const lit = IMAGE_LANES.filter(l => !dry.has(l))
@@ -158,13 +167,16 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   // Lifting an auto-held ticket into a lane is the authorized recovery the hold told the caller to use. Reset the retry
   // count only on this move, and keep the prior hold, attempts and fence in basis.recoveries so nothing is silent.
   const recovery = to !== 'hold' && t.attempts >= MAX_ATTEMPTS ? recoveryRecord(t, 'steer', by, now, to) : null
-  const basis = recovery ? withRecovery(steered, recovery) : steered
+  const moved = recovery ? withRecovery(steered, recovery) : steered
+  const basis = to === 'hold' && cause
+    ? { ...(moved as object), waits: { ...(cause.nodes.length ? { on: cause.nodes } : {}), ...(cause.reason ? { holdReason: cause.reason } : {}), by, at: now.toISOString() } } : moved
   // Calrunian receives work only when named alone (routeLane's solo rule), so a steer to it makes it the only lane.
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis: basis as Prisma.InputJsonValue }
     : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE || to === CHATGPT_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null,
         basis: basis as Prisma.InputJsonValue, ...(recovery ? { attempts: 0, result: null } : {}) }
   const ticket = await db.workTicket.update({ where: { id }, data })
+  if (to === 'hold' && cause) await linkBlockers(db, id, cause.nodes)
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
   return { ok: true as const, ticket, recovery, boundary: ticketBoundary(ticket, { now, dry }) }
 }

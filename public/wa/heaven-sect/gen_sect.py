@@ -194,6 +194,9 @@ taken = [False] * N
 I = lambda x, y: y * W + x
 COLL = gid('wall', 2, 2)  # any non-zero tile marks a blocked square; the layer is hidden in play
 problems = []
+_rule = BASE.get('solid_rule')
+if _rule and set(_rule['walkable_stamps']) != {k for k, v in BASE['stamps'].items() if v.get('collide', True) is False}:
+    problems.append('sect-base.json solid_rule.walkable_stamps differs from the stamps with collide false')
 
 
 def block(x, y): L['collisions'][I(x, y)] = COLL

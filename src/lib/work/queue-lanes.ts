@@ -5,9 +5,11 @@ import { fileStall } from './stall'
 import { EXECUTION_LANE } from './execution-fence'
 import { advanceQuest } from './bounce'
 import { continueAfterReceipt } from './continuation'
+import { vestOnCompletion, ticketEvent } from '@/lib/board/vesting'
 import { AUTO_HELD, MAX_ATTEMPTS } from './recovery'
 import { dryLanes, type Db } from './queue-shared'
 import { returnLapsed } from './queue-admit'
+import { unmergedRefusal, WAITING_ON_MERGE } from './merged-gate'
 
 type Move = 'heartbeat' | 'done' | 'release' | 'failed'
 
@@ -24,6 +26,10 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
   // is also kept as `basis.draft`, which the harbour's steer card shows.
   if (move === 'done' && !(result ?? '').trim()) {
     return { ok: false as const, status: 400, error: 'done needs a result: the pull request link, or one line saying no code was needed' }
+  }
+  if (move === 'done') {
+    const unmerged = await unmergedRefusal(result!)
+    if (unmerged) return { ok: false as const, status: 409, error: unmerged }
   }
   const pr = move === 'done' ? (result ?? '').match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/) : null
   const draft = pr ? { url: pr[0], label: `${pr[2]} #${pr[3]}` } : null
@@ -58,13 +64,14 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
   if (!ticket) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (move === 'done') await advanceQuest(db, ticket, now)
   // A finished ticket writes what it built: the live games its result names and the look it brought home.
-  if (move === 'done') await writeTicketEdges(db, ticket)
+  if (move === 'done') { await writeTicketEdges(db, ticket); await vestOnCompletion(db, ticketEvent(ticket.id), now) }
   // The terminal receipt is an event: a child's done or failed moves its parent's quest on (continuation.ts).
   if (move === 'done' || move === 'failed') await continueAfterReceipt(db, ticket)
   // A failed or held ticket is work that stopped, so it files its row here, where the stop is seen (2026-12-02,
   // docs/WORK_STOPS_WITHOUT_A_DECISION.md holes 2 and 4).
   if (move === 'failed') await fileStall(db, 'failed', { ids: [t.id], lanes: [t.lane], note: ticket.result ?? undefined }, now)
-  else if (ticket.state === 'held') await fileStall(db, 'held', { ids: [t.id], lanes: [t.lane], note: ticket.result ?? undefined }, now)
+  // A hold on a finished pull request is a wait for the daily ship, not a stop.
+  else if (ticket.state === 'held' && !WAITING_ON_MERGE.test(ticket.result ?? '')) await fileStall(db, 'held', { ids: [t.id], lanes: [t.lane], note: ticket.result ?? undefined }, now)
   return { ok: true as const, ticket }
 }
 

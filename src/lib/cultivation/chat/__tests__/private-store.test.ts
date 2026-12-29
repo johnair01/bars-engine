@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   failNextSettle: false,
   marks: new Map<string, { vibulonId: string }>(),
   goals: new Map<string, { id: string; playerId: string }>(),
+  legacy: new Map<string, { data: unknown }[]>(),
 }))
 vi.mock('@/lib/vault-limits', () => ({ assertCanCreatePrivateDraft: async () => ({ ok: true }) }))
 vi.mock('@/lib/economy/bar-mint', () => ({
@@ -27,6 +28,7 @@ vi.mock('@/lib/economy/bar-mint', () => ({
 type Row = { id: string; creatorId: string; rootId: string; type: string; visibility: string; inputs: string; lensGoalId?: string; campaignRef?: string }
 const rows = new Map<string, Row>()
 const adapter = {
+  betweenPrivate: { async findMany({ where }: { where: { playerId: string; key: string } }) { return state.legacy.get(where.playerId + ':' + where.key) ?? [] } },
   lensGoal: { async findUnique({ where: { id } }: { where: { id: string } }) { return state.goals.get(id) ?? null } },
   customBar: {
     async findUnique({ where: { id } }: { where: { id: string } }) { return rows.get(id) ?? null },
@@ -54,7 +56,7 @@ const AFTER = { satisfied: { ...RATINGS, water: 4 }, dissatisfied: { ...RATINGS,
 
 describe('native private BAR persistence and settlement', () => {
   beforeEach(() => {
-    rows.clear(); state.birth = 0; state.settle = 0; state.failNextSettle = false; state.marks.clear(); state.goals.clear()
+    rows.clear(); state.birth = 0; state.settle = 0; state.failNextSettle = false; state.marks.clear(); state.goals.clear(); state.legacy.clear()
     vi.stubEnv('MCP_PRIVATE_BAR_KEY', 'ab'.repeat(32))
   })
   afterEach(() => vi.unstubAllEnvs())
@@ -227,4 +229,25 @@ describe('native private BAR persistence and settlement', () => {
     const mismatch = await playSayStored(db, 'a', 'goal', 'q2: peace', moved.digest, { goalId: 'goal-b' })
     expect(mismatch.refused).toBeTruthy()
   })
+  it('preserves the existing owner-private chat history and refuses native duplication before migration', async () => {
+    const game = 'legacy'
+    const data = { v: 'chat-play-v2', game, events: [{ id: 'e1', type: 'plant', barId: game }], by: ['owner'] }
+    state.legacy.set('a:play-legacy', [{ data }])
+    const read = await playReadStored(db, 'a', game)
+    expect(read.phase).toBe('planted')
+    expect(read.text).toContain('1 confirmed actions preserved')
+    expect(read.refused).toContain('Native migration is required')
+    expect(read.moves).toEqual([])
+    const mutate = await playSayStored(db, 'a', game, 'q1: new text', read.digest)
+    expect(mutate.refused).toContain('Native migration is required')
+    expect(rows.size).toBe(0)
+    expect(state.birth).toBe(0)
+    expect(state.legacy.get('a:play-legacy')).toEqual([{ data }])
+    expect((await playReadStored(db, 'b', game)).phase).toBe('seed')
+    state.legacy.set('a:play-legacy', [{ data }, { data }])
+    const ambig = await playReadStored(db, 'a', game)
+    expect(ambig.refused).toContain('needs recovery')
+    expect(ambig.moves).toEqual([])
+  })
+
 })

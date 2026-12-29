@@ -129,11 +129,11 @@ export async function breakdownTicket(db: Db, id: string, opts: { by: string; no
     quests.push({ id: c.id, move, state: c.state })
     prev = c.id
   }
-  const already = quests.every(q => !!q.id) && !!basis.campaign
+  const already = quests.every(q => !!q.id) && (!!basis.breakdown || (!!basis.campaign && typeof basis.campaign === 'object'))
   await db.workTicket.update({ where: { id: t.id }, data: {
     state: 'held', claimedBy: null, leaseUntil: null, attempts: 0,
     result: `campaign: broken into five quests (${quests.map(q => q.id).join(', ')}); the parent closes when Show Up is done.`,
-    basis: { ...basis, bounce, campaign: { by: opts.by, at: now.toISOString(), quests: quests.map(q => q.id) } } as unknown as Prisma.InputJsonValue } })
+    basis: { ...basis, bounce, breakdown: { by: opts.by, at: now.toISOString(), quests: quests.map(q => q.id) } } as unknown as Prisma.InputJsonValue } })
   return { ok: true, already, bounce, quests }
 }
 

@@ -1,0 +1,14 @@
+{
+ "gate-living-village-adventure-008-voice.json": {
+  "sha256": "0fcd4ac08fa092197d9a11df0e56c910373281674746a5c6f704649dc9e2202c",
+  "text": "{\"measured\": {\"tris_max\": 4000}, \"at\": \"2026-12-08T16:00:00Z\"}"
+ },
+ "gate-living-village-adventure-010-tris.json": {
+  "sha256": "d8ac81dbad9116c9bfb8c1bbe9e0998522beb422830ccce5dfcedd3b3b7a41c3",
+  "text": "{\"measured\": {\"tris_max\": 1000}, \"at\": \"2026-12-08T18:00:00Z\"}"
+ },
+ "handoff.md": {
+  "sha256": "249215fed826e1cff9368c2c7490760a16f7bd49f875d39a9f23eaf1505d076d",
+  "text": "Fixture handoff: no phone meter runs recorded."
+ }
+}

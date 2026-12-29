@@ -18,7 +18,11 @@ vi.mock('@/lib/db', () => ({
     player: {
       findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id, roles: [{ role: { key: 'admin' } }] }),
     },
+    // The settled-row gate reads the newest save of each posted row; these tests post new rows.
+    boardSave: { findFirst: async () => null },
     councilMember: { findUnique: async () => null },
+    // The two goals these tickets name, as real rows: a goal that does not resolve is refused (alignment-gate.ts).
+    lensGoal: { findMany: async () => ['career-y1', 'career-q1'].map((stableKey, i) => ({ id: `g${i}`, stableKey, playerId: 'menu-player', title: stableKey, cadence: 'year', status: 'active', supersededById: null })) },
     workLoopSession: {
       findMany: async ({ where }: { where?: Record<string, any> }) => {
         if (loop.failCode) throw Object.assign(new Error('race'), { code: loop.failCode })
@@ -97,6 +101,12 @@ vi.mock('@/lib/board/session-write', async (orig) => ({
 import { boardTools } from '@/lib/mcp/tool-catalog'
 import { POST } from '../route'
 
+// Done means merged: these tickets name pull requests, so GitHub's answer is stood in for as merged.
+vi.mock('@/lib/board/pr-state', async original => ({
+  ...await original<typeof import('@/lib/board/pr-state')>(),
+  readPullsKeyless: async (nodes: string[]) => nodes.map(node => ({ node, readAt: '', state: 'closed', merged: true })),
+}))
+
 const KEY = 'test-council-key'
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 const PICTURE = `data:image/png;base64,${PNG.toString('base64')}`
@@ -173,7 +183,10 @@ describe('the board MCP server', () => {
     const unlinked = await call('read_picture', { namespace: 'private-reference', sha, docId: 'foundry-image-unknown' })
     expect(unlinked.result?.isError).toBe(true)
     const found = await call('read_picture', { namespace: 'private-reference', sha, docId })
-    expect(found.result?.content).toEqual([{ type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }])
+    expect(found.result?.content).toEqual([
+      { type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' },
+      { type: 'text', text: expect.stringContaining('you have not seen the picture') },
+    ])
     docs.delete(`records/${docId}`)
   })
 
@@ -214,6 +227,7 @@ describe('the board MCP server', () => {
 
   beforeEach(() => {
     process.env.COUNCIL_MENU_TOKEN = KEY
+    process.env.COUNCIL_MENU_PLAYER_ID = 'menu-player'
     delete process.env.WORK_TOKEN_FREEBUFF
     loop.sessions.length = 0; loop.claims.length = 0; loop.moves.length = 0; loop.receipts.length = 0
     loop.laneRows.length = 0; loop.failCode = ''
@@ -225,8 +239,7 @@ describe('the board MCP server', () => {
     const init = await rpc('initialize', { protocolVersion: '2025-06-18' })
     expect(init.error).toBeUndefined()
     const instructions = String((init.result as { instructions?: string } | undefined)?.instructions ?? '')
-    expect(instructions).toContain('Lane slots follow live available chats')
-    expect(instructions).toContain('floor and ceiling')
+    expect(instructions).toContain('Lane slots are not a fixed number')
     expect(instructions).toContain('no_slots_available')
     expect(instructions).toContain('heartbeat lapses')
     expect(instructions).toContain('one live claim')
@@ -345,7 +358,7 @@ describe('the board MCP server', () => {
     expect((tix.rows[0].basis as Record<string, unknown>)).toMatchObject({ basis: 'chat', ruling: 'Yes, build both', source: 'thread cmsg_1' })
     const listed = payload(await call('list_tickets', {})) as { tickets: { title: string }[] }
     expect(listed.tickets.map((t) => t.title)).toContain('Build battle tools')
-    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold' })
+    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold', holdReason: 'owner-choice' })
     expect(held.result?.isError).toBeFalsy()
     expect(tix.rows[0].state).toBe('held')
     const dup = await call('post_ticket', args)
@@ -402,6 +415,26 @@ describe('the board MCP server', () => {
     expect((await call('amend_ticket', { id: 't1' })).result?.isError).toBe(true)
   })
 
+  it('amend_ticket corrects a brief only with authority, and read_ticket answers the corrections before the brief, newest first', async () => {
+    tix.rows = [{ id: 't1', title: 'x', brief: 'Fit the fist.', state: 'held', lane: 'claude', lanes: ['claude'], result: null, basis: { basis: 'chat', ruling: 'Yes', rows: [] } }]
+    expect(Object.keys(payload(await call('read_ticket', { id: 't1' })))[1]).toBe('corrections')
+    expect(payload(await call('read_ticket', { id: 't1' })).corrections).toEqual([])
+    const refused = await call('amend_ticket', { id: 't1', brief: 'Refit the arm.' })
+    expect(refused.result?.isError).toBe(true); expect(refused.result?.content?.[0].text).toContain('authority: { ruling, source }')
+    expect(tix.rows[0]).toMatchObject({ brief: 'Fit the fist.', basis: { basis: 'chat', ruling: 'Yes', rows: [] } })
+    expect((await call('amend_ticket', { id: 't1', ruling: 'No', authority: { ruling: 'r', source: 's' } })).result?.isError).toBe(true)
+    await call('amend_ticket', { id: 't1', done: 'tests pass', reason: 'no done' })
+    const authority = { ruling: 'Refit the arm around the fist', source: 'chat 2026-12-25' }
+    expect(payload(await call('amend_ticket', { id: 't1', brief: 'Refit the arm.', title: 'Arm', authority, reason: 'wrong limb', by: 'test' }))).toMatchObject({ changed: true, fields: ['title', 'brief'] })
+    const raw = (await call('read_ticket', { id: 't1' })).result?.content?.[0].text ?? ''
+    const got = JSON.parse(raw) as { corrections: Record<string, unknown>[]; ticket: { title: string; brief: string; basis: { ruling: string; amendments: { changed: Record<string, unknown> }[] } } }
+    expect(raw.indexOf('"corrections"')).toBeLessThan(raw.indexOf('"ticket"')); expect(raw.indexOf('"corrections"')).toBeLessThan(raw.indexOf('"brief"'))
+    expect(got.corrections.map(c => c.fields)).toEqual([['title', 'brief'], ['done']])
+    expect(got.corrections[0]).toMatchObject({ by: 'test', reason: 'wrong limb', authority }); expect(got.corrections[1].authority).toBeNull()
+    expect(got.ticket).toMatchObject({ title: 'Arm', brief: 'Refit the arm.', basis: { ruling: 'Yes' } })
+    expect(got.ticket.basis.amendments[1].changed.brief).toEqual({ from: 'Fit the fist.', to: 'Refit the arm.' })
+  })
+
   it('read_ticket answers one ticket whole: brief, result, basis and what its contract lacks', async () => {
     tix.rows = [{ id: 't1', title: 'Which plan', state: 'ready', lane: 'claude', lanes: ['claude'], brief: 'Spec the report.',
       result: null, basis: { basis: 'chat', ruling: 'A', rows: ['scf002-after-research-1'] } }]
@@ -428,13 +461,16 @@ describe('the board MCP server', () => {
       { id: 'h1', title: 'x', state: 'held', lane: 'claude', lanes: ['claude'], attempts: 3, basis: {} },
       { id: 'd1', title: 'y', state: 'done', lane: 'claude', lanes: ['claude'], basis: {} },
     ]
-    const empty = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'h1', result: ' ' } })
+    const empty = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'h1', result: ' ', leftovers: [{ none: 'no code was needed here' }] } })
     expect(empty.result?.isError).toBe(true)
     expect(tix.rows[0].state).toBe('held')
-    const closed = await rpc('tools/call', { name: 'close_ticket',
+    const unsaid = await rpc('tools/call', { name: 'close_ticket',
       arguments: { id: 'h1', result: 'https://github.com/johnair01/bars-engine/pull/1045' } })
+    expect(unsaid.result?.isError).toBe(true)
+    const closed = await rpc('tools/call', { name: 'close_ticket',
+      arguments: { id: 'h1', result: 'https://github.com/johnair01/bars-engine/pull/1045', leftovers: [{ none: 'merged and checked live' }] } })
     expect(closed.result?.isError).toBe(false)
-    expect(tix.rows[0]).toMatchObject({ state: 'done', result: 'https://github.com/johnair01/bars-engine/pull/1045' })
+    expect(tix.rows[0]).toMatchObject({ state: 'done', result: 'https://github.com/johnair01/bars-engine/pull/1045\nLeft over: none (merged and checked live)' })
     const again = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'd1', result: 'no code was needed' } })
     expect(again.result?.isError).toBe(true)
   })
@@ -448,6 +484,8 @@ describe('the board MCP server', () => {
     const seen = await call('read_picture', { sha: String(stored.sha) })
     expect(seen.result?.content?.[0]?.type).toBe('image')
     expect(seen.result?.content?.[0]?.mimeType).toBe('image/png')
+    // The receipt carries a link with an extension, for a lane that fetches instead of rendering the block.
+    expect(seen.result?.content?.[1]?.text).toContain(`/board/stills/sha/${String(stored.sha)}.png`)
 
     const listed = await call('list_pictures', { round: '2026-11-12-probe' })
     const pictures = payload(listed).pictures as { sha: string }[]
@@ -668,6 +706,15 @@ describe('the pipeline door', () => {
     for (const n of ['pipeline_status', 'pipeline_next', 'loop_checks', 'asset_brief', 'asset_verify', 'canon_lookup',
       'ontology_profile', 'mechanic_eval', 'faces_lens'])
       expect(names).toContain(n)
+  })
+
+  it('practice_check dry-runs the practice gate: the premature Grow Up is rejected, a woken Grow Up passes', async () => {
+    const parse = (r: Awaited<ReturnType<typeof call>>) => JSON.parse((r.result as { content: { text: string }[] }).content[0].text)
+    const bad = parse(await call('practice_check', { practice: { move: 'Grow Up', mode: 'observation' } }))
+    expect(bad.ok).toBe(false); expect(bad.findings[0].rule).toBe('grow-without-wake')
+    const good = parse(await call('practice_check', { practice: { move: 'Grow Up', mode: 'observation' },
+      history: [{ move: 'Wake Up', mode: 'observation', recovered: ['accelerate-practice-003'] }, { move: 'Open Up', mode: 'observation' }, { move: 'Clean Up', mode: 'observation' }] }))
+    expect(good.ok).toBe(true)
   })
 
   it('keeps every tool name and input schema inside what the Anthropic API accepts', async () => {

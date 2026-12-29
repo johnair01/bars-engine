@@ -40,7 +40,7 @@ jobs:
         run: npm run check
 
       - name: Native private BAR OAuth replay and inheritance boundaries
-        run: npx vitest run src/lib/cultivation/chat/__tests__ 'src/app/board/play/[game]/__tests__/route.test.ts' src/lib/work/__tests__/inheritance-boundary.test.ts src/lib/work/__tests__/inheritance-gate.test.ts --exclude '**/postgres.test.ts'
+        run: npx vitest run src/lib/cultivation/chat/__tests__ 'src/app/board/play/[game]/__tests__/route.test.ts' src/lib/work/__tests__/inheritance-boundary.test.ts src/lib/work/__tests__/inheritance-gate.test.ts --exclude '**/postgres.test.ts' --exclude '**/commons-postgres.test.ts'
 
       # Local-first baseline: the historical migration chain cannot build an empty DB.
       - name: Native private BAR PostgreSQL qualification
@@ -49,7 +49,8 @@ jobs:
         run: |
           set -o pipefail
           npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script | psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -v ON_ERROR_STOP=1 -q
-          npx vitest run src/lib/cultivation/chat/__tests__/postgres.test.ts
+          psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -v ON_ERROR_STOP=1 -q -f prisma/migrations/20261207130000_board_doc_heads/migration.sql
+          npx vitest run --maxWorkers=1 src/lib/cultivation/chat/__tests__/postgres.test.ts src/lib/cultivation/chat/__tests__/commons-postgres.test.ts src/lib/fruit/__tests__/commons-picked-source-db.test.ts
 
       - name: Council award and graph compatibility
         run: npx vitest run src/app/api/mcp/__tests__/award.test.ts src/lib/board/__tests__/award.test.ts src/lib/board/__tests__/edges.test.ts src/lib/board/__tests__/charge.test.ts
@@ -69,6 +70,10 @@ jobs:
 
       - name: Move table (one cell per move on every surface)
         run: npm run test:move-table
+
+      # These three failed on main on 2026-12-24 while this job passed, because the job ran none of them. No database.
+      - name: Board MCP tool list, move rules and move log
+        run: npx vitest run src/lib/mcp/__tests__/tool-catalog.test.ts src/lib/board/__tests__/move-rules.test.ts src/lib/board/__tests__/move-log-bar.test.ts
 
       # Foundry browser-verify: the manifest rules and the receipt fingerprint, with no browser and no database. The
       # operation itself needs Chromium and a local Postgres, which is the box's job (tools/foundry/ops/README.md).

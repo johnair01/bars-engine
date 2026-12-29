@@ -49,10 +49,12 @@ export interface ContractMove {
   to: Element
   /**
    * The satisfaction state this move's family steps to from each starting state, read from the move table: Transcend is
-   * two steps, Control holds a dissatisfaction where it is. Null when the move is not offered from that state. This is
-   * what the grammar says a step is, never a claim that the player shifted.
+   * two steps, and Control raises one state toward satisfaction (Wendell, 2026-12-23). Null when the move is not offered
+   * from that state. This is what the grammar says a step is, never a claim that the player shifted.
    */
   steps: Record<SatisfactionState, SatisfactionState | null>
+  /** The family's proposed relative cost from the move table: Control costs more than Generative. */
+  cost: number
 }
 
 export const MOVES: readonly ContractMove[] = moveTable.moves.map((m) => ({
@@ -62,6 +64,7 @@ export const MOVES: readonly ContractMove[] = moveTable.moves.map((m) => ({
   from: CHANNEL_ELEMENT[m.from],
   to: CHANNEL_ELEMENT[m.to],
   steps: moveTable.families[m.family as Family].state as ContractMove['steps'],
+  cost: moveTable.families[m.family as Family].cost as number,
 }))
 
 export function moveById(id: string): ContractMove | undefined {

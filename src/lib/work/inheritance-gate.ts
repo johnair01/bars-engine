@@ -36,6 +36,11 @@ export interface InheritanceReader {
   liveSha(path: string): Promise<string | null>
   /** The served path of a registered asset revision (uaf:<id>@<sha>), '' when it has none, null when not registered. */
   assetPath(ref: string): Promise<string | null>
+  /**
+   * The glTF animation names in a registered asset revision's served GLB, read from its bytes (glbAnimationNames); null
+   * when the revision or its bytes cannot be read. Absent, a binding that names a clip is refused as clip-unread.
+   */
+  assetClips?(ref: string): Promise<string[] | null>
   /** True when the picture store holds this sha. */
   picture(sha: string): Promise<boolean>
   /** The key the box signs conformance receipts with (BOX_RECEIPT_KEY). Absent, every receipt is refused. */
@@ -137,6 +142,19 @@ export async function compileForGame(game: string, reader: InheritanceReader, no
   return compileInheritance({ artifactType: p.match.artifactType?.[0] }, reader, RECEIVERS, now)
 }
 
+/** The animation names in a GLB's JSON chunk, or null when the bytes are not a binary glTF. */
+export function glbAnimationNames(bytes: Uint8Array): string[] | null {
+  if (bytes.length < 20) return null
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (v.getUint32(0, true) !== 0x46546c67 || v.getUint32(16, true) !== 0x4e4f534a) return null
+  const len = v.getUint32(12, true)
+  if (20 + len > bytes.length) return null
+  try {
+    const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + len))) as { animations?: { name?: unknown }[] }
+    return (json.animations ?? []).map((a, i) => (typeof a.name === 'string' ? a.name : `animation_${i}`))
+  } catch { return null }
+}
+
 const unpackingLabels = (): string[] => UNPACKING_QUESTIONS.map((q) => q.label)
 
 function servedPath(target: string): string {
@@ -211,6 +229,12 @@ export async function checkInheritance(pin: Pin, sub: Submission, produced: { pa
       if (!m) status = 'unpinned'
       else if (path === null) status = 'missing'
       else if (!loads(texts, [b.target, path, path.replace(/^\/live\//, '')])) status = 'cited-not-bound'
+      else if (r.bind.clip) {
+        const want = r.bind.clip.toLowerCase()
+        const clips = reader.assetClips ? await reader.assetClips(b.target) : null
+        if (clips === null) status = 'clip-unread'
+        else if (!clips.some((c) => c.toLowerCase().includes(want))) status = `no-${want}-clip`
+      }
     }
     binding.push({ requirement: r.id, target: b?.target ?? null, status })
     if (status !== 'bound') missing.push({ requirement: r.id, tier: 'binding', reason: `${status}${b ? ': ' + b.target : ''}`,
