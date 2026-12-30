@@ -3,7 +3,8 @@
 ## Agent playtest gate (2026-12-29)
 
 - Before claiming to play or qualify a game flow, check out a fresh disposable `wa-test-<hex>@test.invalid` player with
-  `POST /api/wa/test-accounts` in the intended environment. Keep the one-use sign-in URL and password private. Open
+  `checkout_test_player` from the Board owner's full-scope OAuth grant, or `POST /api/wa/test-accounts` with the WA
+  Admin API credential in the intended environment. Keep the one-use sign-in URL and password private. Open
   the sign-in URL in the playtest browser, then read `GET /api/wa/test-accounts/checkout` in that same browser session.
   The returned `playerId` is the actor for this attempt. An admin, Council OAuth identity, agent Player row, or a
   guessed cookie is not a substitute for this checkout.
