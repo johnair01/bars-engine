@@ -14,8 +14,15 @@ describe('exhibit bridge messages', () => {
     expect(parseExhibitRequest({ channel: 'bars-exhibit', v: 1, id: 'a', do: 'delete' })).toBeNull()
     expect(parseExhibitRequest('x')).toBeNull()
   })
+  it('passes a walk and a walk read, with only known fields', () => {
+    const r = parseExhibitRequest({ channel: 'bars-exhibit', v: 1, id: 'a', do: 'walk', stage: 'bar', goal: 'p1', bar: 'x one', playerId: 'victim' })
+    expect(r?.method).toBe('POST')
+    expect(r?.body).not.toHaveProperty('playerId')
+    expect(parseExhibitRequest({ channel: 'bars-exhibit', v: 1, id: 'a', do: 'walk-read' })).toEqual({ id: 'a', method: 'GET', body: null })
+  })
   it('hosts only listed exhibits', () => {
     expect(isExhibitSlug('iching-cosmic-way')).toBe(true)
+    expect(isExhibitSlug('first-hour-walk-001')).toBe(true)
     expect(isExhibitSlug('../admin')).toBe(false)
   })
 })
