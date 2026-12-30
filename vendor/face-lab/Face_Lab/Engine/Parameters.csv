@@ -1,0 +1,282 @@
+parameter,label_en,unit,min,default,max
+height,Eye to chin,W,0.71,1.05,1.4
+jaw,Jaw roundness,index,2.85,5,7.5
+cheek,Cheek shift,W,-0.051,0,0.058
+cheekY,Cheek peak,H,0.325,0.395,0.488
+temple,Upper forehead width,×,0.87,1,1.13
+noseAt,Tip position,H,0.16,0.28,0.405
+nose,Nose projection,W,0.115,0.231,0.3
+bridge,Bridge width,×,0.62,1,1.54
+mouthAt,Lip position,H,0.5,0.635,0.76
+mouth,Mouth width,W,0.125,0.252,0.54
+smile,Corner height,W,-0.035,0.027,0.084
+lip,Lip volume,W,0,0.007,0.025
+eyeX,Eye center,W,0.397,0.545,0.655
+eyeW,Eye width,W,0.23,0.507,0.752
+eyeH,Eye height,W,0.074,0.33,0.548
+slant,Eye tilt,W,-0.275,0.045,0.275
+corner,End height,W,-0.12,0.041,0.128
+blink,Blink,fraction,0,0,0.98
+arch,Curve bias,index,-0.33,0.05,0.33
+sharpen,End taper,index,0,0.2,0.62
+browY,Brow height,W,0.246,0.368,0.725
+browTilt,Brow tilt,W,-0.19,0.008,0.275
+browArch,Brow arch,W,0.002,0.059,0.117
+lash,Lash thickness,W,0.009,0.037,0.085
+socket,Socket depth,W,0.045,0.091,0.14
+orbitZ,Eye region depth,W,-0.078,0,0.078
+lidAngle,Vertical tilt,°,0,10.46,20
+irisW,Iris width,W,0.135,0.374,0.523
+aspect,Iris aspect,×,0.84,1.273,1.59
+irisDX,X offset,W,-0.115,-0.028,0.073
+irisDY,Y offset,W,-0.066,0.033,0.111
+yawI,Outer setback,°,0,13.55,24
+leanI,Upper projection,°,-3,10.9,20
+bowl,Horizontal inset,W,0,0.025,0.054
+ratio,Inset ratio,×,0.6,1.25,1.85
+inset,Iris setback,W,0.041,0.079,0.137
+basin,Sclera depth,W,0.065,0.153,0.28
+pupil,Pupil size,×,0.14,0.37,0.58
+turn,Cheek setback,W,-0.044,0,0.058
+taper,Cheek slope,index,0.084,0.319,0.48
+chinEase,Chin width,W,-0.035,0,0.046
+orbitTurn,Corner setback,W,-0.056,0,0.073
+arcMix,Segment blend,×,0,0,1
+arcSoft,Edge softness,×,0,0.335,1
+wingW,Legacy wing length,×,0.23,1,1.67
+wingY,Legacy wing direction,W,-0.092,0.045,0.158
+inkOuter,Legacy wing thickness,×,0.32,1,1.95
+wingSplit,Legacy wing split,×,0,0.18,1
+upX1,Upper lid junction X 1,eyeWidth,0.065,0.25,0.477
+upX2,Upper lid junction X 2,eyeWidth,0.523,0.75,0.935
+upH1,Upper lid junction Y 1,relativeGap,0.007,0.433,1.2
+upH2,Upper lid junction Y 2,relativeGap,0.007,0.433,1.2
+upT1,Upper lid handle X 1,arcWidth,0.012,0.12,0.988
+upT2,Upper lid handle X 2,arcWidth,0.012,0.5,0.988
+upT3,Upper lid handle X 3,arcWidth,0.012,0.88,0.988
+upB1,Upper lid handle Y 1,relativeGap,0.007,0.344,1.2
+upB2,Upper lid handle Y 2,relativeGap,0.007,0.565,1.2
+upB3,Upper lid handle Y 3,relativeGap,0.007,0.344,1.2
+loX1,Lower lid junction X 1,eyeWidth,0.065,0.25,0.477
+loX2,Lower lid junction X 2,eyeWidth,0.523,0.75,0.935
+loH1,Lower lid junction Y 1,relativeGap,0.007,0.433,1.2
+loH2,Lower lid junction Y 2,relativeGap,0.007,0.433,1.2
+loT1,Lower lid handle X 1,arcWidth,0.012,0.12,0.988
+loT2,Lower lid handle X 2,arcWidth,0.012,0.5,0.988
+loT3,Lower lid handle X 3,arcWidth,0.012,0.88,0.988
+loB1,Lower lid handle Y 1,relativeGap,0.007,0.344,1.2
+loB2,Lower lid handle Y 2,relativeGap,0.007,0.565,1.2
+loB3,Lower lid handle Y 3,relativeGap,0.007,0.344,1.2
+mouthGap,Mouth opening,W,0,0,0.57
+toothShow,Upper teeth,×,0,0.2,0.46
+browBulk,Short brow weight,W,0,0,0.235
+browSpan,Brow width,W,0.14,0.42,0.83
+browOffset,Short brow shift,W,-0.17,0,0.17
+lashWrap,Legacy wrap length,W,0,0,0.16
+foldGap,Lid crease gap,W,0.006,0.048,0.11
+cheekSoft,Cheek fullness,×,0,0,1
+profileArc,Profile contour,×,0,0,1
+foreSet,Forehead slope,W,-0.1,0,0.1
+browSet,Brow ridge depth,W,-0.075,0,0.075
+bridgeBend,Bridge curve,index,-0.034,0,0.034
+noseBed,Nose side depth,W,-0.088,0,0.088
+midSet,Midface depth,W,-0.095,0,0.095
+lipSet,Mouth projection,W,-0.115,0,0.115
+chinSet,Chin projection,W,-0.125,0,0.125
+jawSet,Jaw side depth,W,-0.14,0,0.14
+malarSet,Outer cheek depth,W,-0.112,0,0.112
+socketSet,Under-eye depth,W,-0.076,0,0.076
+jawArc,Jaw curve,W,-0.022,0,0.022
+faceArc,Lower cheek width,W,-0.029,0,0.029
+templeSet,Temple depth,W,-0.075,0,0.075
+jawRoll,Jaw depth,W,-0.073,0,0.073
+lipTrace,Enable six lip curves,index,0,0,1
+lipSpan,Base opening height,W,0,0,0.65
+lipShift,Mouth center offset,W,-0.16,0,0.16
+lipPt0X,Lip point 0 X,index,-1.5,0,1.5
+lipPt0Y,Lip point 0 Y,W,-1,0,1
+lipPt1X,Lip point 1 X,index,-1.5,0,1.5
+lipPt1Y,Lip point 1 Y,W,-1,0,1
+lipPt2X,Lip point 2 X,index,-1.5,0,1.5
+lipPt2Y,Lip point 2 Y,W,-1,0,1
+lipPt3X,Lip point 3 X,index,-1.5,0,1.5
+lipPt3Y,Lip point 3 Y,W,-1,0,1
+lipPt4X,Lip point 4 X,index,-1.5,0,1.5
+lipPt4Y,Lip point 4 Y,W,-1,0,1
+lipPt5X,Lip point 5 X,index,-1.5,0,1.5
+lipPt5Y,Lip point 5 Y,W,-1,0,1
+lipPt6X,Lip point 6 X,index,-1.5,0,1.5
+lipPt6Y,Lip point 6 Y,W,-1,0,1
+lipPt7X,Lip point 7 X,index,-1.5,0,1.5
+lipPt7Y,Lip point 7 Y,W,-1,0,1
+lipPt8X,Lip point 8 X,index,-1.5,0,1.5
+lipPt8Y,Lip point 8 Y,W,-1,0,1
+lipPt9X,Lip point 9 X,index,-1.5,0,1.5
+lipPt9Y,Lip point 9 Y,W,-1,0,1
+lipPt10X,Lip point 10 X,index,-1.5,0,1.5
+lipPt10Y,Lip point 10 Y,W,-1,0,1
+lipPt11X,Lip point 11 X,index,-1.5,0,1.5
+lipPt11Y,Lip point 11 Y,W,-1,0,1
+lipOffset,Vertical depth offset,W,-0.016,0,0.016
+upperRoll,Upper lip volume,W,0,0.009,0.024
+lowerRoll,Lower lip volume,W,0,0.012,0.028
+lowerShow,Lower teeth,index,0,0.105,0.24
+tongueLift,Tongue height,index,0,0.18,0.33
+profileLipDrop,Lip gap height in profile,W,-0.05,0,0.14
+irisBand,Iris ring opacity,index,0,0,1
+diamond,Diamond pupil,index,0,0,1
+orbitFold,Socket crease height,W,0,0,0.55
+orbitArch,Inner socket crease bend,W,0,0,0.15
+toothPeek,Front teeth in gap,index,0,0,1
+hiddenFore,Forehead curve,index,0,0,1
+hiddenRoot,Bridge curve,index,0,0,1
+rootReach,Bridge junction,index,0.12,0.52,0.76
+cheekPad,Mouth side volume,index,0,0,1
+cornerDepth,Corner setback,W,0,0,0.055
+meridian0,Profile adjustment 0,W,-0.04,0,0.04
+meridian1,Profile adjustment 1,W,-0.04,0,0.04
+meridian2,Profile adjustment 2,W,-0.04,0,0.04
+meridian3,Profile adjustment 3,W,-0.04,0,0.04
+meridian4,Profile adjustment 4,W,-0.04,0,0.04
+meridian5,Profile adjustment 5,W,-0.04,0,0.04
+meridian6,Profile adjustment 6,W,-0.04,0,0.04
+meridian7,Profile adjustment 7,W,-0.04,0,0.04
+meridian8,Profile adjustment 8,W,-0.04,0,0.04
+meridian9,Profile adjustment 9,W,-0.04,0,0.04
+meridian10,Profile adjustment 10,W,-0.04,0,0.04
+meridian11,Profile adjustment 11,W,-0.04,0,0.04
+meridian12,Profile adjustment 12,W,-0.04,0,0.04
+meridian13,Profile adjustment 13,W,-0.04,0,0.04
+meridian14,Profile adjustment 14,W,-0.04,0,0.04
+meridian15,Profile adjustment 15,W,-0.04,0,0.04
+meridian16,Profile adjustment 16,W,-0.04,0,0.04
+meridian17,Profile adjustment 17,W,-0.04,0,0.04
+meridian18,Profile adjustment 18,W,-0.04,0,0.04
+meridian19,Profile adjustment 19,W,-0.04,0,0.04
+meridian20,Profile adjustment 20,W,-0.04,0,0.04
+meridian21,Profile adjustment 21,W,-0.04,0,0.04
+noseSharp,Nose sharpness,index,0,0,1
+lashFan,Legacy radial lashes,index,0,0,1
+chinRound,Chin roundness,index,0,0,1
+nostrilShade,Nostril shadow,index,0,0,1
+pupilWidth,Pupil width scale,index,0.16,1,1.3
+pupilTaper,Pupil taper,index,0,0,1
+lowerInkSpan,Legacy lower liner length,index,0,0,1
+foreArc,Forehead blend,index,0,0,1
+foreSweep,Forehead setback,index,0,0,0.93
+foreBulge,Forehead projection,W,0,0,0.09
+chinTipZ,Chin depth,W,-0.095,0,0.15
+irisGlow,Teal reflection,index,0,0,1
+maskTop,Top height,W,1.30,1.44,1.58
+maskBack,Rear edge depth,W,1.14,1.216,1.31
+earLength,Lateral projection,W,.095,.214,1.18
+earHeight,Height,H,.28,.61,.82
+earY,Root height,H,-.22,-.112,.06
+earReach,Rear extension,W,.21,.475,.86
+earPoint,Tip sharpness,×,0,0,1
+earTilt,Tip lift,×,-.18,0,.22
+earLobe,Lobe length,×,-.08,0,.115
+earRim,Rim width,×,.52,1,1.42
+earThickness,Ear thickness,×,.72,1,1.35
+earBowl,Bowl depth,W,.012,.052,.092
+earFold,Rim curl,W,0,.028,.054
+neckCut,Front neck depth,W,.55,.67737,.84
+jawRise,Under-chin lift,H,.035,.07829,.116
+ears,Enable ears and under-chin,index,0,0,1
+earTrace,Fit ear outline,index,0,0,1
+aur0U,Ear knot 1 U,index,-1.25,0,1.55
+aur0V,Ear knot 1 V,index,-1.25,0,1.55
+aur1U,Ear knot 2 U,index,-1.25,0,1.55
+aur1V,Ear knot 2 V,index,-1.25,0,1.55
+aur2U,Ear knot 3 U,index,-1.25,0,1.55
+aur2V,Ear knot 3 V,index,-1.25,0,1.55
+aur3U,Ear knot 4 U,index,-1.25,0,1.55
+aur3V,Ear knot 4 V,index,-1.25,0,1.55
+aur4U,Ear knot 5 U,index,-1.25,0,1.55
+aur4V,Ear knot 5 V,index,-1.25,0,1.55
+aur5U,Ear knot 6 U,index,-1.25,0,1.55
+aur5V,Ear knot 6 V,index,-1.25,0,1.55
+aur6U,Ear handle 1 U,index,-1.25,0,1.55
+aur6V,Ear handle 1 V,index,-1.25,0,1.55
+aur7U,Ear handle 2 U,index,-1.25,0,1.55
+aur7V,Ear handle 2 V,index,-1.25,0,1.55
+aur8U,Ear handle 3 U,index,-1.25,0,1.55
+aur8V,Ear handle 3 V,index,-1.25,0,1.55
+aur9U,Ear handle 4 U,index,-1.25,0,1.55
+aur9V,Ear handle 4 V,index,-1.25,0,1.55
+aur10U,Ear handle 5 U,index,-1.25,0,1.55
+aur10V,Ear handle 5 V,index,-1.25,0,1.55
+aur11U,Ear handle 6 U,index,-1.25,0,1.55
+aur11V,Ear handle 6 V,index,-1.25,0,1.55
+lashPreset,Lash presets,index,0,0,12
+lashOffsetY,Preset height,E,-0.2,0,0.2
+lashOffsetZ,Preset depth,E,-0.2,0,0.2
+lashSolid,3D lashes (locked),index,1,1,1
+lashLead,Inner extension,E,0.005,0.092,0.28
+lashTail,Wing length,E,0.015,0.322,0.55
+lashRise,Wing lift,E,-0.22,0.144,0.45
+lashHook,Wing bend,E,-0.12,-0.026,0.16
+lashCornerDepth,Corner ridge depth,E,0.01,0.058,0.2
+lashSeat,Root drop,E,0,0.02,0.13
+lashPeak,Ridge position,index,0.2,0.48,0.8
+lashT25,Inner width,E,0.025,0.16,0.34
+lashT50,Middle width,E,0.025,0.178,0.34
+lashT75,Outer width,E,0.025,0.184,0.34
+lashH25,Inner thickness,E,0,0.073,0.18
+lashH50,Middle thickness,E,0,0.097,0.18
+lashH75,Outer thickness,E,0,0.087,0.18
+lashD25,Inner projection,E,0.025,0.126,0.34
+lashD50,Middle projection,E,0.025,0.152,0.34
+lashD75,Outer projection,E,0.025,0.174,0.34
+lowerFrom,Lower start,index,0,0.24,1
+lowerTo,Lower end,index,0,0.78,1
+lowerWidth,Lower width,E,0,0.022,0.08
+lashFork,Second wing length,E,0,0.104,0.36
+forkRise,Second wing lift,E,-0.25,0.015,0.28
+tuft0U,Upper 1 root position,index,0.025,0.55,0.985
+tuft0X,Upper 1 tip X,E,-0.32,0.068,0.38
+tuft0Y,Upper 1 tip height,E,-0.32,0.102,0.32
+tuft0W,Upper 1 root width,E,0.004,0.066,0.17
+tuft0B,Upper 1 bend,E,-0.12,-0.009,0.12
+tuft1U,Upper 2 root position,index,0.025,0.869,0.985
+tuft1X,Upper 2 tip X,E,-0.32,0.137,0.38
+tuft1Y,Upper 2 tip height,E,-0.32,0.15,0.32
+tuft1W,Upper 2 root width,E,0.004,0.106,0.17
+tuft1B,Upper 2 bend,E,-0.12,-0.009,0.12
+tuft2U,Upper 3 root position,index,0.025,0.35,0.985
+tuft2X,Upper 3 tip X,E,-0.32,0,0.38
+tuft2Y,Upper 3 tip height,E,-0.32,0,0.32
+tuft2W,Upper 3 root width,E,0.004,0.047,0.17
+tuft2B,Upper 3 bend,E,-0.12,0,0.12
+tuft3U,Upper 4 root position,index,0.025,0.68,0.985
+tuft3X,Upper 4 tip X,E,-0.32,0,0.38
+tuft3Y,Upper 4 tip height,E,-0.32,0,0.32
+tuft3W,Upper 4 root width,E,0.004,0.06,0.17
+tuft3B,Upper 4 bend,E,-0.12,0,0.12
+tuft4U,Lower 1 root position,index,0.025,0.493,0.985
+tuft4X,Lower 1 tip X,E,-0.32,0.015,0.38
+tuft4Y,Lower 1 tip height,E,-0.32,-0.078,0.32
+tuft4W,Lower 1 root width,E,0.004,0.039,0.17
+tuft4B,Lower 1 bend,E,-0.12,-0.004,0.12
+tuft5U,Lower 2 root position,index,0.025,0.608,0.985
+tuft5X,Lower 2 tip X,E,-0.32,0.056,0.38
+tuft5Y,Lower 2 tip height,E,-0.32,-0.099,0.32
+tuft5W,Lower 2 root width,E,0.004,0.053,0.17
+tuft5B,Lower 2 bend,E,-0.12,-0.004,0.12
+tuft6U,Lower 3 root position,index,0.025,0.767,0.985
+tuft6X,Lower 3 tip X,E,-0.32,0.102,0.38
+tuft6Y,Lower 3 tip height,E,-0.32,-0.081,0.32
+tuft6W,Lower 3 root width,E,0.004,0.061,0.17
+tuft6B,Lower 3 bend,E,-0.12,-0.004,0.12
+tuft7U,Lower 4 root position,index,0.025,0.32,0.985
+tuft7X,Lower 4 tip X,E,-0.32,0,0.38
+tuft7Y,Lower 4 tip height,E,-0.32,0,0.32
+tuft7W,Lower 4 root width,E,0.004,0.026,0.17
+tuft7B,Lower 4 bend,E,-0.12,0,0.12
+tuft8U,Lower 5 root position,index,0.025,0.93,0.985
+tuft8X,Lower 5 tip X,E,-0.32,0,0.38
+tuft8Y,Lower 5 tip height,E,-0.32,0,0.32
+tuft8W,Lower 5 root width,E,0.004,0.03,0.17
+tuft8B,Lower 5 bend,E,-0.12,0,0.12
+earSweep,Ear tilt,index,-0.38,0,0.38
+earBase,Ear root depth,W,0.85,1.14,1.55
