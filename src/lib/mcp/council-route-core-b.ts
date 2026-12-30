@@ -1,3 +1,4 @@
+import { markMoveLogged } from '@/lib/work/progress'
 import { compostLivingArchitecture1A } from '@/lib/board/foundry-visual-compost'
 import { signatureFor } from '@/lib/work/worker'
 import { reviewedBibleAssociation } from '@/lib/board/foundry-bible-backfill'
@@ -492,6 +493,11 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     catch (e) { edgeErrors.push(`${barEdge.from} ${barEdge.kind} ${barEdge.to}: edge not written (${e instanceof Error ? e.message : String(e)})`) }
   }
   const head = await store.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
+  // The claim that logged this move did its round, so it does not count toward the three-claim stop (src/lib/work/progress.ts).
+  if (head && !result.refused.length) {
+    try { await markMoveLogged(store, built.ticket, built.move) }
+    catch (e) { edgeErrors.push(`the move is logged, but the ticket was not marked as worked: ${e instanceof Error ? e.message : String(e)}`) }
+  }
   let fruitSource: string | undefined
   if (carriedSeedPick && commonsOwner && built.bar) {
     if (!head || result.refused.length) throw new Error('The seed move was not read back.')

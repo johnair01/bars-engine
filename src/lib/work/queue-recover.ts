@@ -9,7 +9,7 @@ import { advanceQuest, breakdownTicket, classifyBounce } from './bounce'
 import { conceptGate, IMAGE_LANES, isImageLane, needsImage, NEEDS_IMAGE, obligationOf, releaseDependents, splitForConcept } from './concept-art'
 import { continueAfterReceipt } from './continuation'
 import { vestOnCompletion, ticketEvent } from '@/lib/board/vesting'
-import { MAX_ATTEMPTS, invalidLaneBoundary, notFoundBoundary, recoveryRecord, ticketBoundary, withRecovery,
+import { invalidLaneBoundary, notFoundBoundary, recoveryRecord, stoppedByLimit, ticketBoundary, withRecovery,
   type BoundaryCause, type RecoveryRecord, type TicketBoundary } from './recovery'
 import { bareTicket, dryLanes, evidenceOf, qualificationRefusal, qualificationSnapshot, verdictOn, type Db, type Obligation } from './queue-shared'
 import { writeEdges, writeTicketEdges } from '@/lib/board/edges-write'
@@ -173,7 +173,7 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
     ...(isImageLane(to) && needsImage(t.title, t.brief, t.basis) ? { needs: [NEEDS_IMAGE] } : {}) }
   // Lifting an auto-held ticket into a lane is the authorized recovery the hold told the caller to use. Reset the retry
   // count only on this move, and keep the prior hold, attempts and fence in basis.recoveries so nothing is silent.
-  const recovery = to !== 'hold' && t.attempts >= MAX_ATTEMPTS ? recoveryRecord(t, 'steer', by, now, to) : null
+  const recovery = to !== 'hold' && stoppedByLimit(t) ? recoveryRecord(t, 'steer', by, now, to) : null
   const moved = recovery ? withRecovery(steered, recovery) : steered
   const basis = to === 'hold' && cause
     ? { ...(moved as object), waits: { ...(cause.nodes.length ? { on: cause.nodes } : {}), ...(cause.reason ? { holdReason: cause.reason } : {}), by, at: now.toISOString() } } : moved

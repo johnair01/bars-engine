@@ -25,7 +25,7 @@ Tripo Studio is not an image lane: it has no text-to-image (it makes side views 
 
 ## Bounces
 
-A bounce is `auto-held: claimed 3 times and released without a result (last: <why>)`. `classifyBounce` reads the why:
+A bounce is `auto-held: claimed 3 times and released with no move logged (last: <why>)`. `classifyBounce` reads the why:
 
 | Kind | Move |
 | --- | --- |

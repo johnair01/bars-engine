@@ -112,6 +112,10 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
   `work_release` needs `exit`: `no-energy` (say why in `reason`), `next-move` (the next move is not yours; `waitsOn` names
   what it waits on) or `no-plots` (refused while a ready ticket sits beside your own work). `loop_status` with `by` answers
   `equip`: what you last held and the ticket to pick up. The code is `src/lib/work/equip.ts`.
+- Putting a ticket down between moves never counts against it. The three-claim stop holds a ticket after three claims in
+  a row that logged no move. A live `log_move` or a closed `work_advance` stage marks the ticket (`basis.moveLogged`,
+  `src/lib/work/progress.ts`) and the count starts over from that claim, so a ticket worked one move at a time reaches
+  Show Up without a hold (Wendell, 2026-12-30: "we need to fix this whole ticketing issue at the root").
 - Publishing to a live page needs `ticket`, an open ticket's id; `<game>/candidate/` is free (`src/lib/live/ticket-lock.ts`).
 - The claim's work loop (`work_begin`, `work_advance`, `work_finish`) takes its move order from the same module with the
   `fenced` policy: forward only, and Clean Up or Grow Up is skipped with a validated reason (Wendell, 2026-12-20), never

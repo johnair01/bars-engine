@@ -27,6 +27,14 @@ const REAL: [string, string][] = [
   ['attempt 3: phone3.js reaches 140-227k tris but draws stay 150-225 (budget 75) and flat-LOD far pieces show cream patches', 'other'],
 ]
 
+describe('the line a stopped ticket carries since 2026-12-30', () => {
+  it('is read like the older one', () => {
+    const now = line('needs a real phone').replace('released without a result', 'released with no move logged')
+    expect(bounceReason(now)).toBe('needs a real phone')
+    expect(classifyBounce(now)).toEqual(classifyBounce(line('needs a real phone')))
+  })
+})
+
 describe('classifyBounce reads real reasons', () => {
   for (const [why, kind] of REAL) it(`${kind}: ${why.slice(0, 48)}`, () => expect(classifyBounce(line(why)).kind).toBe(kind))
 
