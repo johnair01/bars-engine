@@ -1,3 +1,4 @@
+/** @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001 — inspect the existing BAR before committing a photo. */
 import { getCurrentPlayer } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { getBarDetail, getBarRecipients } from '@/actions/bars'
@@ -358,7 +359,7 @@ export default async function BarDetailPage({
                 {/* Add photo (owner only) */}
                 {isOwner && (
                     <section className="bg-zinc-900/30 border border-zinc-800 rounded-xl p-6">
-                        <BarPhotoForm customBarId={bar.id} assets={bar.assets ?? []} />
+                        <BarPhotoForm privatePhoto={bar.visibility === 'private'} customBarId={bar.id} assets={bar.assets ?? []} />
                     </section>
                 )}
 

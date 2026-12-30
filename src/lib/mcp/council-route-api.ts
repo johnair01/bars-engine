@@ -488,6 +488,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name.startsWith('ledger_')) return (await callLedgerMcpTool(name, args, who.via === 'council-token')) ?? bad(`unknown tool: ${name}`)
   if (
     name === 'query_custom_bars' ||
+    name === 'attach_private_bar_photo' ||
+    name === 'satchel_insight_grant' ||
     name === 'create_custom_bar' ||
     name === 'propose_bar_cross_link' ||
     name === 'import_custom_bar'
