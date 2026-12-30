@@ -19,7 +19,7 @@ import { db } from '@/lib/db'
 
 export const TEST_PLAYER_COLLECTION = 'test-players'
 const BOARD = 'council'
-const MAX_TEST_PLAYERS = 200
+
 
 export const LINK_MINUTES_DEFAULT = 60
 export const LINK_MINUTES_MAX = 24 * 60
@@ -74,7 +74,7 @@ export async function listTestPlayers(): Promise<TestPlayerDoc[]> {
     where: { board: BOARD, collection: TEST_PLAYER_COLLECTION },
     orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
     distinct: ['docId'],
-    take: MAX_TEST_PLAYERS,
+    take: 100,
     select: { docId: true, data: true },
   })
   return rows.map((r) => r.data as unknown as TestPlayerDoc).filter((d) => d && typeof d.player === 'string')
