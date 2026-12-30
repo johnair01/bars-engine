@@ -1072,7 +1072,7 @@ export const TOOLS = [
   },
   {
     name: 'steward_world',
-    description: 'Owner only: stewards edit `<world>/` live files. invite: a one-use claim link; cancel: its id; world alone lists.',
+    description: 'World-local admin: list or change stewards; invite or cancel. owner: true gifts an unowned world.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1081,6 +1081,7 @@ export const TOOLS = [
         email: { type: 'string' },
         remove: { type: 'boolean' },
         invite: { type: 'boolean' },
+        owner: { type: 'boolean', description: 'With invite: true, the first claimant becomes the world owner. Refused once an owner exists.' },
         hours: { type: 'number' },
         cancel: { type: 'string' },
       },
