@@ -1,21 +1,41 @@
 'use server'
 
+import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { revalidatePath } from 'next/cache'
 import { generateFromTemplate } from '@/lib/template-library'
-import { getActiveInstance } from '@/actions/instance'
+import { getCurrentPlayer } from '@/lib/auth'
+import { flavorLayers, resolveCampaignInstanceForRef } from '@/lib/campaign-instance-resolve'
 import { ALLYSHIP_DOMAINS } from '@/lib/campaign-subcampaigns'
 
+/** The admin layout guards the page, not these actions: a server action can be called without opening it. */
+async function notAdmin(): Promise<{ error: string } | null> {
+  const player = await getCurrentPlayer()
+  return player?.roles.some((r) => r.role.key === 'admin') ? null : { error: 'Admin role required' }
+}
+
+/** Saved on the campaign's own row when it shares an instance, so one campaign's premise never replaces another's. */
 export async function saveNarrativeKernel(
+  campaignRef: string,
   kernel: string
 ): Promise<{ ok: true } | { error: string }> {
-  const instance = await getActiveInstance()
-  if (!instance) return { error: 'No active instance found' }
+  const refused = await notAdmin()
+  if (refused) return refused
+  const held = await resolveCampaignInstanceForRef(campaignRef)
+  if (!held) return { error: 'That campaign could not be found.' }
+  const text = kernel.trim() || null
   try {
-    await db.instance.update({
-      where: { id: instance.id },
-      data: { narrativeKernel: kernel.trim() || null },
-    })
+    if (held.campaignId) {
+      const id = held.campaignId
+      await db.$transaction(async (tx) => {
+        const row = await tx.campaign.findUniqueOrThrow({ where: { id }, select: { campaignFlavorLayers: true } })
+        const layers = { ...flavorLayers(row.campaignFlavorLayers), narrative_kernel: text }
+        await tx.campaign.update({ where: { id }, data: { campaignFlavorLayers: layers as Prisma.InputJsonValue } })
+      })
+    } else {
+      await db.instance.update({ where: { id: held.id }, data: { narrativeKernel: text } })
+    }
+    revalidatePath(`/admin/campaign/${campaignRef}/author`)
     return { ok: true }
   } catch {
     return { error: 'Failed to save kernel' }
@@ -26,11 +46,13 @@ export async function generateAllSubcampaigns(
   campaignRef: string,
   kotterStage: number
 ): Promise<{ created: string[] } | { error: string }> {
+  const refused = await notAdmin()
+  if (refused) return refused
   const backendUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000'
 
   const [template, instance] = await Promise.all([
     db.adventureTemplate.findUnique({ where: { key: 'encounter-9-passage' } }),
-    getActiveInstance(),
+    resolveCampaignInstanceForRef(campaignRef),
   ])
   if (!template) return { error: 'Template "encounter-9-passage" not found — run npm run seed:templates' }
 
@@ -98,6 +120,8 @@ export async function generateAdventureFromDeck(
   subcampaignDomain: string,
   kotterStage: number
 ): Promise<{ adventureId: string } | { error: string }> {
+  const refused = await notAdmin()
+  if (refused) return refused
   // Find the encounter template
   const template = await db.adventureTemplate.findUnique({
     where: { key: 'encounter-9-passage' },

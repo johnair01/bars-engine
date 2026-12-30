@@ -31,6 +31,7 @@ import { db } from '@/lib/db'
 import { revalidatePath } from 'next/cache'
 import { getCurrentPlayer } from '@/lib/auth'
 import { assertCanEditInstanceDonation } from '@/actions/donation-cta'
+import { resolveInstanceForCampaign } from '@/lib/campaign/instance-for-campaign'
 
 // ============================================================
 // Types
@@ -65,18 +66,9 @@ const MAX_TEXT = 2000
 // Helpers
 // ============================================================
 
-/** Resolve the Instance backing a campaignRef (by campaignRef or slug). */
-async function resolveInstanceId(campaignRef: string): Promise<string | null> {
-  const inst = await db.instance.findFirst({
-    where: { OR: [{ campaignRef: campaignRef.trim() }, { slug: campaignRef.trim() }] },
-    select: { id: true },
-  })
-  return inst?.id ?? null
-}
-
 /** Steward+ (owner/steward of the backing instance, or global admin) for a campaignRef. */
 async function canStewardCampaign(playerId: string, campaignRef: string): Promise<boolean> {
-  const instanceId = await resolveInstanceId(campaignRef)
+  const instanceId = (await resolveInstanceForCampaign(db, campaignRef))?.id
   if (!instanceId) return false
   return assertCanEditInstanceDonation(playerId, instanceId)
 }
@@ -203,9 +195,9 @@ export async function proposeMilestone(input: {
   const player = await getCurrentPlayer()
   if (!player) return { needsLogin: true }
 
-  const campaignRef = input.campaignRef?.trim()
+  const asked = input.campaignRef?.trim()
   const title = input.title?.trim()
-  if (!campaignRef || !title) return { error: 'A title and campaign are required.' }
+  if (!asked || !title) return { error: 'A title and campaign are required.' }
   if (title.length > MAX_TITLE) return { error: 'Title is too long.' }
 
   const targetValue = Number(input.targetValue)
@@ -214,8 +206,9 @@ export async function proposeMilestone(input: {
   }
 
   // Validate the campaign exists (any logged-in player may propose).
-  const instanceId = await resolveInstanceId(campaignRef)
-  if (!instanceId) return { error: 'That campaign could not be found.' }
+  const held = await resolveInstanceForCampaign(db, asked)
+  if (!held) return { error: 'That campaign could not be found.' }
+  const campaignRef = held.ref
 
   const description = (input.description ?? '').trim().slice(0, MAX_TEXT)
   const celebration = (input.celebration ?? '').trim().slice(0, MAX_TEXT) || null

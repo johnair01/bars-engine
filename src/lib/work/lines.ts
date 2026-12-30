@@ -40,9 +40,13 @@ export const STARTING_TOOLS: readonly string[] = [
 
 /** A person's own answers and awards. No worker grows into them. */
 export const PERSONS_OWN: readonly string[] = [
+  // A BAR's creator grants it to a player's satchel, or attaches private photo evidence to it; council OAuth only.
+  'satchel_insight_grant', 'attach_private_bar_photo',
   'answer_row', 'answer_look', 'fold_look', 'award_vibeulon', 'invest_charge', 'close_say', 'play_say', 'play_record_reading',
   // A newcomer's own walk through the orientation quest (src/lib/orientation/checks.ts).
   'orientation_walk',
+  // Only the Board owner's OAuth grant can check out and release a disposable test player.
+  'checkout_test_player', 'release_test_player', 'play_as_test_player',
 ]
 
 /** A lane's own way to claim and hand back a ticket. Only that lane sees them, and they are how it does its work. */

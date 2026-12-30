@@ -17,7 +17,7 @@ import {
 } from '@/lib/campaign-domain-deck'
 import { createFaceMoveBar } from '@/actions/face-move-bar'
 import type { AllyshipDomain } from '@/lib/kotter'
-import { getActiveInstance } from '@/actions/instance'
+import { resolveCampaignInstanceForRef } from '@/lib/campaign-instance-resolve'
 import { assertCanCreatePrivateDraft } from '@/lib/vault-limits'
 import { generateRandomUnpacking, getArchetypePrimaryWave } from '@/lib/quest-grammar'
 import { compileQuestWithAI, publishGameboardAlignedQuestToPlayer } from '@/actions/quest-grammar'
@@ -111,20 +111,23 @@ type SlotWithRelations = Prisma.GameboardSlotGetPayload<{
 }>
 
 /**
- * Get or create gameboard slots for the current instance/campaign/period.
+ * Get or create gameboard slots for this campaign, in the instance that holds it, for the current period.
  * 8 slots (one per hexagram in period). If no slots exist, draw from the campaign deck.
  */
-export async function getOrCreateGameboardSlots(campaignRef: string) {
+export async function getOrCreateGameboardSlots(askedRef: string) {
   const player = await getCurrentPlayer()
   if (!player) return { error: 'Not logged in' }
 
-  const instance = await getActiveInstance()
-  if (!instance) return { error: 'No active instance' }
+  const instance = await resolveCampaignInstanceForRef(askedRef)
+  if (!instance) return { error: 'That campaign could not be found.' }
+  const shared = instance.campaignId !== null
+  const campaignRef = shared ? instance.campaignRef ?? askedRef : askedRef
 
   const period = instance.kotterStage ?? 1
   const domainRaw = instance.allyshipDomain ?? (campaignRef === 'bruised-banana' ? 'GATHERING_RESOURCES' : null)
   const domain = domainRaw as AllyshipDomain | null
-  const useDomainDeck = domain != null && ['GATHERING_RESOURCES', 'DIRECT_ACTION', 'RAISE_AWARENESS', 'SKILLFUL_ORGANIZING'].includes(domain)
+  // A domain deck's cycle is the instance's: in a shared one, this campaign's draw would reset every other campaign's.
+  const useDomainDeck = !shared && domain != null && ['GATHERING_RESOURCES', 'DIRECT_ACTION', 'RAISE_AWARENESS', 'SKILLFUL_ORGANIZING'].includes(domain)
 
   let slots: SlotWithRelations[] = await db.gameboardSlot.findMany({
     where: {
@@ -861,7 +864,8 @@ export async function replaceSlotWithDraw(slotId: string) {
   })
   const domainRaw = instance?.allyshipDomain ?? (slot.campaignRef === 'bruised-banana' ? 'GATHERING_RESOURCES' : null)
   const domain = domainRaw as AllyshipDomain | null
-  const useDomainDeck = domain != null && ['GATHERING_RESOURCES', 'DIRECT_ACTION', 'RAISE_AWARENESS', 'SKILLFUL_ORGANIZING'].includes(domain)
+  const shared = (await resolveCampaignInstanceForRef(slot.campaignRef))?.campaignId != null
+  const useDomainDeck = !shared && domain != null && ['GATHERING_RESOURCES', 'DIRECT_ACTION', 'RAISE_AWARENESS', 'SKILLFUL_ORGANIZING'].includes(domain)
 
   let drawn: string[] = []
   if (useDomainDeck && slot.questId) {
@@ -1038,8 +1042,9 @@ export async function generateGameboardAlignedQuest(
   })
   if (!parentQuest) return { error: 'Parent quest not found' }
 
-  const instance = await getActiveInstance()
-  const period = instance?.kotterStage ?? 1
+  const instance = await resolveCampaignInstanceForRef(campaignRef)
+  if (!instance) return { error: 'That campaign could not be found.' }
+  const period = instance.kotterStage ?? 1
 
   const nationElement: ElementKey | undefined =
     playerWithRoles.nation?.element && ELEMENT_KEYS.includes(playerWithRoles.nation.element as ElementKey)
@@ -1129,8 +1134,9 @@ export async function previewGameboardAlignedQuest(
   })
   if (!parentQuest) return { error: 'Parent quest not found' }
 
-  const instance = await getActiveInstance()
-  const period = instance?.kotterStage ?? 1
+  const instance = await resolveCampaignInstanceForRef(campaignRef)
+  if (!instance) return { error: 'That campaign could not be found.' }
+  const period = instance.kotterStage ?? 1
 
   let unpackingAnswers: UnpackingAnswers
   let alignedAction: string

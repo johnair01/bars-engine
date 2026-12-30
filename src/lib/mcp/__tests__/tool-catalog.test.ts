@@ -2,7 +2,7 @@ import { createHash, createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-const dbm = vi.hoisted(() => ({ player: { findUnique: vi.fn() }, councilMember: { findUnique: vi.fn() }, campaign: { findMany: async () => [] } }))
+const dbm = vi.hoisted(() => ({ asset: { upsert: vi.fn() }, customBar: { findFirst: vi.fn() }, satchelInsightGrant: { upsert: vi.fn() }, player: { findUnique: vi.fn() }, councilMember: { findUnique: vi.fn() }, campaign: { findMany: async () => [] } }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 
 import { POST } from '@/app/api/mcp/route'
@@ -130,4 +130,86 @@ describe('next_move names the calls that make the move', () => {
     expect(callsFor('t1', { frame: 'root', next: 'returned', needs: [] })).toEqual([])
     expect(callsFor('t1', { frame: 'legacy', next: 'composted', needs: [] })).toEqual([])
   })
+})
+
+it('exposes private insight preview and grant for the source creator with Council OAuth even when board owner differs', async () => {
+  vi.stubEnv('BOARD_OWNER_PLAYER_ID', 'someone-else')
+  const owner = oauth('p-admin', 'other-client', 'council')
+  const name = 'satchel_insight_grant'
+  const barId = 'cmy35xo8z0s8i9o99w5ngrn1t'
+  const recipientId = 'cmq44arty0004cw1nd4vg9rme'
+  const args = { scope: 'satchel-read', action: 'preview', barId, recipientId }
+  for (const token of ['menu', oauth('p-admin', 'other-client', 'council:read'), oauth('p-member', 'other-client', 'council:read')]) {
+    expect((await listed(token)).some(t => t.name === name)).toBe(false)
+    const denied = await post(token, 'tools/call', { name, arguments: args })
+    expect(!!denied.error || denied.result?.isError).toBe(true)
+  }
+  expect(dbm.customBar.findFirst).not.toHaveBeenCalled()
+  expect((await listed(owner)).some(t => t.name === name)).toBe(true)
+  dbm.customBar.findFirst.mockResolvedValue({id: barId, title:'demo', description:'private', type:'insight', createdAt:new Date(0), inputs:'[]', assets:[]})
+  const preview = await post(owner, 'tools/call', { name, arguments: args })
+  const body = JSON.parse(preview.result.content[0].text)
+  expect(dbm.customBar.findFirst.mock.calls[0][0].where.creatorId).toBe('p-admin')
+  expect(body.revision).toMatch(/^[a-f0-9]{64}$/)
+  expect(dbm.satchelInsightGrant.upsert).not.toHaveBeenCalled()
+  dbm.satchelInsightGrant.upsert.mockResolvedValue({id:'test-grant', includePrivatePhotos:false})
+  const grant = await post(owner, 'tools/call', { name, arguments: {...args, action:'grant', revision:body.revision} })
+  expect(JSON.parse(grant.result.content[0].text)).toEqual({ok:true, id:'test-grant', includePrivatePhotos:false, accepted:false})
+  const accept = await post(owner, 'tools/call', { name, arguments: {...args, action:'accept', id:'test-grant', includePrivatePhotos:false} })
+  expect(accept.result.isError).toBe(true)
+})
+
+it('attaches identical private JPEG bytes only from the creator via full Council OAuth', async () => {
+  const { setBackend } = await import('@/lib/board/content-store')
+  const sharp = (await import('sharp')).default
+  const name = 'attach_private_bar_photo'
+  const owner = oauth('p-admin', 'other-client', 'council')
+  const barId = 'weed'
+  const bytes = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'yellow' } }).jpeg().toBuffer()
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const args = { barId, jpegBase64: bytes.toString('base64'), sha256 }
+  const call = (token: string, input: Record<string, unknown>) => post(token, 'tools/call', { name, arguments: input })
+  dbm.customBar.findFirst.mockReset()
+  for (const token of ['menu', 'fb-lane-key', oauth('p-admin', 'other-client', 'council:read')]) {
+    expect((await listed(token)).some(t => t.name === name)).toBe(false)
+    const r = await call(token, args)
+    expect(!!r.error || r.result?.isError).toBe(true)
+  }
+  expect((await listed(owner)).some(t => t.name === name)).toBe(true)
+  for (const bad of [{ sha256: '0'.repeat(64) }, { jpegBase64: args.jpegBase64 + ' ' },
+    { referenceId: 'foundry-image-demo' }, { creatorId: 'foreign' }]) {
+    expect((await call(owner, { ...args, ...bad })).result.isError).toBe(true)
+  }
+  expect(dbm.customBar.findFirst).not.toHaveBeenCalled()
+  const write = vi.fn()
+  try {
+    setBackend({ name: 'private fixture', write, read: async () => null })
+    dbm.customBar.findFirst.mockResolvedValueOnce(null)
+    expect((await call(owner, args)).result.isError).toBe(true)
+    expect(dbm.customBar.findFirst).toHaveBeenCalledWith({
+      where: { id: barId, creatorId: 'p-admin', visibility: 'private' }, select: { id: true },
+    })
+    expect(write).not.toHaveBeenCalled()
+    dbm.customBar.findFirst.mockResolvedValue({ id: barId })
+    const png = await sharp(bytes).png().toBuffer()
+    expect((await call(owner, { barId, jpegBase64: png.toString('base64'),
+      sha256: createHash('sha256').update(png).digest('hex') })).result.isError).toBe(true)
+    expect(write).not.toHaveBeenCalled()
+    expect((await call(owner, args)).result.isError).toBe(true)
+    expect(dbm.asset.upsert).not.toHaveBeenCalled()
+    setBackend({ name: 'private fixture', write, read: async key => {
+      const [stored, data] = write.mock.calls.at(-1)!
+      return key === stored ? { body: new Response(data).body! } : null
+    } })
+    dbm.asset.upsert.mockImplementation(({ create }) => create)
+    const receipt = JSON.parse((await call(owner, args)).result.content[0].text)
+    expect(receipt).toMatchObject({ ok: true, barId, size: bytes.length, sha: sha256 })
+    expect(receipt.url).toBe('/api/assets/private-photo?id=' + receipt.id)
+    expect(JSON.parse((await call(owner, args)).result.content[0].text)).toEqual(receipt)
+    expect(write).toHaveBeenCalledWith('private-bar-photos/' + receipt.id, bytes, 'image/jpeg')
+    expect(dbm.asset.upsert.mock.calls[0][0]).toMatchObject({ where: { id: receipt.id },
+      create: { type: 'bar_attachment', ownerId: 'p-admin', customBarId: barId, side: 'front' } })
+  } finally {
+    setBackend(undefined)
+  }
 })

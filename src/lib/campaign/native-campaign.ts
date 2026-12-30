@@ -23,7 +23,7 @@ export async function readNativeCampaign(db: Db, recordId: string, reader: Nativ
   const row = await db.campaign.findFirst({
     where: { OR: [{ id: recordId }, { slug: recordId }], ...(reader.council ? {} : { status: 'LIVE' as const }) },
     select: { id: true, slug: true, name: true, status: true, allyshipDomain: true, parentCampaignId: true, createdById: true,
-      instance: { select: { id: true, slug: true, name: true, campaignRef: true } }, _count: { select: { memberships: true } } },
+      instance: { select: { id: true, slug: true, name: true } }, _count: { select: { memberships: true } } },
   })
   if (!row) {
     if (!reader.council) return { status: 'missing' as const }
@@ -47,11 +47,8 @@ export async function readNativeCampaign(db: Db, recordId: string, reader: Nativ
       orderBy: { createdAt: 'asc' }, take: MAX_LISTED, select: { id: true, title: true, status: true } }),
   ])
   const { _count, instance, createdById, ...campaign } = row
-  // The milestone page and `proposeMilestone` find a campaign through its instance's slug or campaignRef, not Campaign.slug.
-  const milestonePage = refs.includes(instance.slug) || (!!instance.campaignRef && refs.includes(instance.campaignRef))
   return {
     status: 'resolved' as const, campaign, instance: { id: instance.id, slug: instance.slug, name: instance.name },
     ...(reader.council ? { createdById, members: _count.memberships } : {}), milestones, quests,
-    ...(reader.council && !milestonePage ? { milestoneAuthoring: 'refused: no instance has this campaign as its slug or campaignRef' } : {}),
   }
 }

@@ -44,7 +44,7 @@ export const TOOLS = [
       + 'lower N); `supersedes: []` posts a parallel look. The answer names each replaced look, his answer and note on it, and '
       + 'what to carry into the new look: carry them before you stop. A question he answered keeps its words: a new question takes '
       + 'a new id. A `ship-batch-<n>` question needs the stored pass `ship-batch-read-<n>` with the same `batch`, and its `carrier`. '
-      + '`carrier` on a question names the ticket that carries out his answer: the answer wakes it and files no new ticket.',
+      + '`carrier` on a question names the ticket that carries out his answer: the answer wakes it and files no new ticket. With none named, the answer goes to the tickets that wait on the question.',
     inputSchema: {
       type: 'object',
       properties: {

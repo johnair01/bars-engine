@@ -29,13 +29,13 @@ export default async function GameboardPage(props: {
   searchParams: Promise<{ ref?: string }>
 }) {
   const { ref: urlRef } = await props.searchParams
-  const campaignRef = urlRef ?? DEFAULT_CAMPAIGN_REF
+  const askedRef = urlRef ?? DEFAULT_CAMPAIGN_REF
 
   const { playerId, isAdmin } = await getCurrentPlayerSafe({ includeRoles: true })
   if (!playerId) redirect('/login')
 
   const [result, declinedOffers] = await Promise.all([
-    getOrCreateGameboardSlots(campaignRef),
+    getOrCreateGameboardSlots(askedRef),
     getDeclinedAidOffersForOfferer(playerId),
   ])
   if ('error' in result) {
@@ -49,7 +49,7 @@ export default async function GameboardPage(props: {
     )
   }
 
-  const { slots, period, message } = result
+  const { slots, period, message, campaignRef } = result
 
   const firstInstanceId = slots[0]?.instanceId ?? null
   const ichingParams = new URLSearchParams()

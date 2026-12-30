@@ -1,5 +1,26 @@
 # bars-engine Working Memory
 
+## Agent playtest gate (2026-12-29)
+
+- Before claiming to play or qualify a game flow, check out a fresh disposable `wa-test-<hex>@test.invalid` player with
+  `checkout_test_player` from the Board owner's full-scope OAuth grant, or `POST /api/wa/test-accounts` with the WA
+  Admin API credential in the intended environment. Keep the one-use sign-in URL and password private. Open
+  the sign-in URL in the playtest browser, then read `GET /api/wa/test-accounts/checkout` in that same browser session.
+  The returned `playerId` is the actor for this attempt. An admin, Council OAuth identity, agent Player row, or a
+  guessed cookie is not a substitute for this checkout.
+- Play from the scene as that actor. Ask the game for its current legal offers, make only an offered action with its
+  current digest and required position, inventory and plot custody, and read the resulting native receipt and next
+  state. A Council record, direct database edit, reducer fixture, server tool call or source inspection may repair or
+  explain a broken game; none counts as a player's movement, grant, planting, fight, or harvest.
+- Record the test account's `playerId`, environment, scene URL, offer/digest, action, response/receipt, and a
+  timestamped screenshot at the observed boundary. Do not put the password, sign-in token or session cookie in the
+  evidence. A loading/blank frame is an observation, not a stable failure until the scene reaches ready/error or a
+  bounded timeout is recorded. Run `node scripts/check-player-playtest-evidence.mjs <attempt.json>` before saying a
+  playtest qualified. If a step is unavailable, stop the play claim at that exact step and mark the blocker.
+- Release the account through the owner-scoped `release_test_player` tool or test-account DELETE route after retaining evidence; if live references prevent
+  deletion, record that result and leave the account for the bounded sweeper. Never delete a real player. See
+  `docs/AGENT_PLAYER_PLAYTEST.md` for the checkout and release sequence.
+
 ## Production Backend Policy (Canonical)
 - Production Python backend host is **Render**.
 - Treat Railway as **legacy/rollback** only unless explicitly reactivated.

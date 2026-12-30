@@ -6,6 +6,10 @@
  */
 export const MAX_ATTEMPTS = 3
 export const AUTO_HELD = 'auto-held'
+/** The start of the result line on a ticket whose worker crashed MAX_ATTEMPTS times in a row. It names the worker, not the ticket. */
+export const WORKER_CRASH = 'worker-crash'
+/** The line the runner writes when a worker's session dies: `session ended with <exit code>`, any code but 0. */
+export const isCrash = (result: string | null | undefined): boolean => /^session ended with -?0*[1-9]\d*\b/i.test((result ?? '').trim())
 
 export type BoundaryCause =
   | 'ready'
@@ -118,20 +122,50 @@ function attemptsOf(t: TicketLike): number {
  */
 export function idleClaims(t: Pick<TicketLike, 'attempts' | 'basis'>): number {
   const attempts = attemptsOf(t)
-  const logged = Number(recordOf(recordOf(t.basis).moveLogged).attempt)
-  return Number.isInteger(logged) && logged > 0 && logged <= attempts ? attempts - logged : attempts
+  const from = loggedAt(t)
+  return attempts - from - crashesOf(t).filter(n => n > from).length
 }
+
+function loggedAt(t: Pick<TicketLike, 'attempts' | 'basis'>): number {
+  const logged = Number(recordOf(recordOf(t.basis).moveLogged).attempt)
+  return Number.isInteger(logged) && logged > 0 && logged <= attemptsOf(t) ? logged : 0
+}
+
+/** The claims whose worker crashed, by claim number. A crash says nothing about the ticket, so the stop does not count it. */
+export function crashesOf(t: Pick<TicketLike, 'attempts' | 'basis'>): number[] {
+  const list = recordOf(t.basis).crashes
+  const attempts = attemptsOf(t)
+  return Array.isArray(list) ? [...new Set(list.filter((n): n is number => Number.isInteger(n) && n > 0 && n <= attempts))] : []
+}
+
+/** Crashes in a row up to and including the current claim. */
+export function crashRun(t: Pick<TicketLike, 'attempts' | 'basis'>): number {
+  const seen = new Set(crashesOf(t))
+  let n = 0
+  for (let a = attemptsOf(t); a > 0 && seen.has(a); a--) n++
+  return n
+}
+
+/** What a hold waits on, when it was pointed after any hold a worker wrote. */
+export function waitsOnNow(basis: unknown): string[] {
+  const b = recordOf(basis), waits = recordOf(b.waits)
+  const on = Array.isArray(waits.on) ? waits.on.filter((n): n is string => typeof n === 'string') : []
+  const held = stringOf(recordOf(b.hold).at)
+  return on.length && (!held || stringOf(waits.at) > held) ? on : []
+}
+
+const stoppedLine = (result: string) => result.startsWith(AUTO_HELD) || result.startsWith(WORKER_CRASH)
 
 /** True when the stop itself is what holds this ticket, or would hold it at its next sweep. */
 export const stoppedByLimit = (t: TicketLike): boolean =>
-  idleClaims(t) >= MAX_ATTEMPTS || (t.state === 'held' && stringOf(t.result).startsWith(AUTO_HELD))
+  idleClaims(t) >= MAX_ATTEMPTS || (t.state === 'held' && stoppedLine(stringOf(t.result)))
 
 /** The prior hold and attempts copied onto every recovery so a reset is never silent. */
 export function recoveryRecord(t: TicketLike, action: 'steer' | 'unhold', by: string, now: Date, toLane: string): RecoveryRecord {
   const attempts = attemptsOf(t)
   const result = typeof t.result === 'string' ? t.result : null
   const hold = holdOf(t.basis)
-  const cause: RecoveryCause = idleClaims(t) >= MAX_ATTEMPTS || (result ?? '').startsWith(AUTO_HELD)
+  const cause: RecoveryCause = idleClaims(t) >= MAX_ATTEMPTS || stoppedLine(result ?? '')
     ? 'circuit-breaker'
     : t.state === 'held' && hold ? 'intentional-hold' : 'held'
   return {
@@ -167,7 +201,7 @@ export function causeOf(t: TicketLike, now = new Date()): BoundaryCause {
     return lease && lease.getTime() > now.getTime() ? 'active-claim' : 'expired-claim'
   }
   if (state === 'held') {
-    if (idle >= MAX_ATTEMPTS || (result ?? '').startsWith(AUTO_HELD)) return 'circuit-breaker'
+    if (idle >= MAX_ATTEMPTS || stoppedLine(result ?? '')) return 'circuit-breaker'
     if (holdOf(t.basis)) return 'intentional-hold'
     return 'held'
   }
@@ -226,11 +260,16 @@ export function ticketBoundary(
 
   const stateCause = causeOf(t, now)
   const cause: BoundaryCause = stateCause === 'ready' && laneDry ? 'dark-lane' : stateCause
+  // The newest reason speaks first: a hold pointed at a ticket or a question says so, not what held it before.
+  const on = state === 'held' ? waitsOnNow(t.basis) : []
+  const waits = on.length ? `Waits on ${on.join(' and ')}. ` : ''
 
   if (cause === 'circuit-breaker') {
     const held = state === 'held'
-    const reason = held
-      ? `Auto-held after ${attempts} claims (limit ${MAX_ATTEMPTS} in a row with no move logged). Steer to a lit lane or unhold to clear the retry count; the previous hold and attempts stay in basis.recoveries.`
+    const reason = held && (result ?? '').startsWith(WORKER_CRASH)
+      ? `${waits}${result}`
+      : held
+      ? `${waits}Auto-held after ${attempts} claims (limit ${MAX_ATTEMPTS} in a row with no move logged). Steer to a lit lane or unhold to clear the retry count; the previous hold and attempts stay in basis.recoveries.`
       : `Ready after ${idle} claims in a row with no move logged (limit ${MAX_ATTEMPTS}); the next claim would auto-hold it. Steer to a lit lane to clear the retry count and keep the prior evidence.`
     return {
       cause, reason, evidence, authority: ['council', 'owner'],
@@ -280,7 +319,7 @@ export function ticketBoundary(
     const h = (hold ?? {}) as Record<string, unknown>
     const why = stringOf(h.reason) || result || 'held on purpose'
     return {
-      cause: 'intentional-hold', reason: `Held on purpose: ${why}. Steer to a lit lane or unhold to lift the hold; the hold record stays in basis.hold.`,
+      cause: 'intentional-hold', reason: `${waits}${waits ? 'Held before that' : 'Held on purpose'}: ${why}. Steer to a lit lane or unhold to lift the hold; the hold record stays in basis.hold.`,
       evidence, authority: ['council', 'owner'],
       remediation: [steerAction('Lift the hold into a lit lane; the hold reason and author stay in basis.hold.'), unholdAction('Lift the hold in the current lane; the hold reason and author stay in basis.hold.')],
       verification: ['read_ticket shows state=ready or claimed with basis.hold preserved.', 'basis.recoveries records the lift action and the prior hold.'],
@@ -290,7 +329,7 @@ export function ticketBoundary(
 
   if (cause === 'held') {
     return {
-      cause: 'held', reason: `${result || 'The ticket is held.'} Steer to a lit lane or unhold to lift the hold.`,
+      cause: 'held', reason: `${waits}${result || (waits ? '' : 'The ticket is held.')}${waits && !result ? '' : ' '}Steer to a lit lane or unhold to lift the hold.`,
       evidence, authority: ['council', 'owner'],
       remediation: [steerAction('Move the held ticket to a lit lane.'), unholdAction('Lift the hold in the current lane.')],
       verification: ['read_ticket shows state=ready or claimed after the recovery.', 'basis.recoveries records the prior state and attempts.'],

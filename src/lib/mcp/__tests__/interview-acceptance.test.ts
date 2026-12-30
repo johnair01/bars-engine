@@ -66,6 +66,22 @@ describe('interview acceptance alternative', () => {
     expect(n.alternatives?.map(a => a.mode)).toEqual(['ouroboros', 'chat'])
   })
   it('validates the retained bytes, scope and approval', () => expect(verifyInterview(w,'abc',state,approval)).toBeNull())
+  it('accepts the owner’s exact goal approval only when the retained final answer agrees', () => {
+    const assent = 'Yes, I approve this goal'
+    const approvedState = new TextEncoder().encode(JSON.stringify({ interview_id: 'interview_test', status: 'completed',
+      ambiguity_score: 0.1435, requirement_input_revision: 2, completion_candidate_streak: 2,
+      rounds: [
+        { round_number: 1, question: 'What is the goal?', user_response: 'Plant the original BAR', provenance: 'user' },
+        { round_number: 2, question: 'Approve this goal?', user_response: `[from-user] ${assent}`, provenance: 'user' },
+      ] }))
+    const approvedDoc = { body: `Plant the original BAR\n${assent}`, links: [{ to: 'ticket:abc', kind: 'cites' }] }
+    const approvedWitness = { ...w, stateSha: hash(approvedState), revision: 2, goal: 'Plant the original BAR',
+      assent, approvalBodySha: hash(approvedDoc.body) }
+    expect(verifyInterview(approvedWitness, 'abc', approvedState, approvedDoc)).toBeNull()
+    const changedState = new TextEncoder().encode(new TextDecoder().decode(approvedState).replace(assent, 'No'))
+    expect(verifyInterview({ ...approvedWitness, stateSha: hash(changedState) }, 'abc', changedState, approvedDoc))
+      .toBe('goal approval does not match the final retained user answer')
+  })
   it('accepts the seed chat interview and its real reported feelings', () => {
     expect(verifyInterview(seedChat, SEED_TICKET, seedAnswers, seedGoal, seedCharge)).toBeNull()
     expect(checkMove([{ move: 'wakeUp', cites: [`ticket:${SEED_TICKET}`] }], seedRec, { actor: 'agent', interviewVerified: true })).toEqual({ ok: true })
