@@ -18,13 +18,15 @@ const StoredInterview = z.object({
 })
 
 const digest = (body: string | Uint8Array) => createHash('sha256').update(body).digest('hex')
+const APPROVED_GOAL = /^yes,\s*i approve this goal[.!]?$/i
 const AFFIRMATIVE = /^(yes(?:\s+i)?\s+approve|yes|approved|i approve|that's it|that’s it)[.!]?$/i
+const affirms = (assent: string): boolean => AFFIRMATIVE.test(assent) || APPROVED_GOAL.test(assent)
 
 type Doc = { body?: unknown; links?: { to?: unknown; kind?: unknown }[] } | null
 type ChargeAnswer = { charges?: unknown } | null
 
 function verifyChat(witness: Extract<Interview, { source: 'chat' }>, ticket: string, answersRaw: unknown, approvalRaw: unknown, chargeRaw: unknown): string | null {
-  if (!AFFIRMATIVE.test(witness.assent.trim())) return 'explicit affirmative author assent required'
+  if (!affirms(witness.assent.trim())) return 'explicit affirmative author assent required'
   const answers = answersRaw as Doc
   if (typeof answers?.body !== 'string' || digest(answers.body) !== witness.answersBodySha)
     return 'chat answers record hash mismatch'
@@ -49,7 +51,7 @@ function verifyChat(witness: Extract<Interview, { source: 'chat' }>, ticket: str
 export function verifyInterview(witness: Interview, ticket: string, source: Uint8Array | unknown, approval: unknown, charge?: unknown): string | null {
   if (isChatInterview(witness)) return verifyChat(witness, ticket, source, approval, charge)
   // Refuse negative or ambiguous quotes; if wording is not explicit, obtain a real approval.
-  if (!AFFIRMATIVE.test(witness.assent.trim())) return 'explicit affirmative author assent required'
+  if (!affirms(witness.assent.trim())) return 'explicit affirmative author assent required'
   const state = source instanceof Uint8Array ? source : null
   if (!state || state.byteLength > 1_000_000 || digest(state) !== witness.stateSha) return 'interview state hash mismatch or too large'
   let raw: unknown
@@ -59,6 +61,9 @@ export function verifyInterview(witness: Interview, ticket: string, source: Uint
   const v = parsed.data
   if (v.interview_id !== witness.sessionId || v.requirement_input_revision !== witness.revision
       || v.rounds.some((r, i) => r.round_number !== i + 1)) return 'interview session, revision or round order mismatch'
+  if (APPROVED_GOAL.test(witness.assent.trim())
+      && v.rounds.at(-1)?.user_response !== `[from-user] ${witness.assent}`)
+    return 'goal approval does not match the final retained user answer'
   const doc = approval as Doc
   if (typeof doc?.body !== 'string' || digest(doc.body) !== witness.approvalBodySha
       || !doc.body.includes(witness.goal) || !doc.body.includes(witness.assent)
