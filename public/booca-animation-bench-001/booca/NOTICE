@@ -1,0 +1,16 @@
+Booca All Sports
+Copyright 2026 Booca, Inc. (booca.org)
+
+This product includes software and data developed by Booca, Inc.,
+131 Continental Dr, Suite 305, Newark, DE 19713, USA.
+Website: https://booca.org  Legal notice: https://www.booca.org/impressum
+
+Third-party parts and their licences are listed in THIRD_PARTY.md.
+The name "Booca", the Booca logo and its animation, and the film promo/booca-all-sports.mp4
+with its music and voice are not covered by the licences of this project. All rights reserved.
+
+This product contains three.js (MIT, copyright 2010-2025 three.js authors), ktx-parse and zstddec
+(MIT, copyright 2020 Don McCurdy; Zstandard, BSD, Meta Platforms, Inc. and affiliates),
+MediaPipe (Apache 2.0, The MediaPipe Authors), the typefaces Barlow and Archivo (SIL OFL 1.1),
+Human Base Meshes by Blender Studio (CC0) and "FREE Horse 3D model" by DinoReplicas (CC BY 4.0, changed).
+Motion recordings: mocap.cs.cmu.edu, created with funding from NSF EIA-0196217.
