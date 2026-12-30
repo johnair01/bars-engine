@@ -1,4 +1,5 @@
-import type { PrismaClient } from '@prisma/client'
+import { Prisma, type PrismaClient } from '@prisma/client'
+import { allTicketPages, ticketPages } from './ticket-read'
 import type { RowDoc, AnswerDoc } from './ticket'
 import { answerOf } from './ticket'
 import { rowOf } from './seals'
@@ -57,10 +58,10 @@ export function ringsFrom(tickets: RingTicket[], lookYes: Map<string, boolean>, 
 }
 
 export async function ringsRead(db: PrismaClient, now = new Date()) {
-  const tickets = await db.workTicket.findMany({
-    where: { sourceKey: { startsWith: 'council/questions/' } },
-    select: { sourceKey: true, basis: true, state: true, createdAt: true, doneAt: true },
-  })
+  // Every question ticket ever made, so only the two basis fields the rings read, in pages (2026-12-30).
+  const tickets = await allTicketPages(ticketPages<{ id: string; sourceKey: string; basis: unknown; state: string; createdAt: Date; doneAt: Date | null }>(db, {
+    page: 500, where: Prisma.sql`source_key LIKE 'council/questions/%'`,
+    fields: Prisma.sql`source_key AS "sourceKey", state, done_at AS "doneAt", jsonb_build_object('look', basis -> 'look', 'rows', basis -> 'rows') AS basis` }))
   const looks = [...new Set(tickets.filter(t => t.state === 'done')
     .map(t => (t.basis as { look?: unknown } | null)?.look).filter((l): l is string => typeof l === 'string' && !!l))]
   const yes = new Map<string, boolean>()

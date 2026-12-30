@@ -53,6 +53,38 @@ export async function neighbours(node: string, opts: { direction?: 'out' | 'in' 
   ].filter(l => { const k = `${l.direction}|${l.kind}|${l.node}`; return seen.has(k) ? false : (seen.add(k), true) }).slice(0, take)
 }
 
+/**
+ * One page of a node's live links, newest first, with how many links of each kind it has in each direction and the
+ * cursor for the next page (2026-12-30). A walk can go as far as a step needs, and a cut page never hides how much is
+ * left: `counts` is the whole, `next` is passed back as `before`.
+ */
+export async function neighbourPage(node: string, opts: { direction?: 'out' | 'in' | 'both'; kind?: string; limit?: number; before?: string } = {},
+  db: Db = defaultDb): Promise<{ links: (Neighbour & { at: string })[]; counts: { out: Record<string, number>; in: Record<string, number> }; more: boolean; next: string | null }> {
+  const n = nodeId(node)
+  const goal = await resolveGoalNode(n, db)
+  const at = goal ? { in: [`goal:${goal.id}`, `goal:${goal.stableKey}`] } : n
+  const dir = opts.direction ?? 'both'
+  const kind = opts.kind && (EDGE_KINDS as readonly string[]).includes(opts.kind) ? opts.kind : undefined
+  const take = Math.max(1, Math.min(opts.limit ?? 40, 100))
+  const before = opts.before && !Number.isNaN(Date.parse(opts.before)) ? { lt: new Date(opts.before) } : undefined
+  const live = { board: BOARD, retiredAt: null, kind }
+  const [out, inn, outCounts, inCounts] = await Promise.all([
+    dir === 'in' ? [] : db.boardEdge.findMany({ where: { ...live, fromNode: at, createdAt: before }, take, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+    dir === 'out' ? [] : db.boardEdge.findMany({ where: { ...live, toNode: at, createdAt: before }, take, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+    dir === 'in' ? [] : db.boardEdge.groupBy({ by: ['kind'], where: { ...live, fromNode: at }, _count: { _all: true } }),
+    dir === 'out' ? [] : db.boardEdge.groupBy({ by: ['kind'], where: { ...live, toNode: at }, _count: { _all: true } }),
+  ])
+  const seen = new Set<string>()
+  const merged = [
+    ...out.map(e => ({ node: e.toNode, kind: e.kind, direction: 'out' as const, source: e.source, at: e.createdAt.toISOString() })),
+    ...inn.map(e => ({ node: e.fromNode, kind: e.kind, direction: 'in' as const, source: e.source, at: e.createdAt.toISOString() })),
+  ].sort((a, b) => b.at.localeCompare(a.at))
+  const links = merged.filter(l => { const k = `${l.direction}|${l.kind}|${l.node}`; return seen.has(k) ? false : (seen.add(k), true) }).slice(0, take)
+  const tally = (rows: { kind: string; _count: { _all: number } }[]) => Object.fromEntries(rows.map(r => [r.kind, r._count._all]))
+  const more = merged.length > links.length || out.length === take || inn.length === take
+  return { links, counts: { out: tally(outCounts), in: tally(inCounts) }, more, next: more && links.length ? links[links.length - 1].at : null }
+}
+
 /** The goal nodes under a goal: itself and every LensGoal below it, each by id and by stable key. */
 async function goalTree(goal: string, db: Db): Promise<{ nodes: string[]; title: string | null }> {
   // A campaign is a record that other records serve, so its own frontier can be walked too.
@@ -234,7 +266,9 @@ export async function backfillEdges(db: Db = defaultDb, opts: { after?: string; 
 }
 
 async function backfillTickets(db: Db, opts: { after?: string; take?: number }) {
-  const take = Math.max(1, Math.min(opts.take ?? 500, 1000))
+  // Whole basis, brief and result per ticket, so a page stays at 100: 1000 of them could pass 5 MB (2026-12-30).
+  const take = Math.max(1, Math.min(opts.take ?? 100, 100))
+  // read-shape: bounded by take, at most 100, paged by id through `next`
   const page = await db.workTicket.findMany({
     where: opts.after ? { id: { gt: opts.after } } : undefined, orderBy: { id: 'asc' }, take,
     select: { id: true, brief: true, basis: true, result: true },

@@ -24,6 +24,7 @@ import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-regi
  * a 401 carries the WWW-Authenticate header that points the client at the sign-in (RFC 9728).
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { characterRigRefusal } from '@/lib/board/character-rig'
 import { GPU_TOOL_NAMES } from '@/lib/work/remote-gpu/gateway'
@@ -31,6 +32,7 @@ import { executionGrant, executionTool, laneForToken } from '@/lib/work/executio
 import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
+import { allTicketPages, ticketPages } from '@/lib/work/ticket-read'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, STEWARD_TOOLS, toolAllowedFor, verifyAccessToken, type Grant } from '@/lib/mcp-oauth'
 import { stewardWorldsFor } from '@/lib/live/world-stewards'
@@ -55,7 +57,7 @@ import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { buildMoveLog, MOVES } from '@/lib/board/move-log'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
-import { gateRow, type GateStore } from '@/lib/board/row-gate'
+import { gateRow, type GateStore, type TicketLite } from '@/lib/board/row-gate'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
@@ -422,8 +424,11 @@ export const boardGateStore: GateStore = {
     const states = await readAnswers(hits.map(h => h.docId))
     return hits.flatMap((h, i) => rows[i] ? [{ id: h.docId, data: rows[i] as Record<string, unknown>, open: states[i]?.state === 'open' }] : [])
   },
-  openTickets: async () => (await db.workTicket.findMany({ where: { state: { in: ['ready', 'claimed', 'held'] } },
-    select: { id: true, title: true, brief: true, state: true, result: true, basis: true }, take: 500 })),
+  // Only the basis fields ticketReportsFailure reads, in pages, every open ticket: 500 whole bases neared 5 MB (2026-12-30).
+  openTickets: async () => allTicketPages(ticketPages<TicketLite & { createdAt: Date }>(db, {
+    where: Prisma.sql`state IN ('ready', 'claimed', 'held')`,
+    fields: Prisma.sql`title, brief, state, result, jsonb_build_object('strand', basis -> 'strand', 'rows', basis -> 'rows',
+      'checks', basis -> 'checks', 'check', basis -> 'check') AS basis` })),
 }
 
 /** The board gate refuses from this moment (2026-12-21 00:00 UTC); before it, the gate only warns. */

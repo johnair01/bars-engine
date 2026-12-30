@@ -28,6 +28,15 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('bounded ticket r
       expect(Buffer.byteLength(JSON.stringify(rows))).toBeLessThan(1_000_000)
       const goals = await readGoals(db, data.map(d => d.id))
       expect(goals.size).toBe(300)
+      // The other tools that walk every open ticket read the same way and answer on the same 6 MB.
+      const { readLive } = await import('@/lib/studio/live')
+      const live = (await readLive(new Date(0))).tickets.filter(t => t.id.startsWith(run))
+      expect(live).toHaveLength(300)
+      expect(Buffer.byteLength(JSON.stringify(live))).toBeLessThan(1_000_000)
+      const { shadowCounts } = await import('../shadow')
+      expect((await shadowCounts(db, 1)).lanes).toBeInstanceOf(Array)
+      const { ringsRead } = await import('../rings')
+      expect((await ringsRead(db)).rings).toBeInstanceOf(Array)
     } finally {
       await db.workTicket.deleteMany({ where: { sourceKey: { startsWith: `test:${run}:` } } })
     }

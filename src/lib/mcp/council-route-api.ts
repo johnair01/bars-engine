@@ -60,7 +60,7 @@ import { buildMoveLog, MOVES } from '@/lib/board/move-log'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
-import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, resolveGoalNode, writeEdges } from '@/lib/board/edges-db'
+import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbourPage, neighbours, resolveGoalNode, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { agentOfSource, buildAward } from '@/lib/board/award'
@@ -320,8 +320,9 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'graph_neighbors') {
     if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
     const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
-    const links = await neighbours(args.node, { direction: dir, kind: typeof args.kind === 'string' ? args.kind : undefined,
-      limit: typeof args.limit === 'number' ? args.limit : undefined })
+    // One page with the whole count of each kind and a cursor, so a capped page never hides what is left (2026-12-30).
+    const { links, counts, more, next } = await neighbourPage(args.node, { direction: dir, kind: typeof args.kind === 'string' ? args.kind : undefined,
+      limit: typeof args.limit === 'number' ? args.limit : undefined, before: typeof args.before === 'string' ? args.before : undefined })
     const [charge, found] = await Promise.all([chargeOfNode(args.node), resolveGoalNode(args.node.trim())])
     // Only the council's own goals are named here; another player's goal keeps its title to itself.
     const { playerId: owner, ...goalFacts } = found ?? { playerId: null }
@@ -329,7 +330,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     // A pull request node also answers what GitHub says of it now.
     const node = args.node.trim()
     const [pull] = node.startsWith('pr:') ? await (await import('@/lib/board/pr-state')).readPulls([node]) : []
-    return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, ...(charge ? { charge } : {}), ...(pull ? { pull } : {}) })
+    return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, counts, more, ...(next ? { next } : {}), ...(charge ? { charge } : {}), ...(pull ? { pull } : {}) })
   }
   if (name === 'oracle_route') {
     const r = await oracleRoute(args, hexagramPool(db as unknown as PoolDb))

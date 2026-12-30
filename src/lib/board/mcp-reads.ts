@@ -1,5 +1,7 @@
 import 'server-only'
+import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
+import { ticketPages } from '@/lib/work/ticket-read'
 import { latestDoc, latestDocs } from '@/lib/board/store'
 import { merge, recordedAt, replacedBy, LISTS, type Resolved } from '@/lib/board/data'
 import { lookUrl } from '@/lib/board/look-app/link'
@@ -261,28 +263,28 @@ export async function listOpen(limit: number, scope?: CouncilMemberScope) {
   // row that arrived from anywhere else is dropped rather than counted twice.
   heads.push(...settledRecords.filter((h) =>
     h.collection === 'records' && h.kind === 'resolved' && (h.name ?? '').startsWith('questions/')))
-  const readyAll = await db.workTicket.findMany({
-    where: { lane: { not: 'box-execution' }, state: 'ready' }, orderBy: { createdAt: 'asc' },
-    select: { sourceKey: true, title: true, brief: true, lane: true, lanes: true, basis: true, createdAt: true },
-  }).catch((e: unknown) => {
-    failed.push({ read: 'work_tickets', detail: why(e) })
-    return [] as { sourceKey: string; title: string; brief: string | null; lane: string; lanes: string[] | null; basis?: unknown; createdAt: Date }[]
-  })
-  const ready = scope
-    ? readyAll.filter((t) => memberCanReadTicket(scope, { lane: t.lane, lanes: t.lanes, basis: t.basis }))
-    : readyAll
+  // Every ready ticket, walked in pages and kept only as counts and the first few per lane: one read of every ready
+  // ticket's whole basis grows past 5 MB (2026-12-30). The basis is read only for a member, whose scope needs it.
+  type ReadyRow = { id: string; createdAt: Date; sourceKey: string; title: string; brief: string | null; lane: string; lanes: string[] | null; basis?: unknown }
   const lanes: Record<string, { count: number; tickets: ReadyTicket[] }> = {}
-  for (const t of ready) {
-    const l = (lanes[t.lane] ??= { count: 0, tickets: [] })
-    l.count++
-    if (l.tickets.length < PER_LANE) {
-      l.tickets.push({
-        sourceKey: t.sourceKey, title: String(t.title ?? ''),
-        brief: (t.brief ?? '').length > BRIEF_CHARS ? (t.brief ?? '').slice(0, BRIEF_CHARS) + '…' : (t.brief ?? ''),
-        owner: t.lane, lanes: Array.isArray(t.lanes) ? t.lanes : [], createdAt: iso(t.createdAt),
-      })
+  try {
+    for await (const page of ticketPages<ReadyRow>(db, { page: scope ? 32 : 500,
+      where: Prisma.sql`lane <> 'box-execution' AND state = 'ready'`,
+      fields: scope ? Prisma.sql`source_key AS "sourceKey", title, left(brief, ${Prisma.raw(String(BRIEF_CHARS + 1))}) AS brief, lane, lanes, basis`
+        : Prisma.sql`source_key AS "sourceKey", title, left(brief, ${Prisma.raw(String(BRIEF_CHARS + 1))}) AS brief, lane, lanes` })) {
+      for (const t of scope ? page.filter((t) => memberCanReadTicket(scope, { lane: t.lane, lanes: t.lanes, basis: t.basis })) : page) {
+        const l = (lanes[t.lane] ??= { count: 0, tickets: [] })
+        l.count++
+        if (l.tickets.length < PER_LANE) {
+          l.tickets.push({
+            sourceKey: t.sourceKey, title: String(t.title ?? ''),
+            brief: (t.brief ?? '').length > BRIEF_CHARS ? (t.brief ?? '').slice(0, BRIEF_CHARS) + '…' : (t.brief ?? ''),
+            owner: t.lane, lanes: Array.isArray(t.lanes) ? t.lanes : [], createdAt: iso(t.createdAt),
+          })
+        }
+      }
     }
-  }
+  } catch (e: unknown) { failed.push({ read: 'work_tickets', detail: why(e) }) }
   let open: ReturnType<typeof openFrom> = { totalQuestions: 0, questions: [], battleTurns: [] }
   if (heads.length || settledRecords.length) {
     try {
