@@ -13,7 +13,9 @@ const PATCHES: [string, string][] = [
    // His answer is live the moment it saves; main only keeps a record of rulings (Wendell, 2026-11-03: "The answers
    // aren't supposed to land of main for any reason aside from a record of decisions"). The bar says what happens next.
    "`${what} saved. Claude starts the work within the hour. Nobody needs telling.`"],
-  ["const PICKUP_TRIGGER = 'trig_01L138vKTaN9MSJoFKRmaBNx'", "const PICKUP_TRIGGER = ''"],
+  // The council page now reads the routine id from the store's account record (six-faces-council eadcb2a, 2026-12-28).
+  // Here nothing may fire a routine, so the id is blanked whatever the account holds.
+  ["const PICKUP_TRIGGER = ACCOUNT.trigger || ''", "const PICKUP_TRIGGER = ''"],
 ]
 
 export function patchCouncilPage(html: string): string {
