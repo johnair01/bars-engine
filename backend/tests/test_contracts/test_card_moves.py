@@ -8,7 +8,7 @@ from app.contracts.card_moves import CardPlay
 from app.contracts.schema import render
 
 SCHEMA = json.loads(render(CardPlay))
-DEFS = {d["properties"]["move"]["const"]: d for d in SCHEMA["$defs"].values()}
+DEFS = {d["properties"]["move"]["const"]: d for d in SCHEMA["$defs"].values() if "move" in d["properties"]}
 
 # Every card quoted in the record card-moves-1_2026-12-23. A value may cite only one of these.
 QUOTED = set("""al-look-4 bm-craft-look-1 wp-guandao-smooth-look-1 anim-robe-look-4 pod6-thumb-look-1 lsr-slice1-look-3

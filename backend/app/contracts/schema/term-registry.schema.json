@@ -1,0 +1,206 @@
+{
+  "$defs": {
+    "Conflict": {
+      "additionalProperties": false,
+      "description": "Two sources give one term different meanings.",
+      "properties": {
+        "says": {
+          "minLength": 1,
+          "title": "Says",
+          "type": "string"
+        },
+        "where": {
+          "minLength": 1,
+          "title": "Where",
+          "type": "string"
+        }
+      },
+      "required": [
+        "where",
+        "says"
+      ],
+      "title": "Conflict",
+      "type": "object"
+    },
+    "Term": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "anyOf": [
+            {
+              "enum": [
+                "ruled",
+                "recorded",
+                "code_only",
+                "undefined"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Basis"
+        },
+        "conflicts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Conflict"
+          },
+          "title": "Conflicts",
+          "type": "array"
+        },
+        "council_recommends": {
+          "default": "",
+          "title": "Council Recommends",
+          "type": "string"
+        },
+        "eli5": {
+          "default": "",
+          "title": "Eli5",
+          "type": "string"
+        },
+        "flag": {
+          "default": "",
+          "title": "Flag",
+          "type": "string"
+        },
+        "glossary": {
+          "default": "",
+          "title": "Glossary",
+          "type": "string"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "keys": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "propertyNames": {
+            "enum": [
+              "ontology",
+              "db",
+              "typescript",
+              "python",
+              "mcp",
+              "docs"
+            ]
+          },
+          "title": "Keys",
+          "type": "object"
+        },
+        "needs": {
+          "default": "",
+          "title": "Needs",
+          "type": "string"
+        },
+        "plain": {
+          "minLength": 1,
+          "title": "Plain",
+          "type": "string"
+        },
+        "quote": {
+          "default": "",
+          "title": "Quote",
+          "type": "string"
+        },
+        "register": {
+          "items": {
+            "enum": [
+              "council",
+              "product",
+              "book"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Register",
+          "type": "array"
+        },
+        "ruling": {
+          "default": "",
+          "title": "Ruling",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "harvested",
+            "candidate",
+            "proposed",
+            "locked",
+            "not_yet",
+            "retired",
+            "not_a_term"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "term": {
+          "minLength": 1,
+          "title": "Term",
+          "type": "string"
+        },
+        "usage": {
+          "default": "",
+          "title": "Usage",
+          "type": "string"
+        },
+        "whose": {
+          "minLength": 1,
+          "title": "Whose",
+          "type": "string"
+        },
+        "why": {
+          "default": "",
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "term",
+        "state",
+        "whose",
+        "source",
+        "plain",
+        "register"
+      ],
+      "title": "Term",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "terms": {
+      "items": {
+        "$ref": "#/$defs/Term"
+      },
+      "title": "Terms",
+      "type": "array"
+    }
+  },
+  "required": [
+    "terms"
+  ],
+  "title": "Registry",
+  "type": "object"
+}

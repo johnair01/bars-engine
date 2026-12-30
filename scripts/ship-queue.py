@@ -34,7 +34,6 @@ THRESHOLD = 5
 MAX_WAIT_HOURS = 48
 RULING = 'Wendell, 2026-12-24, on the queue\'s 48-hour limit, dead entries and hourly count: "Yes do that"'
 BATCH_RULING = ('Wendell, 2026-12-25: "Make a ticket to lake side that the 6 game masters are called when the queue hits 5"')
-GOAL = 'career-q1'
 # Batches 1 and 2 shipped on 2026-12-25 before batches had tickets; their board rows hold his answers.
 FIRST_BATCH = 3
 BATCH_TITLE = re.compile(r'^Read ship batch (\d+)$')
@@ -113,6 +112,24 @@ def ticket_goal(ticket_id):
     return (answer.get('contract') or {}).get('goal')
 
 
+def goal_coverage(counted, pulls, goal_of):
+    """Count each resolved ticket goal once per PR, even if its id occurs repeatedly in the description."""
+    coverage = {}
+    for number in counted:
+        goals = {goal_of(t) for t in TICKET.findall(pulls[number].get('body') or '')}
+        for goal in goals - {None, ''}:
+            coverage.setdefault(goal, []).append(number)
+    return coverage
+
+
+def primary_goal(coverage):
+    """A batch serves several goals; its primary is the uniquely most represented one, never a retired constant."""
+    ranked = sorted(coverage, key=lambda g: (-len(coverage[g]), g))
+    if not ranked or (len(ranked) > 1 and len(coverage[ranked[0]]) == len(coverage[ranked[1]])):
+        raise Refused(f'No unique primary LensGoal among the counted PRs: {coverage}. Keep the batch open for a goal ruling.')
+    return ranked[0]
+
+
 def blocker(pull, goal_of):
     """Why this pull request does not count, or None when it does."""
     if pull['draft']:
@@ -156,11 +173,11 @@ def verdict(entries, reachable):
     return 'unknown' if pending and len(counted) + len(pending) >= THRESHOLD else 'under'
 
 
-def ticket(title, brief, done, ruling, post=None):
+def ticket(title, brief, done, ruling, goal, post=None):
     """File one ticket. One ruling, source and title make one ticket, so a repeat is the board saying it already has it.
     Any other refusal is raised, so nothing is done on the strength of a ticket that was not stored."""
     try:
-        (post or board)('post_ticket', {'title': title, 'brief': brief, 'done': done, 'repo': REPO, 'ruling': ruling, 'goal': GOAL,
+        (post or board)('post_ticket', {'title': title, 'brief': brief, 'done': done, 'repo': REPO, 'ruling': ruling, 'goal': goal,
                                         'source': 'scripts/ship-queue.py', 'by': 'ship-queue'})
     except Refused as error:
         if not str(error).startswith('duplicate'):
@@ -189,10 +206,13 @@ def standing(tickets):
     return max([FIRST_BATCH - 1, *tickets]) + 1, None
 
 
-def batch_brief(n, counted):
+def batch_brief(n, counted, coverage, primary):
     listed = ' '.join(f'#{c}' for c in counted)
+    represented = '; '.join(f'{goal}: {" ".join(f"#{n}" for n in numbers)}' for goal, numbers in sorted(coverage.items()))
     return (f'The ship queue is full. When filed it held {listed}; run `python3 scripts/ship-queue.py` as you start and read the '
             'pull requests and commits it prints. That list is the batch: a later arrival waits for the next one.\n\n'
+            f'Primary goal {primary} is served by {len(coverage[primary])} of {len(counted)} counted PRs. '
+            f'All represented goals (one PR counted once per goal): {represented}. This is a primary carrier until the plural-goal ticket lands.\n\n'
             f'If the board already holds his answer to ship-batch-{n}, do not read again: ship or close as he said.\n\n'
             f'1. Convene the six faces on the batch (board ship-align-1, answer B). Store the pass as records/ship-batch-read-{n} '
             'with `batch`, the printed list.\n'
@@ -202,13 +222,14 @@ def batch_brief(n, counted):
             'ready, and another chat would read the batch again. Do not merge and do not close it: the next batch opens when it closes.')
 
 
-def hand_over(counted, call=None):
+def hand_over(counted, call=None, coverage=None):
     """Make sure the due batch has its one ticket, and say what this chat does next."""
     call = call or board
     n, open_ticket = standing(batch_tickets(call))
     if not open_ticket:
-        ticket(f'Read ship batch {n}', batch_brief(n, counted),
-               f'Batch {n} has shipped, or he said not yet and what he held back lost its ship-next label.', BATCH_RULING, call)
+        primary = primary_goal(coverage or {})
+        ticket(f'Read ship batch {n}', batch_brief(n, counted, coverage, primary),
+               f'Batch {n} has shipped, or he said not yet and what he held back lost its ship-next label.', BATCH_RULING, primary, call)
         # Read back: when two runs file at once, both find the one ticket the board kept.
         open_ticket = batch_tickets(call).get(n)
         if not open_ticket:
@@ -233,11 +254,15 @@ def read_pull(n):
 def main(mode):
     now = datetime.now(timezone.utc)
     numbers = [i['number'] for i in gh(f'repos/{REPO}/issues?labels=ship-next&state=open&per_page=100') if 'pull_request' in i]
-    entries, pulls, reachable = [], {}, True
+    entries, pulls, reachable, goals = [], {}, True, {}
+    def goal_of(ticket_id):
+        if ticket_id not in goals:
+            goals[ticket_id] = ticket_goal(ticket_id)
+        return goals[ticket_id]
     for n in sorted(numbers):
         pull = read_pull(n)
         try:
-            why = blocker(pull, ticket_goal)
+            why = blocker(pull, goal_of)
         except (OSError, KeyError, ValueError) as error:
             why, reachable = f'board unreachable ({type(error).__name__})', False
         entries.append((n, why, labelled_hours(n, now)))
@@ -253,11 +278,20 @@ def main(mode):
     print(f"\n{len(counted)} of {THRESHOLD}. " + ('FULL: the six faces read this batch.' if state == 'full' else 'Under: nothing ships. Stop here.'))
     if state == 'full':
         print('batch: ' + json.dumps([f"{n}@{pulls[n]['head']['sha']}" for n in counted]))
-        print(hand_over(counted) if mode else 'Run it with --join to file the batch ticket and see who reads it.')
+        print(hand_over(counted, coverage=goal_coverage(counted, pulls, goal_of)) if mode
+              else 'Run it with --join to file the batch ticket and see who reads it.')
     if mode == '--apply':
         for n, why in dead:
+            represented = goal_coverage([n], pulls, goal_of)
+            try:
+                goal = primary_goal(represented)
+            except Refused as error:
+                # A PR with no ticket cannot yield a goal. Keep its label and name the unresolved repair;
+                # it must not suppress a legitimate batch ticket that was just filed.
+                print(f'::warning::#{n} stays labelled: {error}')
+                continue
             ticket(f'Fix or close #{n} so it can ship', f"#{n} ({pulls[n]['title']}) has not counted in the ship queue for {MAX_WAIT_HOURS} hours: {why}. "
-                   'Fix it and label it ship-next again, or close it with the reason.', f'#{n} counts in scripts/ship-queue.py, or is closed.', RULING)
+                   'Fix it and label it ship-next again, or close it with the reason.', f'#{n} counts in scripts/ship-queue.py, or is closed.', RULING, goal)
             subprocess.run(['gh', 'api', '-X', 'DELETE', f'repos/{REPO}/issues/{n}/labels/ship-next'], check=True, stdout=subprocess.DEVNULL)
             print(f'#{n} label removed, fix ticket posted')
     return 0

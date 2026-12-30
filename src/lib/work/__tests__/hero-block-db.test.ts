@@ -64,4 +64,55 @@ describe.skipIf(!LOCAL)('dependency snapshot and Hero Block on real PostgreSQL',
     expect(s.open(`ticket:${P}-shipped`)).toBeNull()
     expect((await db.workTicket.findUniqueOrThrow({ where: { id: `${P}-dep` } })).state).toBe('ready')
   })
+
+  it('keeps diagnostics and Hero Block stable with more than 5 MB of retained ticket history', async () => {
+    const { diagnose } = await import('@/lib/board/doctor')
+    const { heroBlockFor } = await import('../hero-block-db')
+    const ids = Array.from({ length: 132 }, (_, i) => `${P}-bulk-${String(i).padStart(3, '0')}`)
+    const doneIds = ids.map(id => id.replace('-bulk-', '-done-'))
+    const kept = { contract: { repo: 'a/b', files: ['bulk.ts'], goal: 'bulk-goal' }, hold: {} }
+    await db.workTicket.createMany({ data: ids.map(id => ({
+      id, sourceKey: id, title: id, brief: '', basis: kept, lane: 'claude', lanes: ['claude'],
+      state: 'ready',
+    })) })
+    await db.workTicket.createMany({ data: doneIds.map((id, i) => ({
+      id, sourceKey: id, title: id, brief: '', basis: kept, lane: 'claude', lanes: ['claude'],
+      state: 'done', doneAt: new Date(), result: i % 2 ? 'Left over: none (tested)' : 'no marker',
+    })) })
+    // One >5 MB history on actual graph members, not irrelevant rows.
+    await db.boardEdge.createMany({ data: ids.map(id => edge(`ticket:${id}`, `ticket:${P}-t`, 'blocks')) })
+    await ticket('missing-link', { state: 'held', basis: { blockedOn: [`${P}-dep`], contract: { goal: 'bulk-goal' } } })
+    const parent = await db.workTicket.findUniqueOrThrow({ where: { id: `${P}-t` } })
+    const beforeDoctor = await diagnose(db)
+    const beforeHero = await heroBlockFor(db, parent)
+    expect(beforeDoctor.counts['hold-link-missing']).toBeGreaterThan(0)
+    expect(beforeHero).toHaveProperty('digest')
+    const noise = 'z'.repeat(50000)
+    await db.workTicket.updateMany({ where: { id: { in: ids } }, data: { basis: { ...kept, retainedHistory: noise } } })
+    await db.workTicket.updateMany({ where: { id: { in: doneIds.filter((_, i) => i % 2 === 0) } }, data: { result: noise } })
+    await db.workTicket.updateMany({ where: { id: { in: doneIds.filter((_, i) => i % 2 === 1) } }, data: { result: noise + 'Left over: none (tested)' } })
+    const [size] = await db.$queryRaw<{ bytes: bigint }[]>`
+      SELECT SUM(octet_length(basis::text))::bigint AS bytes FROM work_tickets WHERE id LIKE ${P + '-bulk-%'}`
+    expect(Number(size.bytes)).toBeGreaterThan(5_000_000)
+    const [doneSize] = await db.$queryRaw<{ bytes: bigint }[]>`
+      SELECT SUM(octet_length(result))::bigint AS bytes FROM work_tickets WHERE id LIKE ${P + '-done-%'}`
+    expect(Number(doneSize.bytes)).toBeGreaterThan(5_000_000)
+    // Measure the serialized projected result, not compressed storage bytes.
+    const raw = vi.spyOn(db, '$queryRaw')
+    try {
+      expect(await diagnose(db)).toEqual(beforeDoctor)
+      expect(await heroBlockFor(db, parent)).toEqual(beforeHero)
+      const projected = await Promise.all(raw.mock.results.filter(r => r.type === 'return').map(r => r.value))
+      expect(projected.length).toBeGreaterThan(3)
+      expect(Math.max(...projected.map(rows => Buffer.byteLength(JSON.stringify(rows))))).toBeLessThan(1_000_000)
+    } finally { raw.mockRestore() }
+    // Repair once: the second invocation must not relink or refile.
+    const fixed = await diagnose(db, { fix: true })
+    expect(fixed.faults).toEqual(expect.arrayContaining([expect.objectContaining({
+      node: `ticket:${P}-missing-link`, kind: 'hold-link-missing', repaired: 'linked',
+    })]))
+    const again = await diagnose(db, { fix: true })
+    expect(again.faults.find(f => f.node === `ticket:${P}-missing-link` && f.kind === 'hold-link-missing')).toBeUndefined()
+  }, 60_000)
+
 })

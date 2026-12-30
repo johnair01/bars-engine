@@ -82,4 +82,20 @@ describe.skipIf(!PG)('open_campaign on a real local database', () => {
     // Said again, it changes nothing.
     expect((await call(token(id('boss')), { slug, status: 'LIVE', dry: false })).data).toMatchObject({ creates: false, steps: [] })
   })
+
+  it('makes a helper link for a Council manager only, dry first', async () => {
+    const ask = { slug, status: 'LIVE', helper: { name: `Dana ${run}`, role: 'contributor' } }
+    const refused = await call(token(id('boss')), { ...ask, dry: false })
+    expect(refused.isError, refused.raw).toBe(true)
+    process.env.BOARD_OWNER_PLAYER_ID = id('boss')
+    expect((await call(token(id('boss')), ask)).data).toMatchObject({ dry: true, invite: true, helper: { role: 'contributor' } })
+    expect(await db.councilInvite.count({ where: { invitedByPlayerId: id('boss') } })).toBe(0)
+    expect((await call(token(id('boss')), { ...ask, inviteLink: true, dry: false })).isError).toBe(true)
+    const made = (await call(token(id('boss')), { ...ask, dry: false })).data
+    expect(made).toMatchObject({ dry: false, expiresAt: expect.any(String) })
+    const invite = await db.invite.findUnique({ where: { token: new URL(made.inviteUrl, ORIGIN).searchParams.get('invite')! } })
+    expect(invite).toMatchObject({ maxUses: 1, invitationTargetType: 'council_invite' })
+    delete process.env.BOARD_OWNER_PLAYER_ID
+    await db.councilInvite.deleteMany({ where: { invitedByPlayerId: id('boss') } })
+  })
 })

@@ -14,6 +14,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getCurrentPlayer } from '@/lib/auth'
+import { readWalk, saveWalk, type WalkResult } from '@/lib/commons/walk-saves'
 import { readInventory, saveItem, saveProof, type ItemResult, type ProofResult, type Refusal } from '@/lib/commons/player-saves'
 
 export const dynamic = 'force-dynamic'
@@ -23,7 +24,7 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 export async function GET() {
   const player = await getCurrentPlayer()
   if (!player) return NextResponse.json({ error: 'Sign in first.' }, { status: 401, headers: NO_STORE })
-  return NextResponse.json(await readInventory(db, player.id), { headers: NO_STORE })
+  return NextResponse.json({ ...(await readInventory(db, player.id)), walk: await readWalk(db, player.id) }, { headers: NO_STORE })
 }
 
 export async function POST(req: NextRequest) {
@@ -33,12 +34,12 @@ export async function POST(req: NextRequest) {
   if (text.length > 20_000) return NextResponse.json({ error: 'Too large.' }, { status: 413, headers: NO_STORE })
   let body: Record<string, unknown> | null = null
   try { body = JSON.parse(text) } catch { /* falls through to 400 */ }
-  if (!body || (body.do !== 'proof' && body.do !== 'item')) {
-    return NextResponse.json({ error: 'Send { do: "proof" | "item", ... }.' }, { status: 400, headers: NO_STORE })
+  if (!body || (body.do !== 'proof' && body.do !== 'item' && body.do !== 'walk')) {
+    return NextResponse.json({ error: 'Send { do: "proof" | "item" | "walk", ... }.' }, { status: 400, headers: NO_STORE })
   }
   const input = body as never
-  const result: ProofResult | ItemResult | Refusal = await db.$transaction(async (tx) =>
-    body!.do === 'proof' ? saveProof(tx, player.id, input) : saveItem(tx, player.id, input),
+  const result: ProofResult | ItemResult | WalkResult | Refusal = await db.$transaction(async (tx) =>
+    body!.do === 'proof' ? saveProof(tx, player.id, input) : body!.do === 'walk' ? saveWalk(tx, player.id, input) : saveItem(tx, player.id, input),
   )
   if ('status' in result) return NextResponse.json({ error: result.error }, { status: result.status, headers: NO_STORE })
   return NextResponse.json({ ...result, inventory: await readInventory(db, player.id) }, { headers: NO_STORE })

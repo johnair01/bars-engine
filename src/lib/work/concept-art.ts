@@ -48,6 +48,23 @@ export function needsAudio(title: string, basis: unknown = null): boolean {
 }
 export const NO_AUDIO_LANE = 'needs-audio: no lane has an audio model yet (AUDIO_LANES in src/lib/work/concept-art.ts is empty). Name one, or file the connector step for Wendell.'
 
+/** The need of a ticket that must run on a disposable local PostgreSQL. Which lanes hold it is proved, never listed here. */
+export const NEEDS_LOCAL_PG = 'local-postgres-build'
+const OBLIGATION_BLOCK = /^```qualification[ \t]*\r?\n([\s\S]*?)^```/m
+/**
+ * The qualification obligation a ticket carries: `basis.qualification`, or a ```qualification block of JSON in its brief,
+ * so a session with no database can file one through post_ticket. Unread text comes back as it is and is refused later.
+ */
+export function obligationOf(basis: unknown, brief = ''): unknown {
+  const kept = (basis as { qualification?: unknown } | null | undefined)?.qualification
+  if (kept !== undefined && kept !== null) return kept
+  const block = brief.match(OBLIGATION_BLOCK)?.[1]
+  if (block === undefined) return null
+  try { return JSON.parse(block) } catch { return block }
+}
+/** Does this ticket need a proven local PostgreSQL? The tag says so, and so does an obligation. Plain words never do. */
+export const needsLocalPg = (basis: unknown, brief = '') => needsOf(basis).includes(NEEDS_LOCAL_PG) || obligationOf(basis, brief) !== null
+
 /** Phrases that name a drawing as the work. A build that merely follows a concept ("to the approved concept") is not one. */
 const DRAWS = /\b(concept[- ]art|concept (?:sheets?|frames?|images?|pass|round)|key art|style frames?|vibe frames?|character sheets?|model sheets?|turnarounds?|mood ?boards?)\b/i
 const TITLE_DRAWS = /^\s*concept\s*:|\bdraw\b[^.]{0,60}\b(art bible|concept|sheet)\b/i

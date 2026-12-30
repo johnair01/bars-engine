@@ -64,14 +64,15 @@ class Queue(unittest.TestCase):
 class Board:
     """A board that keeps tickets as the real one does: one ruling, source and title make one ticket."""
 
-    def __init__(self):
+    def __init__(self, goals=None):
         self.tickets, self.keys, self.refuse = [], {}, None
+        self.goals = goals or {}
 
     def __call__(self, tool, args):
         if tool == 'list_tickets':
             return {'tickets': [dict(t) for t in self.tickets if 'read ship batch' in t['title'].lower()], 'next': None}
         if tool == 'read_ticket':
-            return {'contract': {'goal': 'career-q1'}}
+            return {'contract': {'goal': self.goals.get(args['id'], 'goal-current')}}
         assert tool == 'post_ticket', tool
         if self.refuse:
             raise q.Refused(self.refuse)
@@ -84,13 +85,18 @@ class Board:
         self.tickets.append({'id': self.keys[key], 'title': args['title'], 'state': 'ready', 'claimedBy': None, 'brief': args['brief']})
 
 
-def run(mode, board, numbers=range(1, 6), hours=1, state='clean'):
+def ticket_id(n):
+    return f'cm{n:023d}'
+
+
+def run(mode, board, numbers=range(1, 6), hours=1, state='clean', bodies=None):
     """main() over a made-up queue. Answers (exit status, what it printed, labels it removed)."""
     def gh(path):
         if '/issues?' in path:
             return [{'number': n, 'pull_request': {}} for n in numbers]
         n = int(path.rsplit('/', 1)[1])
-        return {'number': n, 'title': f'PR {n}', 'draft': False, 'mergeable_state': state, 'body': 'cm' + 'a' * 23, 'head': {'sha': f'{n:040x}'}}
+        return {'number': n, 'title': f'PR {n}', 'draft': False, 'mergeable_state': state,
+                'body': (bodies or {}).get(n, ticket_id(n)), 'head': {'sha': f'{n:040x}'}}
     out, removed = io.StringIO(), []
     with mock.patch.multiple(q, gh=gh, board=board, labelled_hours=lambda n, now: hours), mock.patch.object(q.time, 'sleep'), \
             mock.patch.object(q.subprocess, 'run', lambda cmd, **_: removed.append(cmd[-1])), contextlib.redirect_stdout(out):
@@ -122,6 +128,7 @@ class Batch(unittest.TestCase):
         self.assertEqual((code, [t['title'] for t in board.tickets]), (0, ['Read ship batch 3']))
         self.assertIn('work_begin with ticketId t1', text)
         self.assertIn('`carrier`', board.tickets[0]['brief'])
+        self.assertIn('Primary goal goal-current is served by 5 of 5', board.tickets[0]['brief'])
         self.assertIn('lane "hold" and waitsOn ["row:ship-batch-3"]', board.tickets[0]['brief'])
         self.assertIn(f'"1@{1:040x}"', text)
 
@@ -139,10 +146,32 @@ class Batch(unittest.TestCase):
             if tool == 'list_tickets' and not late:
                 late.append(1)
                 before = board(tool, args)
-                q.hand_over([1, 2, 3, 4, 5], board)  # the other run files between this run's look and its post
+                q.hand_over([1, 2, 3, 4, 5], board, {'goal-current': [1, 2, 3, 4, 5]})  # another run files first
                 return before
             return board(tool, args)
-        self.assertIn('ticketId t1', q.hand_over([1, 2, 3, 4, 5], racing))
+        self.assertIn('ticketId t1', q.hand_over([1, 2, 3, 4, 5], racing, {'goal-current': [1, 2, 3, 4, 5]}))
+        self.assertEqual(len(board.tickets), 1)
+
+    def test_primary_goal_comes_from_counted_prs_and_keeps_other_goals_visible(self):
+        board = Board({ticket_id(n): 'npc-goal' if n in (1, 3, 5) else 'other-goal' for n in range(1, 6)})
+        code, _, _ = run('--apply', board, bodies={1: ticket_id(1) + ' ' + ticket_id(1)})
+        self.assertEqual(code, 0)
+        self.assertEqual(len(board.tickets), 1)
+        self.assertIn('Primary goal npc-goal is served by 3 of 5', board.tickets[0]['brief'])
+        self.assertIn('other-goal: #2 #4', board.tickets[0]['brief'])
+
+    def test_tied_goals_refuse_without_filing_a_batch(self):
+        board = Board({ticket_id(n): ('a' if n in (1, 2) else 'b' if n in (3, 4) else 'c') for n in range(1, 6)})
+        with self.assertRaisesRegex(q.Refused, 'No unique primary LensGoal'):
+            run('--join', board)
+        self.assertEqual(board.tickets, [])
+
+    def test_old_unattributed_pr_stays_labelled_without_blocking_the_batch(self):
+        board = Board()
+        code, output, removed = run('--apply', board, numbers=range(1, 7), hours=49, state='clean', bodies={6: ''})
+        self.assertEqual(code, 0)
+        self.assertEqual(removed, [])
+        self.assertIn('#6 stays labelled', output)
         self.assertEqual(len(board.tickets), 1)
 
     def test_a_claimed_or_waiting_batch_says_stop(self):

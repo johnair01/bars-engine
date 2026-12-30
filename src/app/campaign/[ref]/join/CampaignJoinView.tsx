@@ -29,11 +29,13 @@ type CampaignJoinViewProps = {
   staticSkin: CampaignSkin | null
   isAuthenticated: boolean
   inviteToken?: string | null
+  helper?: { role: 'observer' | 'contributor' | null; state: 'open' | 'mine' | 'spent' } | null
 }
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
 /**
+ * @ui-bible global-user-ui-bible-v0-1 (plain player-facing words; a dead link says so before anyone signs up)
  * Campaign join view — two modes:
  *   1. Unauthenticated: show signup/login prompt with campaign branding
  *   2. Authenticated non-member: show one-click join button
@@ -49,6 +51,7 @@ export function CampaignJoinView({
   staticSkin,
   isAuthenticated,
   inviteToken,
+  helper,
 }: CampaignJoinViewProps) {
   const skinVars = buildSkinVars(campaign.theme, staticSkin)
   const fontClass = resolveFontClass(campaign.theme, staticSkin)
@@ -94,8 +97,20 @@ export function CampaignJoinView({
           )}
         </div>
 
+        {helper?.state === 'open' && (
+          <p className="mb-6 text-center text-sm leading-relaxed text-[var(--cs-text-primary,#e8e6e0)]">
+            {helper.role === 'contributor'
+              ? 'This link is for you. It brings you into the campaign as a helper, so you can play and send feedback on the game.'
+              : 'This link is for you. It brings you into the campaign as an observer, so you can play and see how it is made.'}
+          </p>
+        )}
+
         {/* Join form — depends on auth state */}
-        {isAuthenticated ? (
+        {helper?.state === 'spent' ? (
+          <p role="alert" className="text-center text-sm leading-relaxed text-[var(--cs-text-primary,#e8e6e0)]">
+            This helper link has expired or was already used. Ask the person who sent it for a new one.
+          </p>
+        ) : isAuthenticated ? (
           <AuthenticatedJoinForm
             campaignId={campaign.id}
             campaignSlug={campaign.slug}

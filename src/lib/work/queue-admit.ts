@@ -7,9 +7,9 @@ import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contr
 import { fileStall } from './stall'
 import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
 import { wakeClaudeAfter } from './claude-wake'
-import { AUDIO_LANES, IMAGE_LANES, isAudioLane, isImageLane, needsAudio, needsImage, needsOf, NEEDS_AUDIO, NEEDS_IMAGE, NO_AUDIO_LANE } from './concept-art'
+import { AUDIO_LANES, IMAGE_LANES, isAudioLane, isImageLane, needsAudio, needsImage, needsOf, NEEDS_AUDIO, NEEDS_IMAGE, NEEDS_LOCAL_PG, needsLocalPg, NO_AUDIO_LANE } from './concept-art'
 import { AUTO_HELD, MAX_ATTEMPTS } from './recovery'
-import { dryLanes, laneDepth, NO_ELIGIBLE_LANE, type ClaimedTicket, type Db } from './queue-shared'
+import { dryLanes, laneDepth, NO_ELIGIBLE_LANE, qualificationFit, type ClaimedTicket, type Db } from './queue-shared'
 
 /**
  * Put a ticket in the queue: into the first lane of its order that is lit and under the ceiling, else the
@@ -35,6 +35,13 @@ export async function pushTicket(db: Db, t: TicketDraft) {
     if (AUDIO_LANES.length) t = { ...t, lanes: [AUDIO_LANES[0]] as typeof t.lanes, explicitLanes: true, basis: { ...t.basis, needs: [NEEDS_AUDIO] } as never }
     else { noAudio = true; t = { ...t, state: 'held', basis: { ...t.basis, needs: [NEEDS_AUDIO] } as never } }
   }
+  // A ticket that needs a disposable database goes only to a lane proven for it now, else rests held naming what is unmet.
+  // Its key is its content, so the same obligation filed twice is one ticket.
+  const fit = await qualificationFit(db, t, { named: t.explicitLanes ? t.lanes : undefined })
+  if (fit) {
+    t = { ...t, ...(fit.key ? { sourceKey: `qualify:${fit.key}` } : {}), ...(fit.lane ? { lanes: [fit.lane] as typeof t.lanes, explicitLanes: true } : { state: 'held' as const }),
+      basis: { ...t.basis, needs: [...new Set([...needsOf(t.basis), NEEDS_LOCAL_PG])], ...(fit.obligation ? { qualification: fit.obligation } : {}) } as never }
+  }
   const kind = ticketKind(t.title, t.brief, t.basis?.rows ?? [])
   // Picture builds and design questions never enter DeepAI (it timed out on 43 of 48, 2026-11-21); the stored order drops it.
   const order = kindBars(kind).length ? (t.lanes.filter(l => !kindBars(kind).includes(l)).length ? t.lanes.filter(l => !kindBars(kind).includes(l)) : ['claude' as const]) : t.lanes
@@ -51,7 +58,7 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   if (existing) return { ticket: existing, created: false, admission: null }
   const ticket = await db.workTicket.create({
     data: { sourceKey: t.sourceKey, title: t.title, brief: withUiBible(t.title, t.brief), basis: t.basis as object, lanes: t.lanes, lane: resting,
-      ...(noAudio ? { state: 'held', result: NO_AUDIO_LANE } : admitted ? (t.state === 'held' ? { state: 'held' } : {}) : { state: 'held', result: NO_ELIGIBLE_LANE }) },
+      ...(noAudio ? { state: 'held', result: NO_AUDIO_LANE } : fit && !fit.lane ? { state: 'held', result: fit.reason } : admitted ? (t.state === 'held' ? { state: 'held' } : {}) : { state: 'held', result: NO_ELIGIBLE_LANE }) },
   })
   await writeTicketEdges(db, ticket)
   wakeClaudeAfter(db, ticket, `filed: ${t.sourceKey}`)
@@ -66,6 +73,12 @@ export async function pushTicket(db: Db, t: TicketDraft) {
  */
 export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
   await quarantineExpiredExecutions(db, now)
+  // Verified qualification results go back to the tickets that asked, on the pass every lane already makes. Never inside a
+  // claim's own transaction, where a failed write would undo the claim.
+  if ('$transaction' in db) {
+    const { returnQualifications } = await import('./queue-recover')
+    await returnQualifications(db, now).catch(e => console.error('qualification return', e))
+  }
   const lapsed = { lane: { not: EXECUTION_LANE }, state: 'claimed', leaseUntil: { lt: now } }
   const stalled = await db.workTicket.updateMany({
     where: { ...lapsed, attempts: { gte: MAX_ATTEMPTS } },
@@ -117,6 +130,7 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
   await returnLapsed(db, now)
   await rehomeIncomplete(db, lane)
   await rehomeImageNeeds(db, lane)
+  const proven = await restUnqualified(db, lane, now)
   // A lane holds at most its ceiling of live claims; the settle pass claims only to close, so it is not counted out.
   if (by !== 'settle') {
     const live = await db.workTicket.count({ where: liveWhere(lane, now) })
@@ -137,6 +151,8 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
         AND (("basis"->>'conceptRequired') IS DISTINCT FROM 'true'
           OR COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof("basis"#>'{concept,pictures}') = 'array'
             THEN "basis"#>'{concept,pictures}' ELSE '[]'::jsonb END), 0) > 0)
+        -- A database check starts only in a lane proven for it at this claim (restUnqualified).
+        AND (NOT COALESCE(jsonb_exists("basis"->'needs', ${NEEDS_LOCAL_PG}), false) OR "id" = ANY(${proven}::text[]))
       ORDER BY "created_at" ASC LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING "id", "title", "brief", "basis", "lanes", "lane", "claimed_by" AS "claimedBy",
       "lease_until" AS "leaseUntil", "attempts"`
@@ -186,3 +202,21 @@ export async function rehomeImageNeeds(db: Db, lane: string): Promise<number> {
   return moved
 }
 
+/**
+ * Before a lane claims, ask again whether it is still proven for each database check resting in it. One that has lost its
+ * proof (expired, revoked, unverified) goes held with the reason, so it is never claimed on an old receipt. Answers the ids
+ * this lane may take.
+ */
+export async function restUnqualified(db: Db, lane: string, now = new Date()): Promise<string[]> {
+  const ready = await db.workTicket.findMany({
+    where: { lane, state: 'ready', OR: [{ basis: { path: ['needs'], array_contains: [NEEDS_LOCAL_PG] } }, { brief: { contains: '```qualification' } }] },
+    select: { id: true, brief: true, basis: true }, take: 200 })
+  const proven: string[] = []
+  for (const t of ready.filter(x => needsLocalPg(x.basis, x.brief ?? ''))) {
+    const fit = await qualificationFit(db, t, { now })
+    if (fit?.offers.includes(lane)) { proven.push(t.id); continue }
+    const reason = fit?.lane ? `needs-local-postgres-build: ${lane} is no longer proven for this check; ${fit.offers.join(' or ')} is. Steer it there.` : fit?.reason
+    await db.workTicket.updateMany({ where: { id: t.id, lane, state: 'ready' }, data: { state: 'held', result: reason } })
+  }
+  return proven
+}

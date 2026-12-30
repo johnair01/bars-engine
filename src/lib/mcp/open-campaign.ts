@@ -8,6 +8,7 @@ import { db } from '@/lib/db'
 import { createCampaignAs, inviteLinkAs, submitForReviewAs, approveCampaignAs, executeTransition, isGlobalAdmin, isStewardPlusForInstance } from '@/lib/campaign/open'
 import { bad, isMember, ok, type Principal, type ToolResult } from '@/lib/mcp/council-route-core-a'
 import { SCOPE } from '@/lib/mcp-oauth'
+import { checkHelperInvite, HELPER_ROLES } from '@/lib/council/access'
 
 const DOMAINS = ['GATHERING_RESOURCES', 'DIRECT_ACTION', 'RAISE_AWARENESS', 'SKILLFUL_ORGANIZING'] as const
 const TARGETS = ['DRAFT', 'APPROVED', 'LIVE'] as const
@@ -16,7 +17,7 @@ const ORDER = ['DRAFT', 'PENDING_REVIEW', 'APPROVED', 'LIVE']
 export const OPEN_CAMPAIGN_TOOL = {
   name: 'open_campaign',
   title: 'Open a campaign people can join',
-  description: 'Create a campaign in the game, move it to `status`, and with `inviteLink` make its join link, as the signed-in admin or steward. Dry by default. Take one past DRAFT, or make a link, only when he asked; he sends the link himself. A slug that exists is moved on, not made twice or edited.',
+  description: 'Create a campaign in the game, move it to `status`, and with `inviteLink` make its join link, as the signed-in admin or steward. `helper` makes a link for one named person that also gives them the helper role and this MCP. Dry by default. Take one past DRAFT, or make a link, only when he asked; he sends the link himself. A slug that exists is moved on, not made twice or edited.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -30,6 +31,11 @@ export const OPEN_CAMPAIGN_TOOL = {
       storyBridgeCopy: { type: 'string' },
       status: { type: 'string', enum: [...TARGETS], description: 'DRAFT unless given. People can join from APPROVED.' },
       inviteLink: { type: 'boolean' },
+      helper: {
+        type: 'object', description: 'One link for one person: the campaign and a helper role together. One use, 14 days.',
+        properties: { name: { type: 'string', description: 'Who it is for.' }, role: { type: 'string', enum: [...HELPER_ROLES], description: 'contributor can send feedback; observer reads.' } },
+        required: ['name', 'role'],
+      },
       dry: { type: 'boolean', description: 'Defaults to true. False writes.' },
     },
     required: ['slug'],
@@ -67,8 +73,16 @@ export async function callOpenCampaignTool(args: Record<string, unknown>, who: P
   const steps = ORDER.slice(at + 1, ORDER.indexOf(status) + 1)
   if (steps.some((s) => s !== 'PENDING_REVIEW') && !(await isGlobalAdmin(playerId))) return bad('only an admin can approve a campaign or take it live')
   const ends = steps.at(-1) ?? from
-  if (args.inviteLink === true && ends !== 'APPROVED' && ends !== 'LIVE') return bad(`an invite link needs status APPROVED or LIVE; ${slug} would be ${ends}`)
-  const plan = { creates: !held, steps, invite: args.inviteLink === true, instance: { id: instance.id, slug: instance.slug, name: instance.name } }
+  const helper = args.helper as { name?: unknown; role?: unknown } | undefined
+  if (helper !== undefined) {
+    if (!helper || typeof helper !== 'object' || Array.isArray(helper)) return bad('helper is { name, role }')
+    if (args.inviteLink === true) return bad('send inviteLink or helper, not both: one is open to many people, the other is for one')
+    const may = await checkHelperInvite(playerId, helper)
+    if (!may.ok) return bad(may.error)
+  }
+  const wantsLink = args.inviteLink === true || !!helper
+  if (wantsLink && ends !== 'APPROVED' && ends !== 'LIVE') return bad(`an invite link needs status APPROVED or LIVE; ${slug} would be ${ends}`)
+  const plan = { creates: !held, steps, invite: wantsLink, ...(helper ? { helper: { name: said(helper.name), role: helper.role } } : {}), instance: { id: instance.id, slug: instance.slug, name: instance.name } }
   if (dry) return ok({ board: 'council', dry: true, slug, ...plan, status: ends, next: 'Send dry: false to do it.' })
 
   let id = held?.id
@@ -85,10 +99,10 @@ export async function callOpenCampaignTool(args: Record<string, unknown>, who: P
       : step === 'APPROVED' ? await approveCampaignAs(playerId, id) : await executeTransition(id, 'LIVE', playerId)
     if ('error' in r) return bad(`${slug} stopped before ${step}: ${r.error}`)
   }
-  const link = args.inviteLink === true ? await inviteLinkAs(playerId, { campaignId: id }) : null
+  const link = wantsLink ? await inviteLinkAs(playerId, { campaignId: id, helper }) : null
   const now = await db.campaign.findUnique({ where: { id }, select: pick })
   return ok({
     board: 'council', dry: false, ...plan, campaign: now, home: `/campaign/${slug}/home`,
-    ...(link ? ('error' in link ? { inviteError: link.error } : { inviteUrl: link.inviteUrl }) : {}),
+    ...(link ? ('error' in link ? { inviteError: link.error } : { inviteUrl: link.inviteUrl, ...(link.helperExpiresAt ? { expiresAt: link.helperExpiresAt } : {}) }) : {}),
   })
 }
