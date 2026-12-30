@@ -103,6 +103,7 @@ import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as B
 import { workLoopGate } from '@/lib/mcp/work-gate'
 import { postFeedbackTool } from '@/lib/mcp/feedback-tools'
 import { MCP_CORS_HEADERS } from '@/lib/mcp/cors'
+import { checkoutTestPlayer } from '@/lib/mcp/test-player-checkout'
 
 import {
   BOARD_DOC_COLLECTIONS,
@@ -223,6 +224,13 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
+  if (name === 'checkout_test_player') {
+    if (Object.keys(args).length) return bad('checkout_test_player takes no arguments')
+    try {
+      const result = await checkoutTestPlayer(who)
+      return result.ok ? ok(result) : bad(result.error)
+    } catch { return bad('Test player checkout failed without creating a playable session.') }
+  }
   const loop = await callLoopMcpTool(name, args, who, db)
   if (loop) return loop
   if (KAGGLE_TOOLS.some(t => t.name === name)) {
