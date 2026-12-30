@@ -234,7 +234,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'release_test_player') {
     if (Object.keys(args).length !== 1 || typeof args.email !== 'string') return bad('release_test_player needs only the disposable email')
     const result = await releaseTestPlayer(who, args.email.trim().toLowerCase())
-    return result.ok ? ok(result) : bad('error' in result ? result.error : 'Test player not found.')
+    return result.ok ? ok(result) : bad('error' in result && typeof result.error === 'string' ? result.error : 'Test player not found.')
   }
   const loop = await callLoopMcpTool(name, args, who, db)
   if (loop) return loop
