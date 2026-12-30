@@ -246,3 +246,14 @@ pull request; each ended in a long thread). `POST /api/work/:id/release` (src/li
 
 A plain release is taken only while the lane's lamp is out (usage ran out). Each disposition is kept in `basis.releases`
 (last ten), so bounces can be counted by kind. The circuit breaker (MAX_ATTEMPTS) is unchanged.
+
+## Closed on 2026-12-30: finished rounds counted as failures
+
+The three-claim stop (`MAX_ATTEMPTS`) counted every claim, and moves are done one claim at a time, so a ticket worked as
+the protocol asks was held on its third move. Five tickets in two lanes were held that way, one with all five moves on
+its ledger (record `weed-three-claim-stop-counts-finished-rounds-20261230-002`).
+
+The stop now counts claims in a row that logged no move (`idleClaims`, `src/lib/work/recovery.ts`), in the release, in the
+lapsed-lease sweep, in the sweep of ready tickets and in what a steer or a read answers. `attempts` still rises on every
+claim, because it is also the claim's fence. Three claims in a row that log nothing still hold the ticket. The stall
+record no longer sends anyone to `/board/work`, a page that was never on main: it names `steer_ticket` and the Council Board.

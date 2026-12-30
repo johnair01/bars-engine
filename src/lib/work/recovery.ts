@@ -69,6 +69,8 @@ export interface TicketBoundary {
     lane: string
     lanes: string[]
     attempts: number
+    /** Claims in a row that logged no move; the stop counts these, not `attempts`. */
+    idleClaims?: number
     maxAttempts: number
     retriesRemaining: number
     claimedBy: string | null
@@ -110,12 +112,26 @@ function attemptsOf(t: TicketLike): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
 }
 
+/**
+ * Claims in a row that logged no move: what the three-claim stop counts. A move logged under claim N (progress.ts) starts
+ * the count over from there. A mark above the current count is from before a reset, so it is not read.
+ */
+export function idleClaims(t: Pick<TicketLike, 'attempts' | 'basis'>): number {
+  const attempts = attemptsOf(t)
+  const logged = Number(recordOf(recordOf(t.basis).moveLogged).attempt)
+  return Number.isInteger(logged) && logged > 0 && logged <= attempts ? attempts - logged : attempts
+}
+
+/** True when the stop itself is what holds this ticket, or would hold it at its next sweep. */
+export const stoppedByLimit = (t: TicketLike): boolean =>
+  idleClaims(t) >= MAX_ATTEMPTS || (t.state === 'held' && stringOf(t.result).startsWith(AUTO_HELD))
+
 /** The prior hold and attempts copied onto every recovery so a reset is never silent. */
 export function recoveryRecord(t: TicketLike, action: 'steer' | 'unhold', by: string, now: Date, toLane: string): RecoveryRecord {
   const attempts = attemptsOf(t)
   const result = typeof t.result === 'string' ? t.result : null
   const hold = holdOf(t.basis)
-  const cause: RecoveryCause = attempts >= MAX_ATTEMPTS || (result ?? '').startsWith(AUTO_HELD)
+  const cause: RecoveryCause = idleClaims(t) >= MAX_ATTEMPTS || (result ?? '').startsWith(AUTO_HELD)
     ? 'circuit-breaker'
     : t.state === 'held' && hold ? 'intentional-hold' : 'held'
   return {
@@ -144,18 +160,18 @@ export function withRecovery(basis: unknown, entry: RecoveryRecord): Record<stri
 /** What the state alone says, before a lane's lamp is checked. */
 export function causeOf(t: TicketLike, now = new Date()): BoundaryCause {
   const state = stringOf(t.state)
-  const attempts = attemptsOf(t)
+  const idle = idleClaims(t)
   const result = typeof t.result === 'string' ? t.result : null
   if (state === 'claimed') {
     const lease = dateOf(t.leaseUntil)
     return lease && lease.getTime() > now.getTime() ? 'active-claim' : 'expired-claim'
   }
   if (state === 'held') {
-    if (attempts >= MAX_ATTEMPTS || (result ?? '').startsWith(AUTO_HELD)) return 'circuit-breaker'
+    if (idle >= MAX_ATTEMPTS || (result ?? '').startsWith(AUTO_HELD)) return 'circuit-breaker'
     if (holdOf(t.basis)) return 'intentional-hold'
     return 'held'
   }
-  if (state === 'ready') return attempts >= MAX_ATTEMPTS ? 'circuit-breaker' : 'ready'
+  if (state === 'ready') return idle >= MAX_ATTEMPTS ? 'circuit-breaker' : 'ready'
   if (state === 'failed') return 'failed'
   if (state === 'done') return 'done'
   return 'unknown'
@@ -170,6 +186,7 @@ export function ticketBoundary(
   const state = stringOf(t.state)
   const lane = stringOf(t.lane)
   const attempts = attemptsOf(t)
+  const idle = idleClaims(t)
   const result = typeof t.result === 'string' ? t.result : null
   const hold = holdOf(t.basis)
   const lease = dateOf(t.leaseUntil)
@@ -180,7 +197,7 @@ export function ticketBoundary(
   const recoveries = Array.isArray(basis.recoveries) ? basis.recoveries.length : 0
   const evidence: TicketBoundary['evidence'] = {
     state, lane, lanes: Array.isArray(t.lanes) ? t.lanes.filter((l): l is string => typeof l === 'string') : [],
-    attempts, maxAttempts: MAX_ATTEMPTS, retriesRemaining: Math.max(0, MAX_ATTEMPTS - attempts),
+    attempts, idleClaims: idle, maxAttempts: MAX_ATTEMPTS, retriesRemaining: Math.max(0, MAX_ATTEMPTS - idle),
     claimedBy: typeof t.claimedBy === 'string' ? t.claimedBy : null,
     leaseUntil: lease ? lease.toISOString() : null, result, hold, laneDry, recoveries,
     ...(targetLane ? { targetLane, targetLaneDry: targetDry } : {}),
@@ -213,8 +230,8 @@ export function ticketBoundary(
   if (cause === 'circuit-breaker') {
     const held = state === 'held'
     const reason = held
-      ? `Auto-held after ${attempts} claims (limit ${MAX_ATTEMPTS}). Steer to a lit lane or unhold to clear the retry count; the previous hold and attempts stay in basis.recoveries.`
-      : `Ready at ${attempts} claims (limit ${MAX_ATTEMPTS}); the next claim would auto-hold it. Steer to a lit lane to clear the retry count and keep the prior evidence.`
+      ? `Auto-held after ${attempts} claims (limit ${MAX_ATTEMPTS} in a row with no move logged). Steer to a lit lane or unhold to clear the retry count; the previous hold and attempts stay in basis.recoveries.`
+      : `Ready after ${idle} claims in a row with no move logged (limit ${MAX_ATTEMPTS}); the next claim would auto-hold it. Steer to a lit lane to clear the retry count and keep the prior evidence.`
     return {
       cause, reason, evidence, authority: ['council', 'owner'],
       remediation: [

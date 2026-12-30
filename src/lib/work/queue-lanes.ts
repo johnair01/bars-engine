@@ -6,7 +6,7 @@ import { EXECUTION_LANE } from './execution-fence'
 import { advanceQuest } from './bounce'
 import { continueAfterReceipt } from './continuation'
 import { vestOnCompletion, ticketEvent } from '@/lib/board/vesting'
-import { AUTO_HELD, MAX_ATTEMPTS } from './recovery'
+import { AUTO_HELD, idleClaims, MAX_ATTEMPTS } from './recovery'
 import { dryLanes, type Db } from './queue-shared'
 import { returnLapsed } from './queue-admit'
 import { unmergedRefusal, WAITING_ON_MERGE } from './merged-gate'
@@ -43,12 +43,13 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
       // A hold with a reason sticks: the ticket rests (not re-claimed, not re-announced) until an unhold move.
       ? { state: 'held', claimedBy: null, leaseUntil: null, result,
           basis: { ...((t.basis ?? {}) as object), hold: { reason: (result ?? '').trim(), by: t.claimedBy, at: now.toISOString() } } as Prisma.InputJsonValue }
-    : move === 'release' && t.attempts >= MAX_ATTEMPTS
+    : move === 'release' && idleClaims(t) >= MAX_ATTEMPTS
       // The circuit breaker for a plain release. returnLapsed holds a ticket only when its lease lapses, so a worker
       // that claimed and released the same ticket every hour never lapsed it: one ticket reached 106 claims
-      // (found 2026-11-20). A ticket released after MAX_ATTEMPTS claims rests held until an unhold or a steer.
+      // (found 2026-11-20). MAX_ATTEMPTS claims in a row that logged no move rest it held until an unhold or a steer. A claim
+      // that logged its move did its round, so it does not count (progress.ts).
       ? { state: 'held', claimedBy: null, leaseUntil: null,
-          result: `${AUTO_HELD}: claimed ${t.attempts} times and released without a result (last: ${(result ?? '').trim().slice(0, 120) || 'no note'}). Lift the hold or steer it from the board.` }
+          result: `${AUTO_HELD}: claimed ${idleClaims(t)} times and released with no move logged (last: ${(result ?? '').trim().slice(0, 120) || 'no note'}). Lift the hold or steer it from the board.` }
     : { state: 'ready', claimedBy: null, leaseUntil: null, result }
   // Conditional on the claim that was read (state, claimant and attempt number), so a recovered or re-claimed
   // ticket is never moved or closed by a stale claim.
