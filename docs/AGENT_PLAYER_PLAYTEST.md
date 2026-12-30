@@ -51,7 +51,7 @@ new disposable player. Do not advance the character's story through a privileged
 
 ## Release
 
-Use `DELETE /api/wa/test-accounts` with the specific disposable email after the evidence is saved. It only accepts
+Use the Board owner's `release_test_player` tool or `DELETE /api/wa/test-accounts` with the specific disposable email after the evidence is saved. Both only accept
 `wa-test-<hex>@test.invalid`. A 409 means the actor owns rows the deletion route cannot clear; record the obstruction
 and retain the account for a deliberate cleanup. The age-based sweeper is a separate bounded operation. Never delete
 another player's account to make a test pass.
