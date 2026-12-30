@@ -1,4 +1,6 @@
 import 'server-only'
+import { appTool } from '@/lib/mcp/apps'
+import { BOARD_APP_URI } from '@/lib/mcp/board-app'
 import { inheritedCampaign } from './campaign-of'
 import { db } from '@/lib/db'
 import { latestDoc } from '@/lib/board/store'
@@ -14,10 +16,11 @@ import {
   PRESS_META, QUOTE_MAX, chatRuling, isOwnerSignIn, ownerRefusal, pressHolds, pressSeals, type Signer,
 } from './owner-ruling'
 import {
-  BOARD_ORIGIN, LOOK_CARD_URI, answerBody, answerForm, elicitModes, foldedSupersedes, foldBody, inputResponses, lookView,
+  LOOK_CARD_META, LOOK_CARD_URI, LOOK_RESOURCE, answerBody, answerForm, elicitModes, foldedSupersedes, foldBody, inputResponses, lookView,
   moveFromForm, readState, rowIsLook, savedLine, signState, BASIC_MOVE_NAME, MOVES, type Answered, type FoldCandidate,
   type LookRow, type LookView, type MoveInput,
 } from './view'
+export { LOOK_CARD_META, LOOK_RESOURCE } from './view'
 
 /**
  * The board MCP's look card (MCP Apps) and its asks (elicitation). Three tools:
@@ -37,26 +40,6 @@ const text = (t: string) => ({ type: 'text', text: t })
 const done = (t: string, extra: Record<string, unknown> = {}): AppResult => ({ content: [text(t)], isError: false, ...extra })
 const refuse = (t: string): AppResult => ({ content: [text(t)], isError: true })
 
-/** The card's page and what the host's sandbox must let it load: the board's pictures and the card's three fonts. */
-export const LOOK_CARD_META = {
-  ui: {
-    csp: {
-      resourceDomains: [BOARD_ORIGIN, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'],
-      connectDomains: [],
-    },
-    prefersBorder: false,
-  },
-}
-
-export const LOOK_RESOURCE = {
-  uri: LOOK_CARD_URI,
-  name: 'look-card',
-  title: 'Look card',
-  description: 'An open look from the Council Board as the game\'s 5:7 card: the picture, the ask, and the buttons for its kind.',
-  mimeType: 'text/html;profile=mcp-app',
-  _meta: LOOK_CARD_META,
-}
-
 export function readLookResource(uri: string) {
   if (uri !== LOOK_CARD_URI) return null
   return { contents: [{ uri, mimeType: LOOK_RESOURCE.mimeType, text: lookCardHtml(), _meta: LOOK_CARD_META }] }
@@ -67,7 +50,7 @@ export const DECK_MAX = 5
 
 const LOOK_ID = { type: 'string', description: 'The look row\'s id, e.g. `cd-dojo-doors-look-1`. Leave it out for the newest open look.' }
 
-export const LOOK_TOOLS = [
+const LOOK_TOOL_DEFS = [
   {
     name: 'show_look',
     title: 'Show him a look',
@@ -86,6 +69,7 @@ export const LOOK_TOOLS = [
       + 'saves his ruling; never answer from your own judgment.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 10 } } },
     annotations: { readOnlyHint: true },
+    _meta: { ui: { resourceUri: BOARD_APP_URI } },
   },
   {
     name: 'deal_deck',
@@ -147,6 +131,9 @@ export const LOOK_TOOLS = [
     inputSchema: { type: 'object', properties: { id: LOOK_ID } },
   },
 ]
+
+/** The tools registered through the MCP Apps server helper so their `_meta.ui.resourceUri` is normalised. */
+export const LOOK_TOOLS = LOOK_TOOL_DEFS.map((tool) => ('_meta' in tool ? appTool(tool as never) : tool))
 
 /** The look to draw: the id named, or the newest open question row that is a look. */
 async function findLook(rawId: unknown): Promise<{ id: string; row: LookRow } | { error: string }> {
@@ -339,13 +326,13 @@ async function openDecisions(n: number): Promise<Picked[]> {
 export async function decisionQueue(args: Record<string, unknown>): Promise<AppResult> {
   const n = Math.min(Math.max(Number(args.limit) || QUEUE_SIZE, 1), 10)
   const picked = await openDecisions(n)
-  if (!picked.length) return done('No decision is open on the Council Board right now.', { structuredContent: { decisions: [] } })
+  if (!picked.length) return done('No decision is open on the Council Board right now.', { structuredContent: { screen: 'decisions', decisions: [] }, _meta: { ui: { resourceUri: BOARD_APP_URI } } })
   const text = picked.map((p, i) => queueLine(i + 1, p.view, p.r as never)).join('\n\n')
     + `\n\nDeal them as a hand with deal_deck, or draw one with show_look (its id). His press saves his answer; never answer from your own judgment.`
-  return done(text, { structuredContent: { decisions: picked.map((p) => ({
+  return done(text, { structuredContent: { screen: 'decisions', decisions: picked.map((p) => ({
     id: p.view.id, title: p.view.title, ask: p.view.ask, recommended: p.view.recommended, basicMove: p.view.basicMove,
     options: p.view.options.map((o) => o.v), stakes: p.r.stakes, defaultOnTimeout: p.r.defaultOnTimeout, link: lookUrl(p.view.id),
-  })) } })
+  })) }, _meta: { ui: { resourceUri: BOARD_APP_URI } } })
 }
 
 /** The hand as words, for the model and for a client that draws no app. Pure, for the tests. */

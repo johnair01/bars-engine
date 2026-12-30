@@ -13,6 +13,7 @@
  * Since his answer B on card-logic-seals-q-1 (2026-12-23) a card's buttons come from the move list in card-moves.ts, a
  * front set per kind of card. The first two of the three seals above are what the chat form (ask_look) still sends.
  */
+import { RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server'
 import { chargeBody, chargeView, isChargeRow, type ChargeView } from './charge'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { edgesOfRow } from '@/lib/board/edges'
@@ -24,6 +25,26 @@ export { BASIC_MOVES, type BasicMove } from './card-moves'
 
 export const LOOK_CARD_URI = 'ui://council-board/look-card.html'
 export const BOARD_ORIGIN = 'https://bars-engine.vercel.app'
+
+/** The card's page and what the host's sandbox must let it load: the board's pictures and the card's three fonts. */
+export const LOOK_CARD_META = {
+  ui: {
+    csp: {
+      resourceDomains: [BOARD_ORIGIN, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'],
+      connectDomains: [],
+    },
+    prefersBorder: false,
+  },
+}
+
+export const LOOK_RESOURCE = {
+  uri: LOOK_CARD_URI,
+  name: 'look-card',
+  title: 'Look card',
+  description: 'An open look from the Council Board as the game\'s 5:7 card: the picture, the ask, and the buttons for its kind.',
+  mimeType: RESOURCE_MIME_TYPE,
+  _meta: LOOK_CARD_META,
+}
 
 /** A face's rim, as the board draws it (`CD_TRIM` in six-faces-council board/template.html). */
 export const FACE_TRIM: Record<string, string> = {

@@ -83,6 +83,26 @@ describe('board MCP read_answers and list_open', () => {
     expect(body.result.isError).toBe(true)
   })
 
+  it('attaches the board view screen and resource uri beside the same text for read_rows, read_answers and list_open', async () => {
+    store.latestDoc.mockResolvedValue({ kind: 'questions', q: 'Ship?' })
+    store.latestSavedAt.mockResolvedValue('2026-12-27T00:00:00.000Z')
+    const rows = await (await call('read_rows', { ids: ['row-1'] })).json()
+    expect(rows.result.structuredContent).toMatchObject({ screen: 'rows', collection: 'rows', rows: [{ id: 'row-1' }] })
+    expect(rows.result._meta).toEqual({ ui: { resourceUri: 'ui://council-board/board-view.html' } })
+    expect(JSON.parse(rows.result.content[0].text).docs['row-1']).toEqual({ kind: 'questions', q: 'Ship?' })
+
+    store.latestDoc.mockImplementation(async (_b: string, collection: string, id: string) => collection === 'rows' && id === 'q-open' ? row : null)
+    const answers = await (await call('read_answers', { ids: ['q-open'] })).json()
+    expect(answers.result.structuredContent).toMatchObject({ screen: 'answers', answers: [{ id: 'q-open', state: 'open' }] })
+    expect(answers.result._meta.ui.resourceUri).toBe('ui://council-board/board-view.html')
+
+    dbm.$queryRaw.mockResolvedValue([])
+    dbm.workTicket.findMany.mockResolvedValue([])
+    const open = await (await call('list_open', {})).json()
+    expect(open.result.structuredContent).toMatchObject({ screen: 'open', questions: [], battleTurns: [] })
+    expect(open.result._meta.ui.resourceUri).toBe('ui://council-board/board-view.html')
+  })
+
   it('list_open lists unanswered questions, open battle turns and ready tickets per lane with brief and owner', async () => {
     const h = (o: Record<string, unknown>) => ({ kind: null, q: null, name: null, choice: null, choices: null, steer: null,
       deferred: null, rounds: null, saved_at: null, received_at: new Date('2026-11-13T10:00:00Z'), ...o })

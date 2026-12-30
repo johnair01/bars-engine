@@ -48,7 +48,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   list_assets: 'read', list_bars: 'read', list_books: 'read', list_kit_files: 'read', list_live_files: 'read',
   list_open: 'read', list_pictures: 'read', list_research_references: 'read', list_sprite_parts: 'read',
   list_tickets: 'read', look_record_dry_run: 'read', loop_checks: 'read', mechanic_eval: 'read',
-  ontology_profile: 'read', pipeline_next: 'read', pipeline_status: 'read', play_read: 'read',
+  ontology_profile: 'read', pipeline_next: 'read', pipeline_status: 'read', play_read: 'read', play_watch: 'read',
   query_custom_bars: 'read', read_answers: 'read', read_kit_file: 'read', read_live_file: 'read',
   read_picture: 'read', read_research_model: 'read', read_rows: 'read', read_sprite_part: 'read',
   read_ticket: 'read', resolve_asset: 'read', resolve_reference: 'read', search_bars: 'read',

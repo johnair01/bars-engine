@@ -30,6 +30,7 @@ const STYLE = String.raw`
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent}
 body{font:400 16px/1.45 var(--ui-body);color:var(--cap);padding:14px 10px 18px;display:flex;justify-content:center}
+#table{width:100%}
 .wait{font:400 18px/1.3 var(--ui-display);color:var(--ui-muted);margin:40px 0}
 .table{width:min(360px,100%)}
 .say{min-height:0;margin:0 0 6px;font-size:15px;font-weight:700}
@@ -66,12 +67,12 @@ body{font:400 16px/1.45 var(--ui-body);color:var(--cap);padding:14px 10px 18px;d
 
 const SCRIPT = String.raw`
 (() => {
-const {App, applyHostFonts} = window.McpExtApps || {};
+const {App, PostMessageTransport, applyHostFonts} = window.McpExtApps || {};
 const root = document.getElementById('table');
 const CHECK = '<svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-9 1l6 6 12-13" fill="none" stroke="rgba(20,10,4,.6)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let look = null, panel = null, say = '', bad = false;
-let app = null;
+let app = null, ready = false;
 let deck = null, at = -1, done = {};
 const MOVE = {
   wakeUp: ['Wake Up', 'Learn what is true before you choose', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'],
@@ -169,16 +170,17 @@ function take(sc, meta){
 }
 
 render();
-if (!App) { say = 'The card could not start: its client did not load.'; render(); return; }
+if (!App || !PostMessageTransport) { say = 'The card could not start: its MCP Apps client did not load.'; render(); return; }
 app = new App({name: 'Council Board look card', version: '1.0.0'}, {availableDisplayModes: ['inline', 'fullscreen']}, {autoResize: true});
 app.ontoolresult = p => {
   if (!take(p && p.structuredContent, p && p._meta)) { const t = ((p && p.content) || []).map(c => c.text || '').join(' '); look = null; say = t || 'No look came back.'; render(); }
 };
 app.onhostcontextchanged = c => { try { if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; if (c && c.styles && c.styles.css && c.styles.css.fonts) applyHostFonts(c.styles.css.fonts); } catch (e) {} };
-app.connect().then(() => { try { const c = app.getHostContext && app.getHostContext(); if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; } catch (e) {} }).catch(e => { say = 'The card could not reach Claude (' + (e && e.message || 'no answer') + ').'; render(); });
+const transport = new PostMessageTransport(window.parent, window.parent);
+app.connect(transport).then(() => { ready = true; try { const c = app.getHostContext && app.getHostContext(); if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; } catch (e) {} }).catch(e => { say = 'The card could not reach Claude (' + (e && e.message || 'no answer') + ').'; render(); });
 // A preview outside Claude: ?demo=<json> draws a card with no host, so a look can be checked in a plain browser.
 try { const q = new URLSearchParams(location.search).get('demo'); if (q) take(JSON.parse(q)); } catch (e) {}
-window.__lookCard = {take, state: () => ({look, say, deck, at, done})};
+window.__lookCard = {take, state: () => ({look, say, deck, at, done, ready})};
 })();
 `
 

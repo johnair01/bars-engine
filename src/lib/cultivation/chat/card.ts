@@ -7,6 +7,7 @@
  * play_say / playSayStored with the digest of the state the player saw. The MCP App page draws it beside the chat;
  * the durable /board/play/<game> page draws the same view from the same private row for a client that prints no card.
  */
+import { RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server'
 import { BOARD_ORIGIN } from '@/lib/board/look-app/view'
 import type { PlayAnswer, PlayMove } from './play'
 
@@ -28,7 +29,7 @@ export const PLAY_RESOURCE = {
   name: 'play-card',
   title: 'BAR play card',
   description: 'A player\'s private BAR in chat as a card: its exact state text, the legal moves, and the digest the pick answers.',
-  mimeType: 'text/html;profile=mcp-app',
+  mimeType: RESOURCE_MIME_TYPE,
   _meta: PLAY_CARD_META,
 }
 

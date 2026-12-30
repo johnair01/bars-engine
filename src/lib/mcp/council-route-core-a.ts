@@ -71,10 +71,10 @@ import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { lookUrl } from '@/lib/board/look-app/link'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
-import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
+import { LOOK_TOOLS, answerLook, askLook, confirmRemove, showLook, type AppResult }
   from '@/lib/board/look-app/look'
-import { PLAY_RESOURCE } from '@/lib/cultivation/chat/card'
-import { readPlayResource } from '@/lib/cultivation/chat/card-html'
+import '@/lib/mcp/apps-resources'
+import { APP_MIME_TYPE, UI_EXTENSION_ID, appResources, readAppResource } from '@/lib/mcp/apps'
 import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
   removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
@@ -120,7 +120,13 @@ export type ToolContent =
   | { type: 'text'; text: string }
   | { type: 'image'; data: string; mimeType: string }
   | { type: 'resource'; resource: { uri: string; mimeType: string; blob: string } }
-export type ToolResult = { content: ToolContent[]; isError: boolean; structuredContent?: Record<string, unknown>; _meta?: Record<string, unknown> }
+export type ToolResult = {
+  content: ToolContent[]; isError: boolean
+  /** An MCP Apps view's data for the same answer (text stays in content, so a host without views still reads it). */
+  structuredContent?: Record<string, unknown>
+  /** The view the result names, e.g. `ui.resourceUri` for a board screen or the play card. */
+  _meta?: Record<string, unknown>
+}
 
 export const text = (value: unknown): ToolContent => ({
   type: 'text',
@@ -315,7 +321,11 @@ export const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture w
 export const CAPABILITIES = {
   tools: { listChanged: false },
   resources: {},
-  extensions: { [SKILLS_EXT]: {} },
+  extensions: {
+    [SKILLS_EXT]: {},
+    // MCP Apps (SEP-1865): the View MIME type this server serves, per the extension handshake.
+    [UI_EXTENSION_ID]: { mimeTypes: [APP_MIME_TYPE] },
+  },
 }
 
 /** The skills extension's methods and the resource reads behind them; null when the method is not one of them. */
@@ -336,15 +346,13 @@ export async function skillsMethod(id: RpcId, method: string, params: Record<str
         uri: r.uri, name: r.uri.replace('skill://', ''), size: r.size,
         mimeType: r.uri.endsWith('.md') ? 'text/markdown' : 'text/plain',
       })))
-      return rpcResult(id, { resources: [LOOK_RESOURCE, PLAY_RESOURCE, ...resources], ...CACHE })
+      return rpcResult(id, { resources: [...appResources(), ...resources], ...CACHE })
     }
     case 'resources/templates/list':
       return rpcResult(id, { resourceTemplates: [], ...CACHE })
     case 'resources/read': {
-      // The look and play card pages (MCP Apps): ui:// resources, drawn beside their tool answers.
-      const play = readPlayResource(uri)
-      if (play) return rpcResult(id, { ...play, ...CACHE })
-      const card = readLookResource(uri)
+      // The MCP App Views: ui://council-board/look-card.html, play-card.html and board-view.html.
+      const card = readAppResource(uri)
       if (card) return rpcResult(id, { ...card, ...CACHE })
       const file = await readSkillFile(uri)
       if (!file) return rpcError(id, -32602, `Resource not found: ${uri || '(no uri)'}`, missing)

@@ -1,0 +1,11 @@
+@modelcontextprotocol/ext-apps
+Copyright (c) Anthropic, PBC and the MCP contributors.
+
+This repository vendors the @modelcontextprotocol/ext-apps package at version 2.2.0, upstream commit
+7ddbd2d16feb3ed9150b58e02dbc19bb36f069b0 (tag v2.2.0), from https://github.com/modelcontextprotocol/ext-apps.
+
+The upstream v2.2.0 tree has no NOTICE file. The package LICENSE (copied to vendor/ext-apps/LICENSE) contains the MCP
+licensing-transition notice and the Apache License, Version 2.0 text. The package.json field says MIT. The LICENSE
+file in this folder is the authoritative license text shipped with the pinned package.
+
+See vendor/ext-apps/UPSTREAM.md for the version record, peers and regeneration command.

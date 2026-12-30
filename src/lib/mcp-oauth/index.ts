@@ -74,7 +74,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'lane_availability', 'chatgpt_context', 'claude_team_context', 'gemini_context', 'practice_check',
   'ledger_catalog', 'ledger_state',
   'query_custom_bars',
-  'play_read',
+  'play_read', 'play_watch',
   'list_bars', 'search_bars', 'get_bar',
   'next_move', 'loop_status', 'loop_velocity', 'oracle_route',
 ]

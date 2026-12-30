@@ -101,6 +101,7 @@ import { LOOP_TOOLS, callLoopMcpTool } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS, callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
 import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as BarQueryDeps } from '@/lib/mcp/bar-query'
 import { workLoopGate } from '@/lib/mcp/work-gate'
+import { withBoardScreen } from '@/lib/mcp/board-app'
 import { postFeedbackTool } from '@/lib/mcp/feedback-tools'
 import { MCP_CORS_HEADERS } from '@/lib/mcp/cors'
 
@@ -252,7 +253,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   }
   if (name === 'register_existing_bible_reference') return registerExistingBibleReference(args)
   if (name === 'publish_research_image') return publishResearchImage(args)
-  if (name === 'read_rows') return readRows(args, who)
+  if (name === 'read_rows') return withBoardScreen('rows', await readRows(args, who))
   if (name === 'find_records') return findRecords(args)
   if (name === 'put_picture') return putPicture(args)
   if (name === 'read_picture') return readPicture(args)
@@ -382,7 +383,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       ? args.ids.filter((v): v is string => typeof v === 'string' && v.trim() !== '').slice(0, MAX_IDS)
       : []
     if (ids.length === 0) return bad('read_answers needs ids: the question rows to look up')
-    return ok({ board: 'council', answers: await readAnswers(ids) })
+    return withBoardScreen('answers', ok({ board: 'council', answers: await readAnswers(ids) }))
   }
   if (name === 'check_visible') {
     const ids = Array.isArray(args.ids)
@@ -396,10 +397,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const lim = Number.isInteger(n) && n >= 1 ? Math.min(n, 200) : 50
     // A blank 500 here hides the whole pile: what waits on him, and what waits on a lane. Name the failure instead.
     try {
-      return ok(await listOpen(lim, isMember(who) ? memberScopeOf(who) : undefined))
+      return withBoardScreen('open', ok(await listOpen(lim, isMember(who) ? memberScopeOf(who) : undefined)))
     } catch (e) {
       const detail = (e instanceof Error ? e.message : String(e)).slice(0, 300)
-      return ok({ board: 'council', asOf: new Date().toISOString(), totalQuestions: 0, questions: [], battleTurns: [], readyTickets: {}, failed: [{ read: 'list_open', detail }] })
+      return withBoardScreen('open', ok({ board: 'council', asOf: new Date().toISOString(), totalQuestions: 0, questions: [], battleTurns: [], readyTickets: {}, failed: [{ read: 'list_open', detail }] }))
     }
   }
   if (name === 'list_books') return ok(await listBooks())
@@ -411,10 +412,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const r = name === 'book_manifest' ? await bookManifest(args) : await bookRead(args)
     return 'error' in r ? bad(String(r.error)) : ok(r)
   }
-  if (name === 'close_read') return ok(await closeRead(db, typeof args.date === 'string' ? args.date : undefined))
+  if (name === 'close_read') return withBoardScreen('close', ok(await closeRead(db, typeof args.date === 'string' ? args.date : undefined)))
   if (name === 'close_say') {
     if (typeof args.say !== 'string' || !args.say.trim()) return bad('close_say needs say: what he replies at this step')
-    return ok(await closeSay(db, args.say, typeof args.date === 'string' ? args.date : undefined))
+    return withBoardScreen('close', ok(await closeSay(db, args.say, typeof args.date === 'string' ? args.date : undefined)))
   }
   if (PLAY_TOOL_NAMES.has(name)) {
     // A native BAR is the owner's own. Only a full-scope player OAuth grant may reach it; shared Council tokens,
@@ -444,6 +445,17 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       const a = await play.playReadStored(db, who.playerId, game, typeof args.text === 'string' ? args.text : undefined,
         typeof args.round === 'number' ? args.round : undefined)
       return card(a)
+    }
+    if (name === 'play_watch') {
+      // The play card checks for changes another player or the engine made. Read only: same private row as play_read.
+      const a = await play.playReadStored(db, who.playerId, game)
+      const view = playCardView(a)
+      const seen = typeof args.digest === 'string' ? args.digest.trim() : ''
+      return {
+        content: [text(a)], isError: false,
+        structuredContent: { ...(view as unknown as Record<string, unknown>), changed: !seen || view.digest !== seen },
+        _meta: { ui: { resourceUri: PLAY_CARD_URI } },
+      }
     }
     if (name === 'play_record_reading') {
       if (typeof args.digest !== 'string' || (args.when !== 'before' && args.when !== 'after'))
