@@ -22,8 +22,20 @@ import { DOMAINS, STEWARD } from '../stewards'
 
 const goal = { contract: { goal: 'g1' } }
 const t = (id: string, state: string, basis: object = goal, result = '') => ({ id, title: id, state, lane: 'claude', basis, result, sourceKey: id })
+// Mirror only the database projection, not the doctor's fault logic.
+const project = (rows: ReturnType<typeof t>[]) => async (sql: { strings: string[] }) => {
+  const query = sql.strings.join(' ')
+  if (query.includes('hasLeftovers')) return rows.filter(t => t.state === 'done').map(t => ({ id: t.id, title: t.title, hasLeftovers: t.result.includes('Left over: ') }))
+  return rows.filter(t => t.state !== 'done').map(t => {
+    const b = t.basis as Record<string, unknown>
+    return { id: t.id, title: t.title, state: t.state, createdAt: new Date(0), blockedOn: b.blockedOn,
+      waitsOn: (b.waits as { on?: unknown } | undefined)?.on, hasWaits: !!b.waits, hasHold: !!b.hold,
+      hasReleases: Array.isArray(b.releases) && b.releases.length > 0, contract: b.contract }
+  })
+}
 const rows = [t('h1', 'held'), t('h2', 'held', { ...goal, blockedOn: ['d1'] }), t('d1', 'done'), t('ok', 'done', goal, 'x\nLeft over: none (all live)')]
 const db = {
+  $queryRaw: project(rows),
   boardEdge: { findMany: async () => [{ fromNode: 'record:r1', toNode: 'ticket:h1' }, { fromNode: 'record:receipt', toNode: 'ticket:h1' },
     { fromNode: 'record:moot', toNode: 'ticket:d1' }, { fromNode: 'record:moot', toNode: 'record:other' }] },
   workTicket: { findMany: async ({ where }: { where: { state?: unknown; id?: { in: string[] }; sourceKey?: unknown } }) =>
@@ -47,7 +59,7 @@ describe('graph_doctor', () => {
   })
 
   it('with fix, restores the link a hold names in waits.on and lost', async () => {
-    const lost = { boardEdge: { findMany: async () => [{ fromNode: 'row:old-look', toNode: 'ticket:h3' }] }, workTicket: { findMany: async ({ where }: { where: { state?: unknown; id?: unknown } }) =>
+    const lost = { $queryRaw: project([t('h3', 'held', { ...goal, waits: { on: ['row:go-ground-look-3'] } })]), boardEdge: { findMany: async () => [{ fromNode: 'row:old-look', toNode: 'ticket:h3' }] }, workTicket: { findMany: async ({ where }: { where: { state?: unknown; id?: unknown } }) =>
       where.id || where.state === 'done' ? [] : [t('h3', 'held', { ...goal, waits: { on: ['row:go-ground-look-3'] } })] } } as never
     links.length = 0
     const r = await diagnose(lost, { fix: true })
@@ -80,7 +92,7 @@ describe('graph_doctor', () => {
 
   it('lists a few of each kind, so a flood of one never hides another', async () => {
     const many = Array.from({ length: 40 }, (_, i) => t(`r${i}`, 'ready', {}))
-    const flood = { boardEdge: { findMany: async () => [] }, workTicket: { findMany: async ({ where }: { where: { state?: unknown } }) =>
+    const flood = { $queryRaw: project([t('d1', 'done'), ...many, t('h9', 'held')]), boardEdge: { findMany: async () => [] }, workTicket: { findMany: async ({ where }: { where: { state?: unknown } }) =>
       where.state === 'done' ? [t('d1', 'done')] : [...many, t('h9', 'held')] } } as never
     const r = await diagnose(flood)
     expect(r.counts['ready-without-goal']).toBe(40)

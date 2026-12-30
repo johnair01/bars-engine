@@ -61,6 +61,9 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   // NPG-15: reads the ticket's move ledger; writes nothing.
   next_move: 'read', loop_status: 'read', loop_velocity: 'read',
 
+  // Steven MVP: a signed-in player's own orientation. status reads their BARs; walk writes one BAR in their own account.
+  orientation_status: 'read', orientation_walk: 'board-management',
+
   // oracle-route-01: reads the hexagram BAR pool; writes nothing.
   oracle_route: 'read',
 
@@ -81,7 +84,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   post_feedback: 'board-management', post_ticket: 'board-management', propose_bar_cross_link: 'board-management', publish_research_image: 'board-management',
   put_picture: 'board-management', register_asset: 'board-management', register_existing_bible_reference: 'board-management',
   remove_kit_file: 'board-management', remove_live_file: 'board-management', revert_kit_file: 'board-management',
-  revert_live_file: 'board-management', steer_ticket: 'board-management', reconcile_terminal_attribution: 'board-management',
+  revert_live_file: 'board-management', steward_world: 'board-management', steer_ticket: 'board-management', reconcile_terminal_attribution: 'board-management',
 
   // First gated set: work tools.
   put_live_files: 'work', put_kit_files: 'work', put_content: 'work', post_rows: 'work', post_board_docs: 'work',

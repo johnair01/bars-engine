@@ -77,15 +77,23 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'play_read',
   'list_bars', 'search_bars', 'get_bar',
   'next_move', 'loop_status', 'loop_velocity', 'oracle_route',
+  'orientation_status',
 ]
 /**
  * Tools a `newcomer` token may call: deny by default, and none of the board's read tools until orientation unlocks them.
  * create_custom_bar writes to the caller's own account only and takes no `agent` (src/lib/mcp/custom-bars.ts).
  * log_move is not here: it writes to any ticket named by id, posts the owner a card and answers the ticket's title, and
- * a newcomer has no ticket of their own yet. NPG-6's orientation_status and orientation_step join this list when they
- * exist, and log_move can come back then, held to the newcomer's own orientation ticket.
+ * a newcomer has no ticket of their own yet. log_move can come back with NPG-6, held to the newcomer's own orientation ticket.
+ * orientation_status reads the newcomer's own steps and orientation_walk records their own walk (src/lib/orientation/checks.ts).
  */
-export const NEWCOMER_TOOLS: readonly string[] = ['whoami', 'create_custom_bar']
+export const NEWCOMER_TOOLS: readonly string[] = ['whoami', 'create_custom_bar', 'orientation_status', 'orientation_walk']
+/**
+ * Tools a world steward may call besides their grant's own (Wendell, 2026-12-29: "she's the steward of this world and so
+ * she should be able to plant and tend", by "adding to the live store"). They open only for a person named in a
+ * world-stewards grant (src/lib/live/world-stewards.ts), and stewardRefusal holds every call to paths under that world.
+ * No board read, no other world, no kit, no ticket, no admin tool.
+ */
+export const STEWARD_TOOLS: readonly string[] = ['list_live_files', 'read_live_file', 'put_live_files', 'revert_live_file', 'remove_live_file']
 
 export const toolAllowedFor = (scope: string, tool: string): boolean => {
   if (scope === SCOPE) return true

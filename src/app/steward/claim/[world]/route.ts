@@ -1,0 +1,72 @@
+/**
+ * @route GET /steward/claim/[world]
+ * @entity PLAYER
+ * @description A world's claim link (Wendell, 2026-12-29: "She signs with a link I give her that makes her the owner
+ *   of the world"). A signed-out visitor is sent to sign up or sign in and comes back here; a signed-in one sees one
+ *   button. Pressing it (POST) makes them the world's steward, spends the link, and lands them in the world. GET never
+ *   claims, so a link preview or prefetch cannot spend it. src/lib/live/world-stewards.ts holds the rules.
+ * @permissions public (the token is the permission; a signed-in player claims)
+ * @energyCost 0
+ * @dimensions WHO:playerId, WHAT:PLAYER, WHERE:live world, ENERGY:N/A
+ * @relationships PLAYER (becomes a world steward), SYSTEM (board store, collection world-stewards)
+ * @example /steward/claim/pragya-seed-001?t=<token>
+ * @agentDiscoverable false
+ */
+import { NextResponse, type NextRequest } from 'next/server'
+import { getCurrentPlayer } from '@/lib/auth'
+import { publicOrigin } from '@/lib/mcp-oauth'
+import { checkInvite, claimInvite } from '@/lib/live/world-stewards'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+
+function page(status: number, title: string, body: string): Response {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
+    + `<meta name="referrer" content="no-referrer"><title>${esc(title)}</title><style>body{font:16px/1.5 system-ui,sans-serif;background:#0b0b0d;color:#eee;margin:0;padding:24px;`
+    + `display:grid;place-items:center;min-height:100vh}main{max-width:30rem}h1{font-size:1.3rem}`
+    + `button,.btn{font:inherit;display:inline-block;padding:.6em 1.2em;border-radius:6px;border:1px solid #888;background:#eee;color:#111;margin:.3em .6em .3em 0;cursor:pointer;text-decoration:none}`
+    + `.btn.no{background:none;color:#eee}a{color:#c4b5fd}</style></head><body><main>${body}</main></body></html>`
+  return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' } })
+}
+
+const WHY: Record<string, string> = {
+  unknown: 'This link does not open this world. Check that you copied the whole link.',
+  claimed: 'This link has already been used. If it was you, your world is waiting for you.',
+  cancelled: 'The person who sent this link took it back. Ask them for a new one.',
+  expired: 'This link has expired. Ask the person who sent it for a new one.',
+}
+const refused = (why: string) => page(410, 'Link not open', `<h1>This link is not open</h1><p>${esc(WHY[why] ?? WHY.unknown)}</p>`)
+
+type Ctx = { params: Promise<{ world: string }> }
+
+export async function GET(req: NextRequest, ctx: Ctx) {
+  const { world } = await ctx.params
+  const token = req.nextUrl.searchParams.get('t') ?? ''
+  const open = await checkInvite(world, token)
+  if (!open.ok) return refused(open.why)
+  const player = await getCurrentPlayer()
+  const here = `/steward/claim/${encodeURIComponent(world)}?t=${encodeURIComponent(token)}`
+  if (!player) {
+    const back = encodeURIComponent(here)
+    return page(200, 'A world for you', `<h1>Someone is giving you a world</h1><p>Make an account, or sign in, and you come straight back here to take it.</p>`
+      + `<p><a class="btn" href="/signup?returnTo=${back}">Make an account</a><a class="btn no" href="/login?returnTo=${back}">I already have one</a></p>`)
+  }
+  return page(200, 'A world for you', `<h1>This world is yours to tend</h1><p>You are signed in as <strong>${esc(player.name)}</strong>. `
+    + `Once you take it, you can plant and tend anything in it, in the game and from your own Claude Code.</p>`
+    + `<form method="post" action="${esc(here)}"><input type="hidden" name="t" value="${esc(token)}"><button>Take my world</button></form>`)
+}
+
+export async function POST(req: NextRequest, ctx: Ctx) {
+  const { world } = await ctx.params
+  const origin = req.headers.get('origin')
+  if (origin && origin !== publicOrigin() && origin !== req.nextUrl.origin) return page(403, 'Refused', '<h1>This form came from another site</h1>')
+  const player = await getCurrentPlayer()
+  if (!player) return page(403, 'Sign in first', '<h1>Sign in first</h1><p>Open the link again and sign in.</p>')
+  const form = await req.formData()
+  const token = String(form.get('t') ?? '')
+  const r = await claimInvite(world, token, player.id)
+  if (!r.ok) return refused(r.why)
+  return NextResponse.redirect(new URL(`/live/${r.landing}?steward=1`, publicOrigin()), 303)
+}
