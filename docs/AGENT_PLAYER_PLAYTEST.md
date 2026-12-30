@@ -19,6 +19,13 @@ the same native receipt. A Board write can describe a defect or authorize repair
    Read the offered actions and current state; submit only an offer that the scene presents, with its current digest
    and any required position, inventory and plot custody. Capture the native response and read the next state.
 
+## Play the newcomer connection, with no browser
+
+`play_as_test_player` (owner OAuth only) calls one board tool as a checked-out `wa-test` player under the newcomer
+grant: `{ email, tool, args }`. A tool that grant does not reach answers `refused: true` and does not run, so an agent
+sees what a newcomer's own MCP connection would see (whoami, orientation_status, orientation_walk). This tests the
+newcomer's agent path. It is not browser play: the scene walk above still needs the sign-in link and its evidence.
+
 ## Evidence boundary
 
 Keep an attempt record with test `playerId`, environment, scene URL, timestamps, screenshot at the boundary,

@@ -3,7 +3,8 @@ import type { Principal } from '@/lib/mcp/council-route-core-a'
 import { boardOwnerId } from '@/lib/board/owner'
 import { WA_ADMIN_API_TOKEN, WA_ADMIN_API_URL } from '@/lib/wa/config'
 import { isTestAccountEmail } from '@/lib/wa/test-accounts'
-import { createDisposableTestPlayer, deleteDisposableTestPlayer } from '@/lib/wa/test-account-checkout'
+import { createDisposableTestPlayer, deleteDisposableTestPlayer, disposablePlayerId } from '@/lib/wa/test-account-checkout'
+import type { ToolResult } from '@/lib/mcp/council-route-core-a'
 
 export const TEST_PLAYER_CHECKOUT_TOOL = {
   name: 'checkout_test_player',
@@ -19,6 +20,51 @@ export const TEST_PLAYER_RELEASE_TOOL = {
   description: 'Delete only the specified wa-test account after play evidence is saved. Owner OAuth only. If game rows still reference it, refuse and retain the actor for deliberate cleanup.',
   inputSchema: { type: 'object', properties: { email: { type: 'string' } }, required: ['email'], additionalProperties: false },
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+}
+
+export const TEST_PLAYER_PLAY_TOOL = {
+  name: 'play_as_test_player',
+  title: 'Call a board tool as a test player',
+  description: 'Owner OAuth only: call one board tool as a checked-out wa-test player, under the newcomer grant, with no browser.',
+  inputSchema: { type: 'object', properties: { email: { type: 'string' }, tool: { type: 'string' }, args: { type: 'object' } }, required: ['email', 'tool'], additionalProperties: false },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+}
+
+const OWNER_TEST_TOOLS = new Set([TEST_PLAYER_CHECKOUT_TOOL.name, TEST_PLAYER_RELEASE_TOOL.name, TEST_PLAYER_PLAY_TOOL.name])
+
+/** What the route lends play_as_test_player: the newcomer principal of a player, the grant check, and the call itself. */
+export interface PlayDeps {
+  newcomerOf: (playerId: string) => Promise<Principal>
+  allowed: (who: Principal, tool: string) => boolean
+  run: (tool: string, args: Record<string, unknown>, who: Principal) => Promise<ToolResult>
+}
+
+const answerOf = (r: ToolResult): unknown => {
+  const first = r.content[0]
+  const raw = first && first.type === 'text' ? first.text : ''
+  try { return JSON.parse(raw) } catch { return raw }
+}
+
+/**
+ * The owner's agent calls one tool as a disposable player. The call meets the grant a newcomer's own connection
+ * would, so what it answers is what a newcomer sees: a tool the newcomer grant does not reach is refused and not run.
+ */
+export async function playAsTestPlayer(who: Principal, args: Record<string, unknown>, deps: PlayDeps) {
+  if (!mayCheckoutTestPlayer(who)) return { ok: false as const, error: 'Only the Board owner OAuth grant may play as a test player.' }
+  const email = typeof args.email === 'string' ? args.email.trim().toLowerCase() : ''
+  const tool = typeof args.tool === 'string' ? args.tool.trim() : ''
+  if (!isTestAccountEmail(email)) return { ok: false as const, error: 'Only a wa-test account can be played as.' }
+  if (!tool) return { ok: false as const, error: 'play_as_test_player needs tool, e.g. orientation_status.' }
+  if (OWNER_TEST_TOOLS.has(tool)) return { ok: false as const, error: `A test player cannot call ${tool}.` }
+  const toolArgs = args.args && typeof args.args === 'object' && !Array.isArray(args.args) ? args.args as Record<string, unknown> : {}
+  const playerId = await disposablePlayerId(email)
+  if (!playerId) return { ok: false as const, error: 'Test player not found; check one out first.' }
+  const as = await deps.newcomerOf(playerId)
+  if (!deps.allowed(as, tool)) {
+    return { ok: true as const, as: playerId, tool, refused: true, answer: `${tool} is not open to a newcomer connection.` }
+  }
+  const r = await deps.run(tool, toolArgs, as)
+  return { ok: true as const, as: playerId, tool, refused: false, isError: !!r.isError, answer: answerOf(r) }
 }
 
 export function mayCheckoutTestPlayer(who: Principal): boolean {

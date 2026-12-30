@@ -52,3 +52,10 @@ export async function deleteDisposableTestPlayer(email: string): Promise<'delete
   })
   return 'deleted'
 }
+
+/** The player of a disposable account, or null. Never answers for an email outside the disposable domain. */
+export async function disposablePlayerId(email: string): Promise<string | null> {
+  if (!isTestAccountEmail(email)) return null
+  const account = await db.account.findUnique({ where: { email }, select: { players: { select: { id: true }, take: 1 } } })
+  return account?.players[0]?.id ?? null
+}

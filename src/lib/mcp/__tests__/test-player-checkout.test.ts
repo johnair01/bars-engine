@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const owner = vi.hoisted(() => ({ boardOwnerId: vi.fn() }))
-const factory = vi.hoisted(() => ({ createDisposableTestPlayer: vi.fn(), deleteDisposableTestPlayer: vi.fn() }))
+const factory = vi.hoisted(() => ({ createDisposableTestPlayer: vi.fn(), deleteDisposableTestPlayer: vi.fn(), disposablePlayerId: vi.fn() }))
 vi.mock('@/lib/board/owner', () => owner)
 vi.mock('@/lib/wa/test-account-checkout', () => factory)
 vi.mock('@/lib/wa/config', () => ({ WA_ADMIN_API_TOKEN: 'test-token', WA_ADMIN_API_URL: 'https://bars.example.test' }))
 
-import { checkoutTestPlayer, mayCheckoutTestPlayer, releaseTestPlayer } from '../test-player-checkout'
+import { checkoutTestPlayer, mayCheckoutTestPlayer, playAsTestPlayer, releaseTestPlayer } from '../test-player-checkout'
 
 const ownerGrant = { via: 'oauth' as const, playerId: 'owner-1', clientId: 'agent', scope: 'council' as const, access: 'admin' as const }
 
@@ -48,5 +48,41 @@ describe('owner-scoped disposable test player checkout', () => {
     expect(factory.deleteDisposableTestPlayer).not.toHaveBeenCalled()
     expect(await releaseTestPlayer(ownerGrant, 'wa-test-abcdef@test.invalid')).toMatchObject({ ok: true, result: 'deleted' })
     expect(factory.deleteDisposableTestPlayer).toHaveBeenCalledWith('wa-test-abcdef@test.invalid')
+  })
+
+  describe('play_as_test_player', () => {
+    const newcomer = (playerId: string) => ({ via: 'oauth' as const, playerId, clientId: 'test-player', scope: 'newcomer' as const, access: 'newcomer' as const })
+    const deps = () => ({
+      newcomerOf: vi.fn(async (id: string) => newcomer(id)),
+      allowed: vi.fn((_who: unknown, tool: string) => ['whoami', 'orientation_status', 'orientation_walk', 'create_custom_bar'].includes(tool)),
+      run: vi.fn(async () => ({ content: [{ type: 'text' as const, text: JSON.stringify({ step: 'commons' }) }] })),
+    })
+
+    it('runs an open tool as the newcomer and answers what it said', async () => {
+      factory.disposablePlayerId.mockResolvedValue('wa-player-1')
+      const d = deps()
+      const r = await playAsTestPlayer(ownerGrant, { email: 'WA-TEST-abcdef@test.invalid', tool: 'orientation_status', args: { a: 1 } }, d)
+      expect(r).toEqual({ ok: true, as: 'wa-player-1', tool: 'orientation_status', refused: false, isError: false, answer: { step: 'commons' } })
+      expect(d.run).toHaveBeenCalledWith('orientation_status', { a: 1 }, newcomer('wa-player-1'))
+      expect(factory.disposablePlayerId).toHaveBeenCalledWith('wa-test-abcdef@test.invalid')
+    })
+
+    it('answers a refusal and runs nothing for a tool the newcomer grant does not reach', async () => {
+      factory.disposablePlayerId.mockResolvedValue('wa-player-1')
+      const d = deps()
+      expect(await playAsTestPlayer(ownerGrant, { email: 'wa-test-abcdef@test.invalid', tool: 'list_tickets' }, d)).toMatchObject({ ok: true, refused: true })
+      expect(d.run).not.toHaveBeenCalled()
+    })
+
+    it('refuses anyone but the owner, a real email, an owner test tool, and an unknown player', async () => {
+      const d = deps()
+      expect((await playAsTestPlayer({ ...ownerGrant, access: 'member' as const }, { email: 'wa-test-abcdef@test.invalid', tool: 'whoami' }, d)).ok).toBe(false)
+      expect((await playAsTestPlayer(ownerGrant, { email: 'real@example.com', tool: 'whoami' }, d)).ok).toBe(false)
+      for (const tool of ['checkout_test_player', 'release_test_player', 'play_as_test_player'])
+        expect((await playAsTestPlayer(ownerGrant, { email: 'wa-test-abcdef@test.invalid', tool }, d)).ok).toBe(false)
+      factory.disposablePlayerId.mockResolvedValue(null)
+      expect((await playAsTestPlayer(ownerGrant, { email: 'wa-test-abcdef@test.invalid', tool: 'whoami' }, d)).ok).toBe(false)
+      expect(d.run).not.toHaveBeenCalled()
+    })
   })
 })

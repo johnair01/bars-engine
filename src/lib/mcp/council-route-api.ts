@@ -33,7 +33,7 @@ import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, publicOrigin, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, STEWARD_TOOLS, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
-import { cancelInvite, createInvite, inviteView, stewardRefusal, stewardWorld, worldGrantView } from '@/lib/live/world-stewards'
+import { cancelInvite, createInvite, inviteView, stewardRefusal, stewardWorld, stewardWorldsFor, worldGrantView } from '@/lib/live/world-stewards'
 import { privatePlayAuthConfigured } from '@/lib/cultivation/chat/auth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, PLAY_TOOL_NAMES, ROW_DATA, STRAND } from '@/lib/mcp/council-tools'
 import { publishedTypesOf, serverVersion, toolsFor } from '@/lib/mcp/tool-catalog'
@@ -105,7 +105,7 @@ import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as B
 import { workLoopGate } from '@/lib/mcp/work-gate'
 import { postFeedbackTool } from '@/lib/mcp/feedback-tools'
 import { MCP_CORS_HEADERS } from '@/lib/mcp/cors'
-import { checkoutTestPlayer, releaseTestPlayer } from '@/lib/mcp/test-player-checkout'
+import { checkoutTestPlayer, playAsTestPlayer, releaseTestPlayer } from '@/lib/mcp/test-player-checkout'
 
 import {
   BOARD_DOC_COLLECTIONS,
@@ -239,6 +239,27 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     if (Object.keys(args).length !== 1 || typeof args.email !== 'string') return bad('release_test_player needs only the disposable email')
     const result = await releaseTestPlayer(who, args.email.trim().toLowerCase())
     return result.ok ? ok(result) : bad('error' in result && typeof result.error === 'string' ? result.error : 'Test player not found.')
+  }
+  if (name === 'play_as_test_player') {
+    // The call meets what the test player's own newcomer connection would: the grant check, the steward hold, the work gate.
+    const result = await playAsTestPlayer(who, args, {
+      newcomerOf: async (playerId) => {
+        const stewardWorlds = await stewardWorldsFor(playerId)
+        return { via: 'oauth', playerId, clientId: 'test-player', scope: SCOPE_NEWCOMER, access: 'newcomer', ...(stewardWorlds.length ? { stewardWorlds } : {}) }
+      },
+      allowed: toolAllowedForWho,
+      run: async (tool, toolArgs, as) => {
+        if (isWorldSteward(as) && STEWARD_TOOLS.includes(tool)) {
+          const why = stewardRefusal(tool, toolArgs, stewardWorldsOf(as))
+          if (why) return bad(why)
+        } else {
+          const gate = await workLoopGate({ name: tool, args: toolArgs, db, actor: as.via })
+          if (gate) return { content: gate.content, isError: gate.isError }
+        }
+        return callTool(tool, toolArgs, as)
+      },
+    })
+    return result.ok ? ok(result) : bad(result.error)
   }
   const loop = await callLoopMcpTool(name, args, who, db)
   if (loop) return loop
