@@ -23,8 +23,8 @@ const ANSWER_KEY = /^council\/(questions|positions|steps)\/([^@]+)/
 
 /** Every step and placement, and the answers saved since `since`; then the tickets still open or finished since it. */
 export async function readLive(since: Date): Promise<{ saves: Save[]; tickets: Ticket[] }> {
-  const [{ db }, { Prisma }, { EXECUTION_LANE }] = await Promise.all([
-    import('@/lib/db'), import('@prisma/client'), import('@/lib/work/execution-fence')])
+  const [{ db }, { Prisma }, { EXECUTION_LANE }, { allTicketPages, ticketPages }] = await Promise.all([
+    import('@/lib/db'), import('@prisma/client'), import('@/lib/work/execution-fence'), import('@/lib/work/ticket-read')])
   const [saves, tickets] = await Promise.all([
     db.$queryRaw<Save[]>`
       SELECT collection, doc_id AS "docId", received_at AS "receivedAt",
@@ -36,12 +36,12 @@ export async function readLive(since: Date): Promise<{ saves: Save[]; tickets: T
           OR (collection IN ('questions', 'positions') AND received_at >= ${since}))
         ORDER BY collection, doc_id, received_at DESC, id DESC
       ) latest`,
-    db.workTicket.findMany({
-      where: { lane: { not: EXECUTION_LANE }, OR: [{ state: { in: ['ready', 'claimed', 'held', 'failed'] } }, { state: 'done', doneAt: { gte: since } }] },
-      select: { id: true, sourceKey: true, title: true, state: true, createdAt: true, doneAt: true, basis: true },
-    }),
+    // Only `basis.carried`, in pages: every open ticket's whole basis passed 5 MB (2026-12-30).
+    allTicketPages(ticketPages<Omit<Ticket, 'basis'> & { carried: unknown }>(db, {
+      where: Prisma.sql`lane <> ${EXECUTION_LANE} AND (state IN ('ready', 'claimed', 'held', 'failed') OR (state = 'done' AND done_at >= ${since}))`,
+      fields: Prisma.sql`source_key AS "sourceKey", title, state, done_at AS "doneAt", basis -> 'carried' AS carried`, page: 500 })),
   ])
-  return { saves, tickets }
+  return { saves, tickets: tickets.map(({ carried, ...t }) => ({ ...t, basis: { carried } })) }
 }
 
 /** The words of the cards named, from their rows; a settled card keeps its row, so an answer still has its text. */

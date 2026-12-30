@@ -4,7 +4,7 @@
  * Prisma's 5 MB limit), the day after graph_doctor failed the same way. Each tool broke only when its data grew past the
  * limit, because nothing checked the shape of a read before it shipped. This finds the reads that will break that way:
  * a `findMany` on a growing table that loads whole rows or a history column, with nothing that bounds how many rows
- * come back. The test beside it (src/lib/work/__tests__/read-shape-guard.test.ts) fails a pull request that adds one,
+ * come back. Walk such a table with ticketPages in src/lib/work/ticket-read.ts instead. The test beside it (src/lib/work/__tests__/read-shape-guard.test.ts) fails a pull request that adds one,
  * and keeps the reads already there in a list that may only shrink.
  *
  * A read counts as bounded by an id or key list (`x: { in: ... }`), by one key (`id: x`, `docId: x`, `claimId: x`), or

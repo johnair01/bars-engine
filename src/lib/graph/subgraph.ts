@@ -21,6 +21,8 @@ export const MODEL_NODE_KINDS = ['record', 'row', 'ticket', 'goal', 'vibeulon', 
 export const MODEL_EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'inherits', 'minted_by', 'bought'] as const
 export const MAX_DEPTH = 4
 export const MAX_NODES = 500
+/** Nodes a cut subgraph names to walk on from; `frontier.count` is the whole. */
+export const FRONTIER_SHOWN = 50
 
 const SEG = /^[A-Za-z0-9][A-Za-z0-9._-]*(?::[A-Za-z0-9][A-Za-z0-9._-]*)*$/
 
@@ -44,6 +46,8 @@ export type SubgraphAnswer = {
   root: string | null
   depth: number | null
   truncated: boolean
+  /** When cut: how many nodes were left out, and the first of them, to walk on from with another call. */
+  frontier?: { count: number; nodes: string[] }
   redacted: number
   omitted: Omitted[]
 }
@@ -131,13 +135,15 @@ export async function subgraph(rootRaw: string, depth: number, reader: SubgraphR
   const edges = new Map<string, BoardEdge>()
   let ring = [root]
   let truncated = false
+  // The nodes a cut left out, so the walk can go on from them: nothing past the cap is hidden (2026-12-30).
+  const left = new Set<string>()
   for (let hop = 0; hop < d && ring.length; hop++) {
     const found = await reader.edgesTouching(ring, kinds)
     const next: string[] = []
     for (const e of found) {
       for (const n of [e.from, e.to]) {
         if (seen.has(n)) continue
-        if (seen.size >= MAX_NODES) { truncated = true; continue }
+        if (seen.size >= MAX_NODES) { truncated = true; left.add(n); continue }
         seen.add(n); next.push(n)
       }
       if (seen.has(e.from) && seen.has(e.to)) edges.set(`${e.from}|${e.to}|${e.kind}`, e)
@@ -148,7 +154,7 @@ export async function subgraph(rootRaw: string, depth: number, reader: SubgraphR
   if (ring.length) for (const e of await reader.edgesTouching(ring, kinds)) if (seen.has(e.from) && seen.has(e.to)) edges.set(`${e.from}|${e.to}|${e.kind}`, e)
   const nodes = [...seen]
   const out = toModelGraph(nodes, [...edges.values()], await reader.docs(nodes))
-  return { ...out, root, depth: d, truncated }
+  return { ...out, root, depth: d, truncated, ...(left.size ? { frontier: { count: left.size, nodes: [...left].slice(0, FRONTIER_SHOWN) } } : {}) }
 }
 
 /** The whole live graph, at most `limit` edges, in the same shape. */
