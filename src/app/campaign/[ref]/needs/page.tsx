@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { getCurrentPlayer } from '@/lib/auth'
+import { db } from '@/lib/db'
 import { listMilestoneNeedsForPlayer } from '@/actions/milestone-needs'
 import { buildNeedView, SP_ABBR, type NeedLike } from '@/lib/superpowers/card-view'
 import { SUPERPOWERS, SUPERPOWER_DEFS, type Superpower } from '@/lib/superpowers/types'
@@ -42,13 +43,21 @@ export default async function CampaignNeedsPage({ params, searchParams }: Props)
   const lensLabel = SUPERPOWER_DEFS[lens].label
   const lensAbbr = SP_ABBR[lens]
 
-  const blurb =
-    'Gathering resources for an accessible vehicle — so the book tour can actually reach the people it’s for.'
+  // Mobility Quest wrote this page first; every other campaign says its own name and description.
+  const own = campaignRef.startsWith('mobility-quest')
+    ? null
+    : await db.campaign.findUnique({ where: { slug: campaignRef }, select: { name: true, description: true, status: true } })
+  // Anyone may open this page, so a campaign that is not open yet is not named here.
+  const isOpen = own && (own.status === 'APPROVED' || own.status === 'LIVE')
+  const title = !own ? 'Mobility Quest' : isOpen ? own.name : 'This campaign'
+  const blurb = own
+    ? (isOpen && own.description) || ''
+    : 'Gathering resources for an accessible vehicle — so the book tour can actually reach the people it’s for.'
 
   if (!result.ok) {
     return (
       <MilestoneNeeds
-        campaignTitle="Mobility Quest"
+        campaignTitle={title}
         campaignBlurb={blurb}
         lensLabel={lensLabel}
         lensAbbr={lensAbbr}
@@ -76,7 +85,7 @@ export default async function CampaignNeedsPage({ params, searchParams }: Props)
 
   return (
     <MilestoneNeeds
-      campaignTitle="Mobility Quest"
+      campaignTitle={title}
       campaignBlurb={blurb}
       lensLabel={lensLabel}
       lensAbbr={lensAbbr}

@@ -72,14 +72,15 @@ describe.skipIf(!PG)('the existing admission path on real PostgreSQL', () => {
     expect(await db.campaign.count({ where: { slug } })).toBe(1)
     expect(await readNativeCampaign(db, slug, { council: false })).toEqual({ status: 'missing' })
   })
-  it('lists a linked quest but never a private one, and says where milestones are refused', async () => {
+  it('lists a linked quest but never a private one, and no longer refuses milestones', async () => {
     for (const [n, visibility] of [['open', 'public'], ['closed', 'private']])
       await db.customBar.create({ data: { id: id(n), creatorId: id('steward'), title: n, description: n, type: 'quest', reward: 0, visibility, status: 'active', inputs: '[]', rootId: id(n) } })
     h.player = id('stranger'); expect(await linkQuestToCampaign(id('open'), slug, 'g', null)).toMatchObject({ error: expect.stringContaining('you created') })
     h.player = id('steward')
     for (const n of ['open', 'closed']) expect(await linkQuestToCampaign(id(n), slug, 'g', null)).toEqual({ success: true })
     const r = await council()
-    expect(r).toMatchObject({ quests: [{ id: id('open') }], milestoneAuthoring: expect.stringContaining('refused') })
+    expect(r).toMatchObject({ quests: [{ id: id('open') }] })
+    expect(r).not.toHaveProperty('milestoneAuthoring')
     expect((await db.customBar.findUnique({ where: { id: id('open') } }))?.creatorId).toBe(id('steward'))
   })
 })
