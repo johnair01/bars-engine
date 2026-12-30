@@ -85,6 +85,28 @@ describe('native private BAR persistence and settlement', () => {
     return next
   }
 
+  it('refuses every numeric placement from the Homestead account scene while allowing inspection', async () => {
+    const id = 'c' + 'i'.repeat(24)
+    const row = { id, rootId: id, creatorId: 'a', type: 'insight', status: 'active', archivedAt: null,
+      gardenId: null, claimedById: null, isSystem: false, mergedIntoId: null, questSource: null,
+      lensGoalId: null, visibility: 'private', campaignRef: null, inputs: '[]' }
+    rows.set(id, row)
+    const game = 'bar-native-' + id
+    const ctx = { by: 'homestead-account', sourceSeedId: id }
+    for (const farm of [soil.data, newFarm()]) {
+      soil.data = farm
+      soil.data.mana = 10
+      const before = structuredClone(soil)
+      const { digest } = await playReadStored(db, 'a', game)
+      for (const say of ['plant:3', '1', 'till: 4', '1: 4']) {
+        expect((await playSayStored(db, 'a', game, say, digest, ctx)).refused).toContain('cannot verify')
+      }
+      expect((await playSayStored(db, 'a', game, 'inspect', digest, ctx)).refused).toBeUndefined()
+      expect(soil).toEqual(before)
+      expect(rows.get(id)).toEqual(row)
+    }
+  })
+
   it('offers read-only Inspect with contextual costs and preserves numbered planting, identity, and budget', async () => {
     const id = 'c' + 'i'.repeat(24)
     const row = { id, rootId: id, creatorId: 'a', type: 'insight', status: 'active', archivedAt: null,

@@ -33,6 +33,8 @@ describe('signed-in Homestead receiver', () => {
     expect(res.status).toBe(200)
     expect(mocks.say).toHaveBeenCalledWith(expect.anything(), 'owner','bar-native-'+id,'1',digest,{ by:'homestead-account',sourceSeedId:id })
     const payload = await res.json()
+    expect(payload.play.moves).toEqual([])
+    expect(payload.play.text).toContain('Placement is unavailable')
     expect(payload.play.plot).toBe(0)
     expect(payload.play.recorded).toBeUndefined()
     expect(payload.play.barId).toBe(id)

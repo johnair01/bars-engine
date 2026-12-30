@@ -16,7 +16,11 @@ const gameFor = (id: unknown) => typeof id === 'string' && ordinarySourceId('bar
 
 // Only the player-facing offer and plot binding cross the sandbox. Never relay the replay or its private inputs.
 function projection(a: PlayAnswer) {
-  return { barId: a.barId, phase: a.phase, digest: a.digest, moves: a.moves, text: a.text, refused: a.refused, observation: a.observation,
+  // Never advertise a numeric Between placement as an actionable scene offer.
+  // Preserve offer numbers so an existing Inspect selection cannot become another act.
+  const moves = a.moves.filter(m => m.id !== 'till' && m.id !== 'plant' && !m.id.startsWith('plant:'))
+  const text = moves.length === a.moves.length ? a.text : 'Placement is unavailable until this scene can verify the bed and landing.'
+  return { barId: a.barId, phase: a.phase, digest: a.digest, moves, text, refused: a.refused, observation: a.observation,
     plot: a.recorded?.sourcePlot?.slot ?? null }
 }
 

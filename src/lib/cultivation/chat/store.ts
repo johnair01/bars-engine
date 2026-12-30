@@ -282,6 +282,10 @@ export async function playSayStored(db: Db, playerId: string, game: string, say:
       return withBar(opened ? playRead(held.record) : refuse(held.record, 'The parcel changed. Read it again.'), held)
     }
     if (held.parcel?.mode === 'unavailable') return withBar(refuse(held.record, 'Recover your parcel custody first.'), held)
+    // The account scene's numeric offer is a Between slot, not a witnessed Homestead bed.
+    // Guard before parsing *any* spelling (including numeric replies) or opening a write transaction.
+    if (ctx.by === 'homestead-account')
+      return withBar(refuse(held.record, 'This scene cannot verify your approach and seed landing yet.'), held)
     // Same owner-scoped soil action and CAS as the existing farm receiver. No auto-till or auto-plant.
     const tillPick = /^(?:till|1):\s*([1-9][0-9]*)$/.exec(say.trim())
     if (tillPick && held.availableSlots.length === 0 && held.soil && held.source) {
