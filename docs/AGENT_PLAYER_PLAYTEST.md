@@ -1,0 +1,59 @@
+# Agent player playtest contract
+
+The player and the agent must encounter the same offer, submit the same action to the same state engine, and receive
+the same native receipt. A Board write can describe a defect or authorize repair; it cannot impersonate play.
+
+## Check out an actor
+
+1. Check out one disposable account through the Board owner's full-scope OAuth `checkout_test_player` tool, or in a
+   named test environment through `POST /api/wa/test-accounts` with the existing WorkAdventure Admin API credential.
+   The Council tool returns no password. Production use requires explicit test scope and normal test data containment.
+   Keep the one-use `signInUrl` and any password out of logs and Board records.
+   After a deployment adds the Council tool, refresh the connector's tool list before declaring it absent. The server's
+   tool-list hash changes with the release; an older conversation may still hold the previous list.
+2. In a fresh browser context, visit that `signInUrl` once. It expires after five minutes and signs the test player in
+   for two hours. The sign-in route rotates the password, so the link cannot be replayed.
+3. From **that browser context**, open `GET /api/wa/test-accounts/checkout`. Require `ok: true` and retain its
+   `playerId` with the test run. A 401 or 403 means no checkout. This endpoint never supplies items or moves the actor.
+4. Enter the intended scene through its player entrance and record the scene URL. Walk to the desired interaction.
+   Read the offered actions and current state; submit only an offer that the scene presents, with its current digest
+   and any required position, inventory and plot custody. Capture the native response and read the next state.
+
+## Evidence boundary
+
+Keep an attempt record with test `playerId`, environment, scene URL, timestamps, screenshot at the boundary,
+observed offer and digest, submitted action, native receipt or refusal, and the next state. Omit all secrets. Record
+loading frames as observations. Wait for a ready/error signal or record the bounded timeout before naming a stable
+failure. A source inspection, direct reducer call, Council write, or admin grant is development evidence; it does not
+prove a character walked, acquired an item, planted a BAR, or cleared a weed.
+
+Before a qualification claim, run `node scripts/check-player-playtest-evidence.mjs <attempt.json>`. This checks the
+evidence envelope, actor consistency, offer/digest/action pairing, receipt and screenshot paths. It cannot certify
+that a screenshot or receipt is genuine; reviewers must inspect the native receipt and browser capture. An incomplete
+attempt is a valid blocker record, but it is never a successful play qualification.
+
+Example evidence envelope (the screenshot must exist on disk; no secrets in this file):
+
+```json
+{
+  "checkout": { "playerId": "player-id", "email": "wa-test-abcdef@test.invalid", "environment": "staging", "at": "2026-12-29T22:00:00Z" },
+  "sceneUrl": "https://example.test/commons",
+  "screenshot": "./captures/at-the-door.png",
+  "observedAt": "2026-12-29T22:01:00Z",
+  "sceneState": "ready",
+  "offer": { "digest": "native-state-digest", "actions": ["walk-to-homestead"] },
+  "action": { "id": "walk-to-homestead", "digest": "native-state-digest" },
+  "receipt": { "playerId": "player-id", "action": "walk-to-homestead", "nextState": "at-homestead-door" }
+}
+```
+
+If the game offers no route from the character's current state, stop there, keep the refusal/screenshot, and mark a
+weed naming the missing player action. Developers may repair that seam outside the game, then repeat the test with a
+new disposable player. Do not advance the character's story through a privileged tool to hide the gap.
+
+## Release
+
+Use the Board owner's `release_test_player` tool or `DELETE /api/wa/test-accounts` with the specific disposable email after the evidence is saved. Both only accept
+`wa-test-<hex>@test.invalid`. A 409 means the actor owns rows the deletion route cannot clear; record the obstruction
+and retain the account for a deliberate cleanup. The age-based sweeper is a separate bounded operation. Never delete
+another player's account to make a test pass.
