@@ -62,7 +62,7 @@ jobs:
       # whats_next read every open ticket's whole history and failed at 7.06 MB (2026-12-30). A new read of a growing table
       # that loads whole rows or history with no bound fails here; the reads already there are a list that may only shrink.
       - name: Bounded board reads and the read shape contract
-        run: npx vitest run src/lib/work/__tests__/read-shape-guard.test.ts src/lib/work/__tests__/ticket-read.test.ts src/lib/board/__tests__/read-guard.test.ts src/lib/board/__tests__/whats-next.test.ts src/lib/board/__tests__/whats-next-steps.test.ts src/lib/board/__tests__/whats-next-retired.test.ts
+        run: npx vitest run src/lib/work/__tests__/read-shape-guard.test.ts src/lib/work/__tests__/ticket-read.test.ts src/lib/board/__tests__/read-guard.test.ts src/lib/board/__tests__/whats-next.test.ts src/lib/board/__tests__/whats-next-steps.test.ts src/lib/board/__tests__/whats-next-retired.test.ts src/lib/board/__tests__/doctor.test.ts
 
       - name: Council award and graph compatibility
         run: npx vitest run src/app/api/mcp/__tests__/award.test.ts src/lib/board/__tests__/award.test.ts src/lib/board/__tests__/edges.test.ts src/lib/board/__tests__/charge.test.ts
