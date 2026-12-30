@@ -36,7 +36,7 @@ export default function CommonsAdventureHost({ playtest = false }: { playtest?: 
           const photoId = typeof path === 'string' && path.startsWith('/api/assets/private-photo?id=') ? path.split('=')[1] : null
           if (photoId && !photoIds.has(photoId)) {
             status = 403
-            reply = { error: 'Photo is not in this character’s satchel' }
+            reply = { error: 'Choose a photo from this character’s satchel.' }
           } else {
             const response = await fetch(path, { method, cache: 'no-store', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
             status = response.status

@@ -83,7 +83,7 @@ export function BarPhotoForm({ customBarId, assets, onUploaded, privatePhoto }: 
           headers: { 'X-Photo-Intention': encodeURIComponent(intention.trim().slice(0, 500)) },
         })
         const result = await response.json()
-        if (!response.ok || !result.id) throw new Error(result.error || 'Could not save photo. Retry.')
+        if (!response.ok || !result.id) throw new Error(result.error || 'Photo upload failed. Check the connection and retry.')
         router.refresh()
       } else {
         await uploadBarAsset(file, {
