@@ -10,13 +10,16 @@ import { revalidatePath } from 'next/cache'
 import type { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { getCurrentPlayer } from '@/lib/auth'
-import { getActiveInstance } from '@/actions/instance'
+import {
+  clampCampaignAllyshipDomain,
+  resolveCampaignInstanceForRef,
+  resolvedCampaignRefFromRow,
+} from '@/lib/campaign-instance-resolve'
 import {
   parseGmFaceQuestAlchemyTag,
   parseGmFaceQuestReadingFace,
   persistGmFaceMoveQuestBar,
 } from '@/lib/gm-face-move-quest-persist'
-import type { AllyshipDomain } from '@/lib/kotter'
 import {
   buildDrawPool,
   collectUsedCardIds,
@@ -476,42 +479,12 @@ export async function completeSpokeSession(
         portalHex != null ? Math.max(1, Math.min(64, portalHex)) : 1
       const portalTheme = session.portal?.deckCard?.theme ?? null
 
-      let inst = await db.instance.findFirst({
-        where: {
-          OR: [{ campaignRef: session.campaignRef }, { slug: session.campaignRef }],
-        },
-        select: {
-          kotterStage: true,
-          allyshipDomain: true,
-          campaignRef: true,
-          slug: true,
-        },
-      })
-      if (!inst) {
-        const active = await getActiveInstance()
-        if (active) {
-          inst = await db.instance.findUnique({
-            where: { id: active.id },
-            select: {
-              kotterStage: true,
-              allyshipDomain: true,
-              campaignRef: true,
-              slug: true,
-            },
-          })
-        }
-      }
+      const inst = await resolveCampaignInstanceForRef(session.campaignRef)
+      if (!inst) console.warn('[completeSpokeSession] no campaign for ref, quest not made:', session.campaignRef)
 
       if (inst) {
-        const validDomains: AllyshipDomain[] = [
-          'GATHERING_RESOURCES',
-          'SKILLFUL_ORGANIZING',
-          'RAISE_AWARENESS',
-          'DIRECT_ACTION',
-        ]
-        const domain = (inst.allyshipDomain ?? 'GATHERING_RESOURCES') as AllyshipDomain
-        const allyshipDomain = validDomains.includes(domain) ? domain : 'GATHERING_RESOURCES'
-        const resolvedRef = (inst.campaignRef ?? inst.slug ?? session.campaignRef).trim()
+        const allyshipDomain = clampCampaignAllyshipDomain(inst.allyshipDomain)
+        const resolvedRef = resolvedCampaignRefFromRow(inst, session.campaignRef)
 
         const questResult = await persistGmFaceMoveQuestBar({
           playerId,

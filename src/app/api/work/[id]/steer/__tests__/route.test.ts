@@ -6,7 +6,7 @@ vi.mock('@/lib/board/store', () => ({ latestDoc: vi.fn(), findDocs: vi.fn(), fin
 vi.mock('@/lib/board/session-write', () => ({ sessionWrite: vi.fn() }))
 vi.mock('@/lib/board/picture-store', () => ({ listPictures: vi.fn(), liftInlinePictures: vi.fn(), readPictureBytes: vi.fn(), shaFromUrl: vi.fn(), storePicture: vi.fn() }))
 const m = vi.hoisted(() => ({ owner: false, rows: [] as Record<string, unknown>[], laneRows: [] as Record<string, unknown>[] }))
-vi.mock('@/lib/board/owner', () => ({ isBoardOwner: async () => m.owner }))
+vi.mock('@/lib/board/owner', () => ({ isBoardOwner: async () => m.owner, boardOwnerId: () => null }))
 vi.mock('@/lib/db', () => ({
   db: { workTicket: {
     findMany: async () => m.rows,

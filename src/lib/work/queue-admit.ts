@@ -76,12 +76,14 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
   // Verified qualification results go back to the tickets that asked, on the pass every lane already makes. Never inside a
   // claim's own transaction, where a failed write would undo the claim.
   if ('$transaction' in db) {
-    const { returnQualifications } = await import('./queue-recover')
+    const { returnQualifications, returnUnlit } = await import('./queue-recover')
     await returnQualifications(db, now).catch(e => console.error('qualification return', e))
+    // A lamp also relights by itself when its dry window ends, with no call to say so, so each pass looks.
+    await returnUnlit(db, now).catch(e => console.error('unlit return', e))
   }
   // A ticket whose recent claims logged a move is being worked, however many claims it has had (recovery.ts idleClaims).
   const past = await db.workTicket.findMany({
-    where: { lane: { not: EXECUTION_LANE }, state: { in: ['claimed', 'ready'] }, attempts: { gte: MAX_ATTEMPTS }, basis: { path: ['moveLogged', 'attempt'], gte: 1 } },
+    where: { lane: { not: EXECUTION_LANE }, state: { in: ['claimed', 'ready'] }, attempts: { gte: MAX_ATTEMPTS }, OR: [{ basis: { path: ['moveLogged', 'attempt'], gte: 1 } }, { basis: { path: ['crashes', '0'], gte: 1 } }] },
     select: { id: true, attempts: true, basis: true } })
   const worked = past.filter(t => idleClaims(t) < MAX_ATTEMPTS).map(t => t.id)
   const idle = { attempts: { gte: MAX_ATTEMPTS }, ...(worked.length ? { id: { notIn: worked } } : {}) }
@@ -148,7 +150,7 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
     UPDATE "work_tickets" SET "state" = 'claimed', "claimed_by" = ${by}, "lease_until" = ${until},
       "attempts" = "attempts" + 1, "updated_at" = ${now},
       -- The first claim after a reset drops the old move mark: its number belongs to the count that was reset.
-      "basis" = CASE WHEN "attempts" = 0 AND jsonb_typeof("basis") = 'object' THEN "basis" - 'moveLogged' ELSE "basis" END
+      "basis" = CASE WHEN "attempts" = 0 AND jsonb_typeof("basis") = 'object' THEN "basis" - 'moveLogged' - 'crashes' ELSE "basis" END
     WHERE "id" = (
       SELECT "id" FROM "work_tickets" WHERE "lane" = ${lane} AND "state" = 'ready'
         AND (${id ?? null}::text IS NULL OR "id" = ${id ?? null}::text)

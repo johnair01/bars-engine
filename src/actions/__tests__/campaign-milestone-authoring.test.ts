@@ -15,6 +15,7 @@ const { mockPlayer, mockCanSteward, db } = vi.hoisted(() => {
   const mockCanSteward = vi.fn<() => Promise<boolean>>()
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db: any = {
+    campaign: { findFirst: async () => null },
     instance: { findFirst: vi.fn() },
     campaignMilestone: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn(), findMany: vi.fn() },
     campaignMilestoneMarker: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), findMany: vi.fn() },

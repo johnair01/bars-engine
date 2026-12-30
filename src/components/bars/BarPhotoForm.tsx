@@ -1,5 +1,7 @@
 'use client'
 
+/** @ui-bible ui-aesthetic-sheet003-controls-b — keep the commit action outside the photo. */
+import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { uploadBarAsset } from '@/lib/asset-upload-client'
 import { rotateAsset } from '@/actions/assets'
@@ -20,6 +22,7 @@ function getRotation(asset: { metadataJson?: string | null }): number {
 }
 
 type BarPhotoFormProps = {
+  privatePhoto?: boolean
   customBarId: string
   assets: Asset[]
   onUploaded?: () => void
@@ -33,7 +36,9 @@ function getFrontBackAssets(assets: Asset[]) {
   return { front, back, imageAssets }
 }
 
-export function BarPhotoForm({ customBarId, assets, onUploaded }: BarPhotoFormProps) {
+export function BarPhotoForm({ customBarId, assets, onUploaded, privatePhoto }: BarPhotoFormProps) {
+  const router = useRouter()
+  const maxMB = privatePhoto ? 4 : MAX_IMAGE_MB
   const [intention, setIntention] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [isPending, setIsPending] = useState(false)
@@ -61,8 +66,8 @@ export function BarPhotoForm({ customBarId, assets, onUploaded }: BarPhotoFormPr
       return
     }
 
-    if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
-      setError(`Image too large (max ${MAX_IMAGE_MB} MB)`)
+    if (file.size > maxMB * 1024 * 1024) {
+      setError(`Image too large (max ${maxMB} MB)`)
       return
     }
 
@@ -71,11 +76,22 @@ export function BarPhotoForm({ customBarId, assets, onUploaded }: BarPhotoFormPr
 
     setIsPending(true)
     try {
-      await uploadBarAsset(file, {
-        barId: customBarId,
-        side: sideVal,
-        intention: intention.trim() || undefined,
-      })
+      if (privatePhoto) {
+        const params = new URLSearchParams({ barId: customBarId, side: sideVal ?? 'front' })
+        const response = await fetch('/api/assets/private-photo?' + params, {
+          method: 'POST', body: file,
+          headers: { 'X-Photo-Intention': encodeURIComponent(intention.trim().slice(0, 500)) },
+        })
+        const result = await response.json()
+        if (!response.ok || !result.id) throw new Error(result.error || 'Photo upload failed. Check the connection and retry.')
+        router.refresh()
+      } else {
+        await uploadBarAsset(file, {
+          barId: customBarId,
+          side: sideVal,
+          intention: intention.trim() || undefined,
+        })
+      }
       setIntention('')
       form.reset()
       onUploaded?.()
@@ -98,9 +114,12 @@ export function BarPhotoForm({ customBarId, assets, onUploaded }: BarPhotoFormPr
 
   return (
     <div className="space-y-4">
+      <link rel="stylesheet" href="/ui/tokens.css" precedence="bars" />
+      <link rel="stylesheet" href="/ui/bible.css" precedence="bars" />
       <h3 className="text-sm font-bold text-zinc-400">Photo</h3>
       <p className="text-xs text-zinc-500">
-        Bring your BAR into the Conclave. Physical BARs have a front and back — add one or both.
+        {privatePhoto ? 'Private by default. A satchel recipient can view this photo only if you both explicitly agree to photo access. Up to 4 MB.'
+          : 'Bring your BAR into the Conclave. Physical BARs have a front and back — add one or both.'}
       </p>
 
       {(front || back) && (
@@ -156,7 +175,7 @@ export function BarPhotoForm({ customBarId, assets, onUploaded }: BarPhotoFormPr
           <button
             type="submit"
             disabled={isPending || (!canAddFront && !canAddBack)}
-            className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-sm rounded-lg disabled:opacity-50"
+            className="ub-button primary"
           >
             {isPending
               ? 'Uploading...'
@@ -169,7 +188,7 @@ export function BarPhotoForm({ customBarId, assets, onUploaded }: BarPhotoFormPr
                     : 'Add photo'}
           </button>
         </div>
-        {error && <p className="text-xs text-red-400">{error}</p>}
+        {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
       </form>
     </div>
   )
@@ -192,7 +211,7 @@ function BarPhotoThumb({
       <div className="relative inline-block">
         <img
           src={asset.url}
-          alt=""
+          alt={label + " of BAR"}
           className="h-24 w-24 object-cover rounded-lg border border-zinc-700"
           style={{ transform: `rotate(${rotation}deg)` }}
         />
@@ -200,7 +219,7 @@ function BarPhotoThumb({
           type="button"
           onClick={onRotate}
           disabled={isRotating}
-          className="absolute bottom-1 right-1 px-1.5 py-0.5 bg-zinc-800/90 hover:bg-zinc-700 rounded text-xs text-zinc-300 disabled:opacity-50"
+          className="ub-button"
           title="Rotate 90°"
         >
           {isRotating ? '…' : '↻'}
