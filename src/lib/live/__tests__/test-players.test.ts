@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { NextRequest } from 'next/server'
+import { NextRequest, type NextResponse } from 'next/server'
 
 vi.mock('server-only', () => ({}))
 // The board store and the few tables a test player touches, answered the way Prisma would.
@@ -178,7 +178,7 @@ describe('the one-use sign-in link', () => {
     const res = await post(url)
     expect(res.status).toBe(303)
     expect(res.headers.get('location')).toBe(`${ORIGIN}/board/creations/commons`)
-    const cookie = res.cookies.get('bars_player_id')
+    const cookie = (res as NextResponse).cookies.get('bars_player_id')
     expect(cookie && verifyPlayerSession(cookie.value)).toBe(player)
     expect((await post(url)).status).toBe(410)
     expect(await (await linkGet(new NextRequest(url.toString()))).text()).toContain('already been used')
