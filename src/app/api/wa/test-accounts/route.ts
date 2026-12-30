@@ -9,11 +9,9 @@
  */
 import type { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
-import { hashPassword } from '@/lib/auth-utils'
 import { adminApiAuthorized, adminApiErrorResponse } from '@/lib/wa/admin-auth'
-import { WA_ADMIN_API_TOKEN } from '@/lib/wa/config'
-import { isTestAccountEmail, newTestAccount, TEST_EMAIL_DOMAIN, TEST_EMAIL_PREFIX } from '@/lib/wa/test-accounts'
-import { makeSignInToken } from '@/lib/wa/test-signin'
+import { isTestAccountEmail, TEST_EMAIL_DOMAIN, TEST_EMAIL_PREFIX } from '@/lib/wa/test-accounts'
+import { createDisposableTestPlayer } from '@/lib/wa/test-account-checkout'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -21,35 +19,7 @@ export const dynamic = 'force-dynamic'
 export async function POST(request: NextRequest) {
   if (!adminApiAuthorized(request.headers.get('authorization'))) return adminApiErrorResponse()
 
-  const account = newTestAccount()
-  const passwordHash = await hashPassword(account.password)
-
-  const player = await db.$transaction(async (tx) => {
-    const invite = await tx.invite.create({
-      data: { token: account.inviteToken, status: 'used', maxUses: 1, uses: 1, usedAt: new Date() },
-    })
-    const created = await tx.account.create({ data: { email: account.email, passwordHash } })
-    const p = await tx.player.create({
-      data: {
-        accountId: created.id,
-        name: account.name,
-        contactType: 'email',
-        contactValue: account.email,
-        inviteId: invite.id,
-      },
-    })
-    await tx.starterPack.create({
-      data: { playerId: p.id, data: JSON.stringify({ completedBars: [] }), initialVibeulons: 0 },
-    })
-    return p
-  })
-
-  const token = makeSignInToken(account.email, passwordHash, WA_ADMIN_API_TOKEN)
-  const signInUrl = `${request.nextUrl.origin}/api/wa/test-accounts/sign-in?token=${encodeURIComponent(token)}`
-  return Response.json(
-    { email: account.email, password: account.password, playerId: player.id, signInUrl },
-    { status: 201 },
-  )
+  return Response.json(await createDisposableTestPlayer(request.nextUrl.origin), { status: 201 })
 }
 
 async function deleteTestAccount(email: string): Promise<'deleted' | 'not found'> {
