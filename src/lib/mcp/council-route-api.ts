@@ -98,6 +98,7 @@ import { LOOP_TOOLS, callLoopMcpTool } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS, callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
 import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as BarQueryDeps } from '@/lib/mcp/bar-query'
 import { workLoopGate } from '@/lib/mcp/work-gate'
+import { withBoardScreen } from '@/lib/mcp/board-app'
 import { postFeedbackTool } from '@/lib/mcp/feedback-tools'
 import { MCP_CORS_HEADERS } from '@/lib/mcp/cors'
 
@@ -248,7 +249,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   }
   if (name === 'register_existing_bible_reference') return registerExistingBibleReference(args)
   if (name === 'publish_research_image') return publishResearchImage(args)
-  if (name === 'read_rows') return readRows(args, who)
+  if (name === 'read_rows') return withBoardScreen('rows', await readRows(args, who))
   if (name === 'find_records') return findRecords(args)
   if (name === 'put_picture') return putPicture(args)
   if (name === 'read_picture') return readPicture(args)
@@ -378,7 +379,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       ? args.ids.filter((v): v is string => typeof v === 'string' && v.trim() !== '').slice(0, MAX_IDS)
       : []
     if (ids.length === 0) return bad('read_answers needs ids: the question rows to look up')
-    return ok({ board: 'council', answers: await readAnswers(ids) })
+    return withBoardScreen('answers', ok({ board: 'council', answers: await readAnswers(ids) }))
   }
   if (name === 'check_visible') {
     const ids = Array.isArray(args.ids)
@@ -392,10 +393,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const lim = Number.isInteger(n) && n >= 1 ? Math.min(n, 200) : 50
     // A blank 500 here hides the whole pile: what waits on him, and what waits on a lane. Name the failure instead.
     try {
-      return ok(await listOpen(lim, isMember(who) ? memberScopeOf(who) : undefined))
+      return withBoardScreen('open', ok(await listOpen(lim, isMember(who) ? memberScopeOf(who) : undefined)))
     } catch (e) {
       const detail = (e instanceof Error ? e.message : String(e)).slice(0, 300)
-      return ok({ board: 'council', asOf: new Date().toISOString(), totalQuestions: 0, questions: [], battleTurns: [], readyTickets: {}, failed: [{ read: 'list_open', detail }] })
+      return withBoardScreen('open', ok({ board: 'council', asOf: new Date().toISOString(), totalQuestions: 0, questions: [], battleTurns: [], readyTickets: {}, failed: [{ read: 'list_open', detail }] }))
     }
   }
   if (name === 'list_books') return ok(await listBooks())
@@ -407,10 +408,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const r = name === 'book_manifest' ? await bookManifest(args) : await bookRead(args)
     return 'error' in r ? bad(String(r.error)) : ok(r)
   }
-  if (name === 'close_read') return ok(await closeRead(db, typeof args.date === 'string' ? args.date : undefined))
+  if (name === 'close_read') return withBoardScreen('close', ok(await closeRead(db, typeof args.date === 'string' ? args.date : undefined)))
   if (name === 'close_say') {
     if (typeof args.say !== 'string' || !args.say.trim()) return bad('close_say needs say: what he replies at this step')
-    return ok(await closeSay(db, args.say, typeof args.date === 'string' ? args.date : undefined))
+    return withBoardScreen('close', ok(await closeSay(db, args.say, typeof args.date === 'string' ? args.date : undefined)))
   }
   if (name === 'play_read' || name === 'play_say') {
     // A BAR is the player's own: it plays only under a signed-in player's own grant, and its state is theirs alone.
@@ -669,7 +670,11 @@ async function postRpc(req: NextRequest) {
       const look = await lookTool(name, args, params, who)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)
-      return rpcResult(id, { content: result.content, isError: result.isError })
+      return rpcResult(id, {
+        content: result.content, isError: result.isError,
+        ...(result.structuredContent ? { structuredContent: result.structuredContent } : {}),
+        ...(result._meta ? { _meta: result._meta } : {}),
+      })
     }
     default:
       return rpcError(id, -32601, `Method not found: ${method || '(none)'}`, modern ? 404 : 200)

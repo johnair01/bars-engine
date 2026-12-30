@@ -1,6 +1,7 @@
 import { MOVES } from '@/lib/board/move-log'
 import { PLAY_CARD_URI } from '@/lib/cultivation/chat/card'
 import { appTool } from '@/lib/mcp/apps'
+import { BOARD_APP_URI } from '@/lib/mcp/board-app'
 import { MAX_CONTENT_FILES } from '@/lib/board/put-content'
 import { LOOK_TOOLS } from '@/lib/board/look-app/look'
 import { SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
@@ -40,13 +41,13 @@ export const TOOLS = [
     name: 'post_rows',
     title: 'Post Council Board rows',
     description: 'Post rows to the Council Board, one document per row, lifting any inline picture to a stored link. '
-      + 'The board shows them at its next load, and no pull request carries them. A row that fails the row rule or the '
-      + 'picture gate is refused with its reason. A look replaces older looks by `supersedes`: a list of row ids (the old '
-      + '`replaces` is read as the same thing). A look with no `supersedes` replaces the open looks of its strand (`<stem>-look-N`, '
-      + 'lower N); `supersedes: []` posts a parallel look. The answer names each replaced look, his answer and note on it, and '
-      + 'what to carry into the new look: carry them before you stop. A question he answered keeps its words: a new question takes '
-      + 'a new id. A `ship-batch-<n>` question needs the stored pass `ship-batch-read-<n>` with the same `batch`, and its `carrier`. '
-      + '`carrier` on a question names the ticket that carries out his answer: the answer wakes it and files no new ticket.',
+      + 'The board shows them at its next load; no pull request carries them. A row that fails the row rule or the picture '
+      + 'gate is refused with its reason. A look replaces older looks by `supersedes`, a list of row ids (old `replaces` '
+      + 'reads the same). A look with no `supersedes` replaces the open looks of its strand (`<stem>-look-N`, lower N); '
+      + '`supersedes: []` posts a parallel look. The answer names each replaced look, his answer and note, and what to carry '
+      + 'into the new look. An answered question keeps its words. A `ship-batch-<n>` question needs the stored pass '
+      + '`ship-batch-read-<n>` with the same `batch`, and its `carrier`, the ticket that carries out his answer: the answer '
+      + 'wakes it and files no new ticket.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -70,7 +71,7 @@ export const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
-  {
+  appTool({
     name: 'read_rows',
     title: 'Read Council Board rows',
     description: 'Read board rows by id, as the store holds them. Use it after post_rows to see what landed.',
@@ -83,7 +84,8 @@ export const TOOLS = [
       required: ['ids'],
     },
     annotations: { readOnlyHint: true },
-  },
+    _meta: { ui: { resourceUri: BOARD_APP_URI } },
+  }),
   {
     name: 'search_research',
     title: 'List or search Council research',
@@ -150,9 +152,8 @@ export const TOOLS = [
   {
     name: 'publish_research_image',
     title: 'Publish an authorized research image attachment',
-    description: 'After the user authorizes publication, preserve one attached PNG, JPEG, GIF or WebP as a private Council '
-      + 'visual reference linked to an existing research record. A GLB supplied the same way is preserved whole as a model '
-      + 'reference, never re-encoded. Use the Council owner upload page when the host cannot supply the file.',
+    description: 'After the user authorizes publication, preserve one attached image, or a GLB as a model reference, '
+      + 'linked to an existing research record. Use the Council owner upload page when the host cannot supply the file.',
     _meta: { 'openai/fileParams': ['file'] },
     inputSchema: {
       type: 'object',
@@ -184,10 +185,9 @@ export const TOOLS = [
     name: 'find_records',
     title: 'Find board documents by words',
     description: 'Find documents when you do not hold the exact id: search a collection (`records` unless given) by words '
-      + 'from the title, id, path or body, such as a title typed whole. Every word must match. Answers the id, title, kind, '
-      + 'status, path and a short snippet for each hit, best first; read the whole document with read_rows and that id. '
-      + 'Filter by kind or status, or give no query to list the newest. For research with tags, strands and visual '
-      + 'references, use search_research.',
+      + 'from title, id, path or body. Every word must match. Answers id, title, kind, status, path and a short snippet per '
+      + 'hit, best first; read the whole document with read_rows. Filter by kind or status, or give no query to list the '
+      + 'newest. For research with tags, strands and visual references, use search_research.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -205,8 +205,8 @@ export const TOOLS = [
     name: 'put_picture',
     title: 'Store a board picture',
     description: 'Store one picture under its sha256 and answer the link the board serves it at: '
-      + '`https://bars-engine.vercel.app/board/stills/sha/<sha256>.<ext>`, which the seal accepts. One picture per call, '
-      + 'under 3 MB decoded, as png, jpeg, gif or webp. With from, it copies a picture the store already holds.',
+      + '`https://bars-engine.vercel.app/board/stills/sha/<sha256>.<ext>`. One picture per call, under 3 MB decoded, as '
+      + 'png, jpeg, gif or webp. With from, it copies a picture the store already holds.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -310,10 +310,9 @@ export const TOOLS = [
   {
     name: 'list_tickets',
     title: 'List work tickets',
-    description: 'List the work tickets the lanes hold (newest first, up to 100), so a client can find the id to steer. '
-      + 'Filter by `lane` (claude, freebuff, deepai) and `state` (ready, claimed, held, done, failed), and by `query`, '
-      + 'words every title must hold. When more match, `next` is the cursor to pass for the next page. read_ticket '
-      + 'answers one ticket whole.',
+    description: 'List the work tickets the lanes hold (newest first, up to 100). Filter by `lane`, `state` (ready, '
+      + 'claimed, held, done, failed) and `query`, words every title must hold. When more match, `next` is the cursor for '
+      + 'the next page. read_ticket answers one ticket whole.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -359,7 +358,7 @@ export const TOOLS = [
     },
     annotations: { readOnlyHint: true },
   },
-  {
+  appTool({
     name: 'read_answers',
     title: 'Read his answers',
     description: 'Read what Wendell answered for each board row, live from the store: state (answered, open or unknown id), '
@@ -372,18 +371,18 @@ export const TOOLS = [
       required: ['ids'],
     },
     annotations: { readOnlyHint: true },
-  },
+    _meta: { ui: { resourceUri: BOARD_APP_URI } },
+  }),
   {
     name: 'answer_row',
     title: 'Save his answer from chat',
-    description: 'Save the answer Wendell just gave in this chat to an open Council question row: one of the row\'s listed '
-      + 'options (`choice`, its `v`), a steer note in his words, or both. It is stored as his board answer with '
-      + '`via: chat:<client>`, and starts the same work a tap on the board starts (the ticket, the look group\'s carry, the '
-      + 'pickup wake). Call it only with what he said in this conversation, after showing him the question and its '
-      + 'options; never to answer on his behalf, from a recommendation, or from an earlier chat. A save needs '
-      + '`artifactShown: true` (you drew the row with show_look first) and `quotedAuthority` (his exact words). Only his '
-      + 'own sign-in saves: an agent token or another player is refused. It refuses an option the row does not list, a row he already '
-      + 'answered and a settled row. `dry: true` checks and writes nothing.',
+    description: 'Save the answer Wendell just gave in this chat to an open Council question row: `choice` (its `v`), '
+      + 'a steer note in his words, or both. It stores his board answer with `via: chat:<client>` and starts the same work '
+      + 'a board tap starts (the ticket, the look group\'s carry, the pickup wake). Call it only with what he said here, '
+      + 'after show_look drew the question and its options; never answer for him, from a recommendation or an earlier chat. '
+      + 'Needs `artifactShown: true` and `quotedAuthority` (his exact words). Only his own sign-in saves; an agent token or '
+      + 'another player is refused. It refuses an option the row does not list, a row he already answered and a settled row. '
+      + '`dry: true` checks and writes nothing.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -469,7 +468,7 @@ export const TOOLS = [
     },
     annotations: { readOnlyHint: true },
   },
-  {
+  appTool({
     name: 'list_open',
     title: 'List what is open',
     description: 'List what waits: unanswered question rows (newest first), battles with an open turn, and the ready work '
@@ -479,7 +478,8 @@ export const TOOLS = [
       properties: { limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Most questions and battle turns to list; 50 unless given.' } },
     },
     annotations: { readOnlyHint: true },
-  },
+    _meta: { ui: { resourceUri: BOARD_APP_URI } },
+  }),
   {
     name: 'canon_lookup',
     title: 'One canon block',
@@ -512,11 +512,12 @@ export const TOOLS = [
   {
     name: 'amend_ticket',
     title: 'Amend a ticket\'s contract',
-    description: 'Repair the contract of a ready or held ticket in place (POST /api/work/:id/amend): set `repo`, `files`, `done`, `goal`, '
-      + '`parent` and/or `campaign` without filing a new ticket. The id, his ruling, the source and the rows stay; each change is '
-      + 'logged in basis.amendments with who, when, why and old and new values. A claimed, done or failed ticket is refused, and so is a bad '
-      + 'repo (owner/name), an empty files list, an absolute path or "..", or an unknown field. Binding a parent or campaign, replacing a resolving goal, or correcting the title or brief needs `authority` (his words and where he said them). '
-      + 'The answer\'s `alignment` is what the next claim will read. A repeat changes nothing (`changed: false`).',
+    description: 'Repair a ready or held ticket\'s contract in place (POST /api/work/:id/amend): set `repo`, `files`, `done`, `goal`, '
+      + '`parent` and/or `campaign` without filing a new ticket. Each change is logged in basis.amendments with who, when, why '
+      + 'and old and new values. Claimed, done or failed tickets are refused, as are a bad repo, an empty files list, an '
+      + 'absolute path or "..", or an unknown field. Binding a parent or campaign, replacing a resolving goal, or correcting '
+      + 'the title or brief needs `authority` (his words and where he said them). `alignment` is what the next claim will read. '
+      + 'A repeat changes nothing (`changed: false`).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -541,12 +542,11 @@ export const TOOLS = [
   {
     name: 'farm_world_change',
     title: 'Change a player\'s farm',
-    description: 'Answer a player\'s capture by changing their farm. DATA changes apply at once and show on the next load: '
-      + 'kind seed (a seed labeled with text, 60 characters, and an optional `line`, 280; it arrives as a sealed parcel on the farm shelf that the player opens into their satchel and then plants, so it takes no slot; `sign` is accepted as the same thing), note (text, 280) or object (object: lantern, bench, stone, flowers '
-      + 'or scarecrow, with optional text) on a slot 0 to 153 (a seed needs no slot). Anything that changes how the farm plays (mana, costs, '
-      + 'growing days, the land\'s shape, a new act, a new object) is a RULE: it is refused, kept on the player\'s farm '
-      + 'as a not-yet with its reason, and you bring it to Wendell as one board row. Send `ask` instead of `kind` to '
-      + 'file a rule request. Pass `before`, an https link to a picture of the place as it was.',
+    description: 'Change a player\'s farm from a capture. DATA changes show on the next load: kind seed (text, 60 chars, '
+      + 'optional `line` 280; `sign` is the same; arrives as a parcel and takes no slot), note (text, 280) or object (lantern, '
+      + 'bench, stone, flowers, scarecrow, optional text) on slot 0-153 (a seed needs no slot). A change to how the farm '
+      + 'plays (mana, costs, days, land, acts, objects) is a RULE: refused, kept as a not-yet with its reason, and brought to '
+      + 'Wendell as one board row. Send `ask` to file a rule request. `before` is an https link to a picture of the place.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -600,14 +600,12 @@ export const TOOLS = [
   {
     name: 'put_content',
     title: 'Push callsheets, loops, spec kits and ledger files',
-    description: 'What board/push_content.py does for named files, with no shell: store each file in the board content '
-      + 'store and point its repo path at the hash, so pipeline_status and the other pipeline tools read it. The paths are '
-      + 'the script\'s own allow list (callsheets, loops, ledger, mechanics, faces.yaml and the rest), and a quest\'s spec '
-      + 'kit at .specify/specs/<strand>/spec.md (plan.md, tasks.md, handoff.md and the rest), whose Signed lines '
-      + 'pipeline_status counts '
-      + 'beside the callsheet\'s, so a quest moves through spec with no push to the repo; the two board pages '
-      + 'and any other path are refused. Each answer is written, same or refused, and a written one names the sha it '
-      + 'replaced, so a push can be undone by pushing the old text. It never removes a path. dry checks and writes nothing.',
+    description: 'What board/push_content.py does for named files, with no shell: store each file and point its repo path '
+      + 'at the hash, so pipeline_status reads it. Paths are the script\'s allow list (callsheets, loops, ledger, mechanics, '
+      + 'faces.yaml and the rest) and a quest\'s spec kit at .specify/specs/<strand>/spec.md (plan.md, tasks.md, handoff.md '
+      + 'and the rest), whose Signed lines pipeline_status counts beside the callsheet\'s so a quest moves through spec with '
+      + 'no push. The two board pages and any other path are refused. Each answer is written, same or refused, and a '
+      + 'written one names the sha it replaced. It never removes a path. dry checks and writes nothing.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -645,7 +643,7 @@ export const TOOLS = [
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
         lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
         by: { type: 'string', description: 'The session posting it.' },
-        manifest: { type: 'array', description: 'Optional inheritance manifest: the existing artifacts the receiving worker must resolve before it works. Each {ref: records/<id>, digest: 64 hex, profile: record-json-v1 | body-utf8-v1, maxBytes, required, scope: [receiving worker names]}. Bound to the ticket with its digest in basis.manifestDigest; the worker resolves and receipts it.', items: { type: 'object' } },
+        manifest: { type: 'array', description: 'Optional inheritance manifest: existing artifacts the receiving worker must resolve first. Each {ref: records/<id>, digest: 64 hex, profile: record-json-v1 | body-utf8-v1, maxBytes, required, scope: [workers]}. Bound to the ticket in basis.manifestDigest; the worker resolves and receipts it.', items: { type: 'object' } },
         undertaking: { type: 'string', description: 'With a manifest: the undertaking it belongs to (name and parent ticket id).' },
         artifactType: { type: 'string', description: 'What the work manufactures, e.g. `player-encounter`. A governed type pins its required knowledge (sources, bindings, runtime evidence) to the ticket, and the ticket then finishes only through the inheritance gate.' },
         campaign: { type: 'string', description: 'With artifactType: the campaign, kept on the pin.' },
@@ -655,7 +653,7 @@ export const TOOLS = [
         files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
         goal: { type: 'string', description: 'The goal it serves, a LensGoal id such as `career-q1`.' },
-        needs: { type: 'array', items: { type: 'string' }, description: 'What a lane must hold to start it. `["image"]` means the work is a drawing: it goes to the image lane (chatgpt) whatever `lanes` says, and Claude lanes cannot claim it. Left out, a title naming concept art, key art, a character sheet or style frames counts the same; `[]` says not.' },
+        needs: { type: 'array', items: { type: 'string' }, description: 'What a lane must hold to start it. `["image"]` means a drawing: image lane (chatgpt) whatever `lanes` says, and Claude lanes cannot claim it. Left out, a title naming concept art, key art, a character sheet or style frames counts the same; `[]` says not.' },
         build: { type: 'string', description: 'With concept art: the Claude build that follows, as a `then` line. The ticket becomes two: the concept ticket (image lane) and the build, held until the concept finishes with pictures.' },
         gate: { type: 'string', description: 'With build: `look` (default) holds the build for his approval of the pictures (unhold lifts it); `auto` readies it the moment the pictures exist.' },
       },
@@ -666,13 +664,12 @@ export const TOOLS = [
   {
     name: 'bar_alignment',
     title: 'Which campaign a BAR serves',
-    description: 'Read a BAR record\'s stored campaign alignment: what it declares (aligned with a milestone, or '
-      + 'unaligned with a reason), its parent chain up to the campaign, which declared links have an edge, and campaigns '
-      + 'its text names with no edge. New BAR records must declare '
+    description: 'Read a BAR record\'s stored campaign alignment: what it declares, its parent chain up to the campaign, '
+      + 'which declared links have an edge, and campaigns its text names with no edge. New BAR records must declare '
       + '`alignment: {status:"aligned", campaign, parent?, milestone, secondary?:[{campaign, evidence}]}` or '
       + '`{status:"unaligned", reason}`; campaign, parent and evidence must be stored records. campaignId and parentId '
-      + 'count when they agree with alignment. `native` is the joinable campaign, by exact id or slug: resolved (milestones, quests), or missing, '
-      + 'with who may open it and where. A goal-serving ticket is not in a campaign.',
+      + 'count when they agree with alignment. `native` is the joinable campaign, by id or slug: resolved (milestones, '
+      + 'quests), or missing, with who may open it and where. A goal-serving ticket is not in a campaign.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The BAR record id.' } },
@@ -684,10 +681,10 @@ export const TOOLS = [
     name: 'graph_subgraph',
     title: 'Everything within N hops, as a typed graph',
     description: 'Answer every node and edge within `depth` hops of `root` (both directions; at most 4 hops and 500 nodes), '
-      + 'optionally only along edge `kinds`, or with `export: true` the whole live graph. The answer is the JSON of the typed '
-      + 'graph models\' Graph (src/lib/graph/models.py): node ids are `council:<kind>:<id>`. What the models cannot hold is '
-      + 'listed in `omitted` rather than bent to fit (for example bar or person nodes; shown_in edges; a quest whose campaign '
-      + 'is unnamed). A private node leaves only as a structural receipt: its id, kind, `attrs.redacted` and the sha256 of its body.',
+      + 'optionally only along edge `kinds`, or with `export: true` the whole live graph. It answers the graph models\' Graph '
+      + '(src/lib/graph/models.py): node ids are `council:<kind>:<id>`. What the models cannot hold is listed in `omitted` '
+      + '(e.g. bar or person nodes; shown_in edges; a quest whose campaign is unnamed). A private node leaves only as a '
+      + 'structural receipt: its id, kind, attrs.redacted and the sha256 of its body.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -703,12 +700,11 @@ export const TOOLS = [
   {
     name: 'graph_neighbors',
     title: 'What a node links to',
-    description: 'The live links of one node: what it names (out) and what names it (in). Nodes: '
-      + '`row:<id>` (a bare id is a row), `ticket:<id>`, `goal:<id>` (id or stable key), `record:<id>`, `vibeulon:<id>`, '
-      + '`person:<player id>`, `pr:owner/repo#n`. Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, '
-      + 'cites, inherits (record to record), minted_by (vibeulon to BAR), bought (vibeulon to work), held_by '
-      + '(vibeulon to person). Rows link from `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and '
-      + '`links: [{to, kind}]`. A `record:` node also answers `charge`: whether it counts as a BAR, its charge and vibeulons.',
+    description: 'The live links of one node: what it names (out) and what names it (in). Nodes: `row:<id>` (a bare id '
+      + 'is a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `vibeulon:<id>`, `person:<player id>`, `pr:owner/repo#n`. '
+      + 'Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, cites, inherits, minted_by, bought, held_by. '
+      + 'Rows link from `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]`. A `record:` node '
+      + 'also answers `charge`: whether it counts as a BAR, its charge and vibeulons.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -896,20 +892,22 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ticket id from list_tickets.' } }, required: ['id'] },
     annotations: { readOnlyHint: true },
   },
-  {
+  appTool({
     name: 'close_read',
     title: 'Read the evening close',
     description: 'Show the closing ritual for a date (today in Pacific time unless given), at the move it is on: the same text the board page draws, then what a reply may say. Starts the close from the day\'s work tickets if none exists.',
     inputSchema: { type: 'object', properties: { date: { type: 'string', description: 'YYYY-MM-DD; today if omitted.' } } },
     annotations: { readOnlyHint: false },
-  },
-  {
+    _meta: { ui: { resourceUri: BOARD_APP_URI } },
+  }),
+  appTool({
     name: 'close_say',
     title: 'Say one thing in the evening close',
-    description: 'Apply one reply to the close: a sentence at the glass move, "p4 t3 w5" ratings, "win <id> <1-5>", three lines at the unpacking move, "keep <n>", "push <n>: <reason>", "lantern <n>", "next", "skip", "send <n>" at the lever. Returns the next screen. The lever sends one ticket to Zo per "send", and only after he says it.',
+    description: 'Apply one reply to the close: a sentence at the glass move, "p4 t3 w5" ratings, "win <id> <1-5>", three lines at unpacking, "keep <n>", "push <n>: <reason>", "lantern <n>", "next", "skip", "send <n>" at the lever. Returns the next screen. Only his "send" sends one ticket to Zo.',
     inputSchema: { type: 'object', properties: { say: { type: 'string' }, date: { type: 'string' } }, required: ['say'] },
     annotations: { readOnlyHint: false },
-  },
+    _meta: { ui: { resourceUri: BOARD_APP_URI } },
+  }),
   appTool({
     name: 'play_read',
     title: 'What can I do next in my BAR?',
@@ -944,6 +942,22 @@ export const TOOLS = [
     },
     annotations: { readOnlyHint: false },
     _meta: { ui: { resourceUri: PLAY_CARD_URI } },
+  }),
+  appTool({
+    name: 'play_watch',
+    title: 'Check my BAR for changes',
+    description: 'Check whether a BAR changed since `digest`: answers the current card with `changed: true` when another '
+      + 'player or the engine moved it. The play card calls this. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        game: { type: 'string', description: 'The BAR\'s game name.' },
+        digest: { type: 'string', description: 'The digest the card currently shows.' },
+      },
+      required: ['game'],
+    },
+    annotations: { readOnlyHint: true },
+    _meta: { ui: { resourceUri: PLAY_CARD_URI, visibility: ['model', 'app'] } },
   }),
   {
     name: 'ontology_profile',

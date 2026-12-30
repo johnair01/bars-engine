@@ -79,7 +79,7 @@ function grant(playerId: string, clientId: string): string {
 
 type RawResult = {
   content: { type?: string; text?: string }[]; isError: boolean
-  structuredContent?: { kind?: string; game?: string; phase?: string; digest: string; refused?: string | null; link?: string; moves: { id: string }[] }
+  structuredContent?: { kind?: string; game?: string; phase?: string; digest: string; refused?: string | null; link?: string; moves: { id: string }[]; changed?: boolean }
   _meta?: { ui?: { resourceUri?: string } }
 }
 
@@ -189,6 +189,22 @@ describe('the recorded chat, private to its player', () => {
     expect(unoffered.isError).toBe(true)
     expect(unoffered.raw.structuredContent?.refused).toContain('names no move')
     expect(unoffered.raw.structuredContent?.digest).toBe(now.digest)
+
+    // play_watch: the card checks for changes without saving, and the answer says whether the digest moved.
+    const watched = await call(gpt, 'play_watch', { game: 'dinner', digest: now.digest })
+    expect(watched.isError).toBe(false)
+    expect(watched.raw._meta?.ui?.resourceUri).toBe(PLAY_CARD_URI)
+    expect(watched.raw.structuredContent).toMatchObject({ game: 'dinner', phase: 'planted', changed: false })
+    expect(watched.raw.structuredContent?.digest).toBe(now.digest)
+    const moved = await call(gpt, 'play_watch', { game: 'dinner', digest })
+    expect(moved.isError).toBe(false)
+    expect(moved.raw.structuredContent?.changed).toBe(true)
+    expect(moved.raw.structuredContent?.digest).toBe(now.digest)
+    const ready = await call(gpt, 'play_watch', { game: 'dinner' })
+    expect(ready.raw.structuredContent?.changed).toBe(true)
+    const unscoped = await call('Bearer menu', 'play_watch', { game: 'dinner' })
+    expect(unscoped.isError).toBe(true)
+    expect(unscoped.text).toContain('needs a signed-in player')
     const res = await rpc(gpt, 'resources/read', { uri: PLAY_CARD_URI })
     expect(res.result.contents?.[0]).toMatchObject({ mimeType: 'text/html;profile=mcp-app' })
     expect(res.result.contents?.[0].text).toContain('play_say')
@@ -202,13 +218,19 @@ describe('the recorded chat, private to its player', () => {
       expect(tool?._meta?.['ui/resourceUri']).toBe(PLAY_CARD_URI)
     }
     expect(listed.result.tools.find((t) => t.name === 'show_look')?._meta?.ui?.resourceUri).toBe('ui://council-board/look-card.html')
+    for (const name of ['read_rows', 'read_answers', 'list_open', 'decision_queue', 'close_read', 'close_say']) {
+      const tool = listed.result.tools.find((t) => t.name === name)
+      expect(tool?._meta?.ui).toMatchObject({ resourceUri: 'ui://council-board/board-view.html' })
+      expect(tool?._meta?.['ui/resourceUri']).toBe('ui://council-board/board-view.html')
+    }
+    expect(listed.result.tools.find((t) => t.name === 'play_watch')?._meta?.ui).toMatchObject({ resourceUri: PLAY_CARD_URI })
 
     const init = await rpc('Bearer menu', 'initialize', { protocolVersion: '2025-06-18' }) as unknown as { result: { capabilities: Record<string, any> } }
     expect(init.result.capabilities.extensions['io.modelcontextprotocol/ui']).toEqual({ mimeTypes: ['text/html;profile=mcp-app'] })
 
     const listedRes = await rpc('Bearer menu', 'resources/list') as unknown as { result: { resources: { uri: string; mimeType?: string; _meta?: Record<string, any> }[] } }
     const ui = listedRes.result.resources.filter((r) => r.uri.startsWith('ui://'))
-    expect(ui.map((r) => r.uri)).toEqual(['ui://council-board/look-card.html', PLAY_CARD_URI])
+    expect(ui.map((r) => r.uri)).toEqual(['ui://council-board/look-card.html', PLAY_CARD_URI, 'ui://council-board/board-view.html'])
     for (const resource of ui) {
       expect(resource.mimeType).toBe('text/html;profile=mcp-app')
       expect(resource._meta?.ui?.csp?.resourceDomains).toEqual(['https://bars-engine.vercel.app', 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'])

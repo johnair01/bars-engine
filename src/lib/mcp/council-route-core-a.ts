@@ -119,7 +119,13 @@ export type ToolContent =
   | { type: 'text'; text: string }
   | { type: 'image'; data: string; mimeType: string }
   | { type: 'resource'; resource: { uri: string; mimeType: string; blob: string } }
-export type ToolResult = { content: ToolContent[]; isError: boolean }
+export type ToolResult = {
+  content: ToolContent[]; isError: boolean
+  /** An MCP Apps view's data for the same answer (text stays in content, so a host without views still reads it). */
+  structuredContent?: Record<string, unknown>
+  /** The view the result names, e.g. `ui.resourceUri` for a board screen or the play card. */
+  _meta?: Record<string, unknown>
+}
 
 export const text = (value: unknown): ToolContent => ({
   type: 'text',
@@ -309,7 +315,7 @@ export async function skillsMethod(id: RpcId, method: string, params: Record<str
     case 'resources/templates/list':
       return rpcResult(id, { resourceTemplates: [], ...CACHE })
     case 'resources/read': {
-      // The two MCP App Views: ui://council-board/look-card.html and ui://council-board/play-card.html.
+      // The MCP App Views: ui://council-board/look-card.html, play-card.html and board-view.html.
       const card = readAppResource(uri)
       if (card) return rpcResult(id, { ...card, ...CACHE })
       const file = await readSkillFile(uri)

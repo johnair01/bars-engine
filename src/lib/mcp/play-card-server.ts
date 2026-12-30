@@ -1,5 +1,5 @@
 /**
- * The BAR play card on the MCP transport: play_read and play_say answer with the card's structuredContent, the
+ * The BAR play card on the MCP transport: play_read, play_say and play_watch answer with the card's structuredContent, the
  * MCP App resource uri and the durable /board/play/<game> link. The card's resources/list and resources/read are served
  * by the route's MCP Apps registration (src/lib/mcp/apps-resources.ts).
  *
@@ -52,6 +52,19 @@ async function playCardTool(name: string, args: Record<string, unknown>, who: Pr
     const a = await play.playReadFor(who.playerId, game, typeof args.text === 'string' ? args.text : undefined)
     return 'error' in a ? bad(a.error) : card(a)
   }
+  if (name === 'play_watch') {
+    // The play card checks for changes another player or the engine made; it answers the current card and says
+    // whether the digest moved. Read only: it saves nothing and uses the same private row as play_read.
+    const a = await play.playReadFor(who.playerId, game)
+    if ('error' in a) return bad(a.error)
+    const view = playCardView(a)
+    const seen = typeof args.digest === 'string' ? args.digest.trim() : ''
+    return {
+      content: [text(a)], isError: false,
+      structuredContent: { ...(view as unknown as Record<string, unknown>), changed: !seen || view.digest !== seen },
+      _meta: { ui: { resourceUri: PLAY_CARD_URI } },
+    }
+  }
   if (typeof args.say !== 'string') return bad('play_say needs say: the number of a move play_read offered')
   if (typeof args.digest !== 'string') return bad('play_say needs digest: the state the player saw, from play_read')
   const a = await play.playSayFor(who.playerId, game, args.say, args.digest.trim(), authorStamp(who, byOf(args)))
@@ -83,7 +96,7 @@ export async function postWithPlayCard(req: NextRequest, delegate: Delegate): Pr
     ? (message.params as Record<string, unknown>)
     : {}
   const toolName = typeof params.name === 'string' ? params.name : ''
-  const wanted = method === 'tools/call' && (toolName === 'play_read' || toolName === 'play_say')
+  const wanted = method === 'tools/call' && (toolName === 'play_read' || toolName === 'play_say' || toolName === 'play_watch')
   if (!wanted) return delegate(replay())
 
   const rawId = message.id

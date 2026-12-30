@@ -62,7 +62,7 @@ const SCRIPT = String.raw`
 const {App, PostMessageTransport, applyHostFonts} = window.McpExtApps || {};
 const root = document.getElementById('table');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let view = null, openMove = null, words = '', say = '', bad = false, busy = false, fresh = true, app = null, ready = false;
+let view = null, openMove = null, words = '', say = '', bad = false, busy = false, fresh = true, app = null, ready = false, watching = false;
 let modes = [];
 
 function moveBy(n) { return view && view.moves.find(m => m.n === n); }
@@ -87,7 +87,8 @@ function render() {
     + '<pre class="text' + (bad ? ' bad' : '') + '">' + esc(v.text) + '</pre>'
     + moves + tray
     + '<p class="say' + (bad ? ' bad' : '') + '" role="status" aria-live="polite">' + esc(say) + '</p>'
-    + '<div class="links"><button type="button" class="open" data-open>Open this card on the board</button>'
+    + '<div class="links"><button type="button" class="open" data-watch>Check for updates</button>'
+    + '<button type="button" class="open" data-open>Open this card on the board</button>'
     + (openMove ? '<button type="button" class="back" data-back>Back to the moves</button>' : '') + '</div>'
     + '</article>';
   fresh = false;
@@ -116,6 +117,31 @@ async function press(pick) {
   busy = false; render();
 }
 
+// play_watch: ask the host for the game as it stands now. Another player or the engine can move a BAR without a
+// press on this card, so a manual press and a quiet check every 20 seconds redraw the new state when the digest moved.
+async function watch(manual) {
+  if (!app || !view || busy || watching) return;
+  watching = true;
+  try {
+    const r = await app.callServerTool({name: 'play_watch', arguments: {game: view.game, digest: view.digest}});
+    const sc = r && r.structuredContent;
+    if (sc && sc.game && sc.digest) {
+      if (sc.digest !== view.digest) {
+        const kept = openMove && Array.isArray(sc.moves) ? sc.moves.find(m => m.n === openMove.n) : null;
+        view = sc; openMove = kept || null; if (!kept) words = '';
+        bad = !!sc.refused; fresh = false;
+        say = manual ? 'This BAR changed. Here is the new state.' : 'This BAR changed.';
+        render();
+      } else if (manual) { bad = false; say = 'No change.'; render(); }
+    } else if (manual) {
+      bad = true; say = ((r && r.content) || []).map(c => c.text || '').join(' ') || 'Could not check for changes.'; render();
+    }
+  } catch (e) {
+    if (manual) { bad = true; say = 'Could not check (' + (e && e.message || 'no answer') + ').'; render(); }
+  }
+  watching = false;
+}
+
 function mode(m) { if (!app || !modes.includes(m)) return; try { app.requestDisplayMode({mode: m}).catch(() => {}); } catch (e) {} }
 
 root.addEventListener('click', async e => {
@@ -133,6 +159,7 @@ root.addEventListener('click', async e => {
     return press(m.n + ': ' + words.trim());
   }
   if (d.back !== undefined) { openMove = null; words = ''; bad = false; say = ''; return render(); }
+  if (d.watch !== undefined) return watch(true);
   if (d.open !== undefined) {
     try { await app.openLink({url: view.link}); } catch (err) { bad = true; say = 'Open this link instead: ' + view.link; render(); }
   }
@@ -150,9 +177,12 @@ app.ontoolresult = p => {
 };
 app.onhostcontextchanged = c => { try { if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; if (c && c.styles && c.styles.css && c.styles.css.fonts) applyHostFonts(c.styles.css.fonts); } catch (e) {} };
 const transport = new PostMessageTransport(window.parent, window.parent);
-app.connect(transport).then(() => { ready = true; try { const c = app.getHostContext && app.getHostContext(); if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; } catch (e) {} }).catch(e => { say = 'The card could not reach the chat (' + (e && e.message || 'no answer') + ').'; render(); });
+const quietCheck = () => { if (ready && view && !busy && document.visibilityState !== 'hidden') watch(false); };
+app.connect(transport).then(() => { ready = true; try { const c = app.getHostContext && app.getHostContext(); if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; } catch (e) {} setInterval(quietCheck, 20000); }).catch(e => { say = 'The card could not reach the chat (' + (e && e.message || 'no answer') + ').'; render(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') quietCheck(); });
+window.addEventListener('focus', quietCheck);
 try { const q = new URLSearchParams(location.search).get('demo'); if (q) take(JSON.parse(q)); } catch (e) {}
-window.__playCard = {take, state: () => ({view, openMove, words, say, bad, busy, ready})};
+window.__playCard = {take, watch, state: () => ({view, openMove, words, say, bad, busy, ready})};
 })();
 `
 
