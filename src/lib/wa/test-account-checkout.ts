@@ -2,7 +2,7 @@
 import { db } from '@/lib/db'
 import { hashPassword } from '@/lib/auth-utils'
 import { WA_ADMIN_API_TOKEN } from '@/lib/wa/config'
-import { newTestAccount } from '@/lib/wa/test-accounts'
+import { isTestAccountEmail, newTestAccount, TEST_EMAIL_DOMAIN, TEST_EMAIL_PREFIX } from '@/lib/wa/test-accounts'
 import { makeSignInToken } from '@/lib/wa/test-signin'
 
 export async function createDisposableTestPlayer(origin: string) {
@@ -33,4 +33,22 @@ export async function createDisposableTestPlayer(origin: string) {
   const token = makeSignInToken(account.email, passwordHash, WA_ADMIN_API_TOKEN)
   const signInUrl = `${origin}/api/wa/test-accounts/sign-in?token=${encodeURIComponent(token)}`
   return { email: account.email, password: account.password, playerId: player.id, signInUrl }
+}
+
+/** Never touches a non-disposable email; retained game rows make deletion fail rather than cascade. */
+export async function deleteDisposableTestPlayer(email: string): Promise<'deleted' | 'not found'> {
+  if (!isTestAccountEmail(email)) throw new Error(`only ${TEST_EMAIL_PREFIX}<hex>${TEST_EMAIL_DOMAIN} accounts can be deleted`)
+  const account = await db.account.findUnique({ where: { email }, include: { players: { select: { id: true } } } })
+  if (!account) return 'not found'
+  const playerIds = account.players.map((p) => p.id)
+  await db.$transaction(async (tx) => {
+    const players = await tx.player.findMany({ where: { id: { in: playerIds } }, select: { inviteId: true } })
+    await tx.starterPack.deleteMany({ where: { playerId: { in: playerIds } } })
+    await tx.playerRole.deleteMany({ where: { playerId: { in: playerIds } } })
+    await tx.player.deleteMany({ where: { id: { in: playerIds } } })
+    await tx.account.delete({ where: { id: account.id } })
+    const tokens = players.map((p) => p.inviteId)
+    await tx.invite.deleteMany({ where: { id: { in: tokens }, token: { startsWith: TEST_EMAIL_PREFIX } } })
+  })
+  return 'deleted'
 }
