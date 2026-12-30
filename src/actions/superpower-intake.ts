@@ -7,7 +7,8 @@
  *
  * Scores the discovery quiz (deterministic, offline — no AI), returns routing +
  * reveal copy, and — best-effort — persists the result PER CAMPAIGN on the
- * player's CampaignMembership (creating a MEMBER membership if needed). NO email
+ * player's CampaignMembership (creating the row if needed). That row holds the result and is
+ * not a way in: only an invite sets `joinedAt` (src/lib/campaign/player-campaigns.ts). NO email
  * gate. Persistence never blocks the reveal: a logged-out player or an unknown
  * campaignRef simply gets the result with `persisted: false`.
  */

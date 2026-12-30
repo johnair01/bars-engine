@@ -21,6 +21,7 @@
  */
 import { createHmac } from 'node:crypto'
 import { signJwt, verifyJwt, verifyPkce, type JwtPayload } from '@/lib/wa/jwt'
+import { roleSendsFeedback } from '@/lib/council/roles'
 
 export const ACCESS_TTL_SECONDS = 60 * 60
 export const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60
@@ -29,14 +30,33 @@ export const REQUEST_TTL_SECONDS = 10 * 60
 export const SCOPE = 'council'
 /** Read-only grant: the board's read tools, skills and resources, and nothing that writes. */
 export const SCOPE_READ = 'council:read'
-export const SCOPES_SUPPORTED = [SCOPE, SCOPE_READ]
-export type Grant = typeof SCOPE | typeof SCOPE_READ
+/**
+ * A newcomer's grant (NPG-3, Wendell 2026-12-18): someone with no Council invite who is not an admin connects with this and
+ * reaches only NEWCOMER_TOOLS. After orientation they become a player and read the tickets scoped to their own
+ * campaigns (NPG-5, Wendell 2026-12-18); the scope name `player` is kept for that. Writing to the board stays
+ * admin-granted until he rules how play earns it.
+ */
+export const SCOPE_NEWCOMER = 'newcomer'
+export const SCOPES_SUPPORTED = [SCOPE, SCOPE_READ, SCOPE_NEWCOMER]
+export type Grant = typeof SCOPE | typeof SCOPE_READ | typeof SCOPE_NEWCOMER
 
-/** What a request may be granted: `read` only when it asks for council:read alone; otherwise the person may choose either. */
+const askedScopes = (scope: string | undefined | null) => (scope ?? '').split(/\s+/).filter(Boolean)
+
+/** What an admin's request may be granted: `read` only when it asks for council:read alone; otherwise the admin may choose either. */
 export function grantsOffered(scope: string | undefined | null): 'read' | 'both' {
-  const asked = (scope ?? '').split(/\s+/).filter(Boolean)
+  const asked = askedScopes(scope)
   if (asked.length > 0 && asked.every((x) => x === SCOPE_READ)) return 'read'
   return 'both'
+}
+
+/**
+ * What a newcomer who is not an admin may be granted: `newcomer`, when the request asks for no scope or names `newcomer`
+ * among its scopes (a client that asks for every scope the metadata lists is given the narrower grant, and the token
+ * answer says so, RFC 6749 section 3.3). A request that asks only for council or council:read is refused: null.
+ */
+export function newcomerGrantFor(scope: string | undefined | null): typeof SCOPE_NEWCOMER | null {
+  const asked = askedScopes(scope)
+  return asked.length === 0 || asked.includes(SCOPE_NEWCOMER) ? SCOPE_NEWCOMER : null
 }
 
 /**
@@ -48,30 +68,48 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'loop_checks', 'asset_brief', 'check_visible', 'asset_verify', 'list_open', 'canon_lookup', 'ontology_profile',
   'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'read_kit_file', 'list_kit_files', 'list_books', 'book_quests', 'book_manifest', 'book_read',
   'whoami', 'resolve_reference', 'show_look', 'deal_deck', 'decision_queue', 'get_bar_cultivation_contract', 'list_applicable_bar_moves', 'get_cultivation_fixture', 'list_sprite_parts',
-  'read_sprite_part', 'compose_sprite', 'ticket_check', 'inheritance_check', 'read_ticket', 'graph_neighbors', 'graph_subgraph', 'bar_alignment', 'frontier', 'bar_charge_dry_run',
+  'read_sprite_part', 'compose_sprite', 'ticket_check', 'inheritance_check', 'read_ticket', 'graph_neighbors', 'graph_subgraph', 'bar_alignment', 'frontier', 'whats_next', 'bar_charge_dry_run',
   'look_record_dry_run', 'extract_aesthetic_bar',
   'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'ledger_visitor_view',
-  'lane_availability', 'chatgpt_context', 'claude_team_context', 'gemini_context',
+  'lane_availability', 'chatgpt_context', 'claude_team_context', 'gemini_context', 'practice_check',
   'ledger_catalog', 'ledger_state',
   'query_custom_bars',
   'play_read',
   'list_bars', 'search_bars', 'get_bar',
-  'next_move',
+  'next_move', 'loop_status', 'loop_velocity', 'oracle_route',
 ]
-export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
+/**
+ * Tools a `newcomer` token may call: deny by default, and none of the board's read tools until orientation unlocks them.
+ * create_custom_bar writes to the caller's own account only and takes no `agent` (src/lib/mcp/custom-bars.ts).
+ * log_move is not here: it writes to any ticket named by id, posts the owner a card and answers the ticket's title, and
+ * a newcomer has no ticket of their own yet. NPG-6's orientation_status and orientation_step join this list when they
+ * exist, and log_move can come back then, held to the newcomer's own orientation ticket.
+ */
+export const NEWCOMER_TOOLS: readonly string[] = ['whoami', 'create_custom_bar']
+
+export const toolAllowedFor = (scope: string, tool: string): boolean => {
+  if (scope === SCOPE) return true
+  if (scope === SCOPE_NEWCOMER) return NEWCOMER_TOOLS.includes(tool)
+  return READ_ONLY_TOOLS.includes(tool)
+}
 
 /**
  * The safe read list for invited members. It is a deny-by-default list of its own, smaller than READ_ONLY_TOOLS:
- * private references, owner downloads, live files, kits and local research files are not on it.
+ * private references, owner downloads, live files, kits and local research files are not on it, nor are the pipeline and
+ * round tools, which read the owner's strands of work and name no campaign. A tool added here that answers board rows must
+ * hold them to the member's campaigns (src/lib/board/member-scope.ts).
  */
 export const MEMBER_READ_TOOLS: readonly string[] = [
   'whoami', 'read_rows', 'read_picture', 'list_pictures', 'resolve_reference', 'show_look',
   'list_tickets', 'read_ticket', 'ticket_check', 'list_open', 'worker_health', 'lane_availability',
-  'pipeline_status', 'pipeline_next', 'loop_checks', 'asset_brief', 'asset_verify', 'check_visible',
+  'check_visible',
   'canon_lookup', 'ontology_profile', 'mechanic_eval', 'faces_lens', 'shaman_intake',
   'list_books', 'book_quests', 'book_manifest', 'book_read',
 ]
-export const memberToolAllowed = (tool: string): boolean => MEMBER_READ_TOOLS.includes(tool)
+/** The one tool that writes for an invited member, for the roles that may send feedback. Its note arrives held. */
+export const MEMBER_FEEDBACK_TOOL = 'post_feedback'
+export const memberToolAllowed = (tool: string, role?: string): boolean =>
+  MEMBER_READ_TOOLS.includes(tool) || (tool === MEMBER_FEEDBACK_TOOL && roleSendsFeedback(role))
 
 /** The public origin. Fixed by environment so the token's audience does not move with the request's Host header. */
 export function publicOrigin(): string {
@@ -222,7 +260,7 @@ export type AuthRequest = {
   state?: string
   resource?: string
   /** The grants the consent page may offer, fixed when the page is drawn and signed into the form. */
-  offered?: 'read' | 'both'
+  offered?: 'read' | 'both' | 'newcomer'
 }
 
 /** A request the consent form carries from page to POST. Bound to the person looking at it, so a stolen form is useless. */
@@ -237,7 +275,7 @@ export function readRequest(token: string, playerId: string): AuthRequest | null
     clientId: String(p.clientId), redirectUri: String(p.redirectUri), codeChallenge: String(p.codeChallenge),
     state: typeof p.state === 'string' ? p.state : undefined,
     resource: typeof p.resource === 'string' ? p.resource : undefined,
-    offered: p.offered === 'read' ? 'read' : 'both',
+    offered: p.offered === 'read' || p.offered === 'newcomer' ? p.offered : 'both',
   }
 }
 
@@ -258,7 +296,7 @@ function tokens(playerId: string, clientId: string, grant: Grant): TokenSet {
 }
 
 /** A token's grant. A token with no scope claim, or one this module does not know, is read-only. */
-const grantOf = (p: JwtPayload): Grant => (p.scope === SCOPE ? SCOPE : SCOPE_READ)
+const grantOf = (p: JwtPayload): Grant => (p.scope === SCOPE || p.scope === SCOPE_NEWCOMER ? p.scope : SCOPE_READ)
 
 export type Exchange = { ok: true; tokens: TokenSet; playerId: string } | { ok: false; error: string; description: string }
 

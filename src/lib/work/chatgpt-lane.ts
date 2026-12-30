@@ -22,10 +22,11 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { CAP_LIVE_MS, CHATGPT_LANE, CLAUDE_TEAM_LANE, GEMINI_LANE, LANES, LANE_WORKERS, isAttendedLane, isInteractiveLane, isLane, leaseMs,
+import { CAP_LIVE_MS, LANE_SLOT_RULE, CHATGPT_LANE, CLAUDE_TEAM_LANE, GEMINI_LANE, LANES, laneCeiling, isAttendedLane, isInteractiveLane, isLane, leaseMs,
   type InteractiveLane } from './lanes'
 import { claimTicket, HEARTBEAT_LANES, laneState, moveTicket, MAX_ATTEMPTS } from './queue'
 import { contractGaps, contractOf, type TicketContract } from './contract'
+import { checkInvocation, parseInvocation, storedRuns, type PracticeFinding, type PracticeInvocation } from './practice-gate'
 import { needsOf, NEEDS_IMAGE, releaseDependents } from './concept-art'
 
 type Db = PrismaClient | Prisma.TransactionClient
@@ -141,6 +142,9 @@ export interface LaneCheckpoint {
   next?: string
   /** Visible only to the principal that wrote it. */
   private?: boolean
+  /** The typed practice invocation this checkpoint carried, and any flags the practice gate raised (practice-gate.ts). */
+  practice?: PracticeInvocation
+  flags?: PracticeFinding[]
 }
 
 export interface LaneReceipt {
@@ -190,6 +194,7 @@ export type LaneFailure =
   | 'wrong-claimant'
   | 'expired-claim'
   | 'invalid-evidence'
+  | 'invalid-practice'
   | 'inheritance-missing'
   | 'already-done'
 
@@ -253,6 +258,7 @@ const fenceError: Record<LaneFailure, string> = {
   'wrong-claimant': 'this principal does not hold the claim',
   'expired-claim': 'the lease has lapsed',
   'invalid-evidence': 'the completion evidence is not valid',
+  'invalid-practice': 'the practice invocation failed the practice gate',
   'already-done': 'the ticket is already done',
   'inheritance-missing': 'the ticket pins inheritance this completion has not met',
 }
@@ -361,6 +367,24 @@ export interface CheckpointInput extends ClaimInput {
   revision?: string
   next?: string
   private?: boolean
+  /** A typed practice invocation (practice-gate.ts). Optional; when present it is checked before the checkpoint is written. */
+  practice?: unknown
+  /** Reads the moves logged on the ticket; injectable so the lane can be tested without a store. */
+  moveReader?: typeof ticketMoves
+}
+
+/** The Implementation runs on a ticket's checkpoints, oldest first, each named `checkpoint:<n>`. */
+const runsOn = (checkpoints: LaneCheckpoint[]) => {
+  const held = checkpoints.filter((c): c is LaneCheckpoint & { practice: PracticeInvocation } => !!c.practice)
+  return storedRuns(held.map(c => c.practice), i => `checkpoint:${held[i].n}`)
+}
+
+/** The basic move each log_move record on this ticket holds, by record id. A move composted from before the rules is not one. */
+async function ticketMoves(db: Db, ticketId: string) {
+  const { readLedgerWitnesses } = await import('@/lib/board/move-log')
+  const held = await readLedgerWitnesses(db as unknown as Parameters<typeof readLedgerWitnesses>[0], ticketId)
+  const moves = new Map(held.filter(w => !w.record.legacy).map(w => [w.docId, w.record.move]))
+  return (id: string) => moves.get(id.replace(/^record:/, '')) ?? null
 }
 
 export interface CheckpointView {
@@ -388,7 +412,25 @@ export async function checkpointChatgptWork(db: Db, input: CheckpointInput): Pro
   const s = laneSession(t.basis)!
   const revision = clip(input.revision, 40)
   if (revision && !/^[a-f0-9]{7,40}$/i.test(revision)) return fail(400, 'invalid-evidence', 'revision must be 7 to 40 hex characters')
+  let practice: PracticeInvocation | undefined
+  let flags: PracticeFinding[] = []
+  if (input.practice !== undefined) {
+    const inv = parseInvocation(input.practice)
+    if (!inv) return fail(400, 'invalid-practice', 'invalid-practice: practice needs move (Wake Up, Open Up, Clean Up, Grow Up or Show Up) and mode (observation or execution)')
+    const known = [...s.checkpoints.map(c => c.revision).filter((r): r is string => !!r), ...(revision ? [revision] : [])]
+    // An Implementation run is checked against this ticket: its contract, every run stored on it by any claim, and its moves.
+    const implementation = inv.implementation === undefined ? undefined : {
+      ticketId: t.id, contract: contractOf(t.basis, t.brief), prior: runsOn(s.checkpoints), moveOf: await (input.moveReader ?? ticketMoves)(db, t.id),
+    }
+    const verdict = checkInvocation(inv, { history: s.checkpoints.map(c => c.practice).filter((p): p is PracticeInvocation => !!p), knownRevisions: known, implementation })
+    if (!verdict.ok) {
+      return fail(422, 'invalid-practice', `invalid-practice: ${verdict.findings.filter(f => f.severity === 'reject').map(f => `${f.rule}: ${f.message}`).join(' | ')}`)
+    }
+    practice = inv
+    flags = verdict.findings
+  }
   const checkpoint: LaneCheckpoint = {
+    ...(practice ? { practice } : {}), ...(flags.length ? { flags } : {}),
     n: s.checkpoints.length + 1, at: now.toISOString(), by: s.claimant, summary,
     ...(revision ? { revision } : {}), ...(clip(input.next, 500) ? { next: clip(input.next, 500) } : {}),
     ...(input.private ? { private: true } : {}),
@@ -525,6 +567,11 @@ export async function completeChatgptWork(db: Db, input: CompleteInput): Promise
   }
   const why = fence(t0, input, grant, now)
   if (why) return refused(why)
+  // Production that stopped short is not a finished ticket, whatever the completion says.
+  const run = runsOn(laneSession(t0.basis)?.checkpoints ?? []).at(-1)
+  if (run && run.run.exit !== 'ready-for-qualification') {
+    return fail(409, 'invalid-evidence', `invalid-evidence: Implementation ${run.receipt} ended ${run.run.exit} (${run.run.exit_detail}); it was never ready for qualification`)
+  }
   const image = needsOf(t0.basis).includes(NEEDS_IMAGE)
   const gaps = evidenceGaps(input.evidence, image)
   if (gaps.length) return fail(400, 'invalid-evidence', `invalid-evidence: the completion lacks ${gaps.join(', ')}`)
@@ -663,15 +710,15 @@ export async function laneAvailability(db: Db, now = new Date()): Promise<{ at: 
       return {
         lane: l.lane,
         kind: attended ? 'attended' : interactive ? 'interactive' : 'unattended',
-        available: (attended || l.lit) && liveClaims < LANE_WORKERS,
+        available: (attended || l.lit) && liveClaims < laneCeiling(l.lane),
         lit: attended ? true : l.lit, deck: l.deck, claimed: l.held, liveClaims,
         // The same heartbeat worker_health reads, so the two tools agree (2026-12-12: one said every lane lit, the other no heartbeat).
         // An attended lane has no always-on worker to beat, so it needs no heartbeat and is always open.
         lastBeatAt: l.beatAt, needsHeartbeat: !attended && HEARTBEAT_LANES.includes(l.lane),
-        maxWorkers: LANE_WORKERS, leaseMs: leaseMs(l.lane),
+        maxWorkers: laneCeiling(l.lane), leaseMs: leaseMs(l.lane),
         requiresOwnIdentity: interactive,
         note: attended
-          ? 'Attended pull lane: a signed-in chat or operator session starts its work through work_begin. It is always open and needs no heartbeat; capacity is its flexible ticket slots (four floor, grown by live chats).'
+          ? 'Attended pull lane: a signed-in chat or operator session starts its work through work_begin. It is always open and needs no heartbeat; ' + LANE_SLOT_RULE
           : interactive
             ? `Interactive, pull-only: only an allowlisted OAuth principal claims here (${LANE_SPECS[l.lane as InteractiveLane].toolPrefix}claim), and only while the lane is lit. A closed session is not a running worker.`
             : HEARTBEAT_LANES.includes(l.lane) && !l.lit

@@ -1,6 +1,8 @@
 import { notFound, redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
+import { JOINED } from '@/lib/campaign/player-campaigns'
 import { db } from '@/lib/db'
+import { helperLinkState } from '@/lib/council/access'
 import { getCampaignSkin } from '@/lib/ui/campaign-skin'
 import { CampaignJoinView } from './CampaignJoinView'
 
@@ -9,9 +11,11 @@ import { CampaignJoinView } from './CampaignJoinView'
  * @entity CAMPAIGN
  * @description Campaign join page — unauthenticated visitors see signup/login,
  *   authenticated non-members see a one-click join confirmation.
- *   Members are redirected to the campaign hub.
+ *   Members are redirected to the campaign's home.
  * @permissions public
  * @params ref:string (path, required) - Campaign slug
+ *   A helper link also gives a Council role: a member holding an unused one still sees the button, and lands on
+ *   /connect/council afterwards.
  * @searchParams invite:string (invite token, optional)
  * @relationships CAMPAIGN, CampaignTheme, InstanceMembership
  * @dimensions WHO:visitor, WHAT:campaign join, WHERE:campaign, ENERGY:membership
@@ -54,6 +58,8 @@ export default async function CampaignJoinPage(props: {
   const cookieStore = await cookies()
   const playerId = cookieStore.get('bars_player_id')?.value
 
+  const helper = inviteToken ? await helperLinkState(inviteToken, playerId) : null
+
   if (playerId) {
     const membership = await db.instanceMembership.findUnique({
       where: {
@@ -65,8 +71,16 @@ export default async function CampaignJoinPage(props: {
       select: { id: true },
     })
 
-    if (membership) {
-      redirect(`/campaign/hub?ref=${encodeURIComponent(campaign.slug)}`)
+    // A member of the instance who holds an invite has not joined this campaign yet: let them use it.
+    const joined = !inviteToken || await db.campaignMembership.findFirst({
+      where: { campaignId: campaign.id, playerId, ...JOINED },
+      select: { id: true },
+    })
+    if (membership && joined && helper?.state !== 'open') {
+      if (helper?.state === 'mine') redirect(`/connect/council?campaign=${encodeURIComponent(campaign.slug)}`)
+      // The campaign's own home, where campaign_join sends a new member: joining re-renders this page, so this redirect is
+      // the one they follow. The hub looks a campaign up by its instance's name and can answer with another campaign.
+      redirect(`/campaign/${encodeURIComponent(campaign.slug)}/home${inviteToken ? '?joined=true' : ''}`)
     }
   }
 
@@ -99,6 +113,7 @@ export default async function CampaignJoinPage(props: {
       staticSkin={staticSkin}
       isAuthenticated={isAuthenticated}
       inviteToken={inviteToken}
+      helper={helper}
     />
   )
 }

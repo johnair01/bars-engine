@@ -8,8 +8,10 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from .campaign import Campaign
+from .card_moves import CardPlay
 from .contract import DesignContract, EffectiveContract, SurfaceBinding
 from .findings import Finding
+from .go_turns import GoResult, GoTurn
 from .look import Answer, Look
 from .raise_awareness import Quest
 from .stages import StageLog
@@ -17,6 +19,8 @@ from .terms import Registry
 
 DIR = Path(__file__).parent / "schema"
 MODELS: dict[str, type[BaseModel]] = {
+    "go-turn": GoTurn,
+    "go-result": GoResult,
     "design-contract": DesignContract,
     "surface-binding": SurfaceBinding,
     "effective-contract": EffectiveContract,
@@ -27,24 +31,35 @@ MODELS: dict[str, type[BaseModel]] = {
     "term-registry": Registry,
     "campaign": Campaign,
     "raise-awareness-quest": Quest,
+    "card-play": CardPlay,
 }
+# The card's shape sits with the other move shapes the board reads, at the repo root.
+MOVES_DIR = Path(__file__).resolve().parents[3] / "schemas" / "moves"
+HOME: dict[str, Path] = {"card-play": MOVES_DIR}
+
+
+def path_of(name: str) -> Path:
+    return HOME.get(name, DIR) / f"{name}.schema.json"
 
 
 def render(model: type[BaseModel]) -> str:
     return json.dumps(model.model_json_schema(), indent=2, sort_keys=True) + "\n"
 
 
+HOME.update({"go-turn": MOVES_DIR, "go-result": MOVES_DIR})
+
+
 def main(argv: list[str]) -> int:
     check = "--check" in argv
     bad = 0
     for name, model in MODELS.items():
-        path, text = DIR / f"{name}.schema.json", render(model)
+        path, text = path_of(name), render(model)
         if check:
             if not path.exists() or path.read_text() != text:
                 print(f"drift: {path.name}")
                 bad += 1
         else:
-            DIR.mkdir(exist_ok=True)
+            path.parent.mkdir(exist_ok=True)
             path.write_text(text)
     return 1 if bad else 0
 

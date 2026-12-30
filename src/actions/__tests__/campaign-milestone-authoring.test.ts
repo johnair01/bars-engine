@@ -106,7 +106,7 @@ describe('proposeMilestone', () => {
 
 describe('updateMilestoneCraft', () => {
   const EXISTING = {
-    id: 'm-1', campaignRef: 'bruised-banana', title: 'Old', targetValue: 8, proposedByPlayerId: 'player-1',
+    id: 'm-1', campaignRef: 'bruised-banana', title: 'Old', targetValue: 8, proposedByPlayerId: 'player-1', milestoneKind: 'numeric',
   }
 
   it('lets the proposer edit even without steward rights', async () => {
@@ -140,15 +140,22 @@ describe('updateMilestoneCraft', () => {
 // ─── approveMilestone ─────────────────────────────────────────────────────────────
 
 describe('approveMilestone', () => {
+  it('does not let legacy authoring admit an evidence milestone', async () => {
+    db.campaignMilestone.findUnique.mockResolvedValue({ id: 'e-1', campaignRef: 'bb',
+      status: 'proposed', milestoneKind: 'evidence' })
+    expect(await approveMilestone({ milestoneId: 'e-1' })).toEqual({ error: 'Use evidence milestone admission.' })
+    expect(db.campaignMilestone.update).not.toHaveBeenCalled()
+  })
+
   it('requires steward rights', async () => {
-    db.campaignMilestone.findUnique.mockResolvedValue({ id: 'm-1', campaignRef: 'bb', status: 'proposed' })
+    db.campaignMilestone.findUnique.mockResolvedValue({ id: 'm-1', campaignRef: 'bb', status: 'proposed', milestoneKind: 'numeric' })
     mockCanSteward.mockResolvedValue(false)
     const r = await approveMilestone({ milestoneId: 'm-1' })
     expect(r).toEqual({ error: 'Only a steward can approve a milestone.' })
   })
 
   it('activates a proposed milestone with approver + timestamp', async () => {
-    db.campaignMilestone.findUnique.mockResolvedValue({ id: 'm-1', campaignRef: 'bb', status: 'proposed' })
+    db.campaignMilestone.findUnique.mockResolvedValue({ id: 'm-1', campaignRef: 'bb', status: 'proposed', milestoneKind: 'numeric' })
     const r = await approveMilestone({ milestoneId: 'm-1' })
     expect(r).toEqual({ success: true })
     const updateArg = db.campaignMilestone.update.mock.calls[0][0]
@@ -158,7 +165,7 @@ describe('approveMilestone', () => {
   })
 
   it('is idempotent when already active', async () => {
-    db.campaignMilestone.findUnique.mockResolvedValue({ id: 'm-1', campaignRef: 'bb', status: 'active' })
+    db.campaignMilestone.findUnique.mockResolvedValue({ id: 'm-1', campaignRef: 'bb', status: 'active', milestoneKind: 'numeric' })
     const r = await approveMilestone({ milestoneId: 'm-1' })
     expect(r).toEqual({ success: true })
     expect(db.campaignMilestone.update).not.toHaveBeenCalled()

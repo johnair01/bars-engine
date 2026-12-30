@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { publicOrigin } from '@/lib/mcp-oauth'
 import { sendEmail } from '@/lib/email'
+import { inviteLinkAs } from '@/lib/campaign/open'
 import {
   councilManagerRole, createCouncilInvite, listCouncilAccess, revokeCouncilInvite, revokeCouncilMember,
   updateCouncilMemberAccess,
@@ -50,6 +51,18 @@ export async function POST(req: NextRequest) {
       { ...result, inviteUrl, overview: await listCouncilAccess() },
       { status: 201, headers: noStore },
     )
+  }
+  if (action === 'helperLink') {
+    // One link for one person: the campaign and the helper role. Nothing is sent; the manager sends the link.
+    if (!(await councilManagerRole(player.id))) {
+      return NextResponse.json({ error: 'Only the owner or a steward can manage Council access.' }, { status: 403, headers: noStore })
+    }
+    const result = await inviteLinkAs(player.id, {
+      campaignId: typeof body.campaignId === 'string' ? body.campaignId : '',
+      helper: { name: body.name, role: body.role },
+    })
+    if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400, headers: noStore })
+    return NextResponse.json({ ok: true, inviteUrl: result.inviteUrl, overview: await listCouncilAccess() }, { status: 201, headers: noStore })
   }
   if (action === 'updateMember') {
     const id = typeof body.id === 'string' ? body.id : ''

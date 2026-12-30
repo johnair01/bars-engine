@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import {
   CHATGPT_CAPABILITIES, chatgptLaneGrant, claimChatgptWork, checkpointChatgptWork, completeChatgptWork,
   clientSha256, contextDigest, evidenceGaps, inheritChatgptContext, laneAvailability, laneGrant, laneOfTool, laneSession,
@@ -299,6 +300,70 @@ describe('Completion', () => {
       fencingToken: c.fencingToken, now: NOW, env: ENV, evidence: { summary: 'no revision' } })
     expect(r).toMatchObject({ ok: false, status: 400, reason: 'invalid-evidence' })
     expect(tickets[0].state).toBe('claimed')
+  })
+
+  it('gates a typed practice at the checkpoint boundary: reject writes nothing, valid steps and flags are kept', async () => {
+    const { db, tickets } = fakeDb([ticket()])
+    const claim = await claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV })
+    const c = claimOf(claim).claim
+    const base = { who: WHO, ticketId: 't1', claimId: c.claimId, fencingToken: c.fencingToken, now: NOW, env: ENV }
+    // The premature Grow Up: no Wake Up recovered anything.
+    const premature = await checkpointChatgptWork(db, { ...base, summary: 'Proposing a new runner.', practice: { move: 'Grow Up', mode: 'observation' } })
+    expect(premature).toMatchObject({ ok: false, status: 422, reason: 'invalid-practice' })
+    expect(laneSession(tickets[0].basis)!.checkpoints).toHaveLength(0)
+    // Not shaped like a practice at all.
+    expect(await checkpointChatgptWork(db, { ...base, summary: 'x', practice: { move: 'Accelerate' } })).toMatchObject({ ok: false, status: 400, reason: 'invalid-practice' })
+    // Valid: Wake Up recovers, then Open Up executes with a revision the claim checkpointed.
+    expect(await checkpointChatgptWork(db, { ...base, summary: 'Recovered.', practice: { move: 'Wake Up', mode: 'observation', recovered: ['accelerate-practice-003'] } })).toMatchObject({ ok: true })
+    const exec = await checkpointChatgptWork(db, { ...base, summary: 'Built it.', revision: 'b0f820d',
+      practice: { move: 'Open Up', mode: 'execution', receipt: { revision: 'b0f820d', outcome: 'success' } } })
+    expect(exec).toMatchObject({ ok: true, checkpoints: 2 })
+    // A receipt revision the claim never checkpointed is a fabricated receipt.
+    const fake = await checkpointChatgptWork(db, { ...base, summary: 'Done.', practice: { move: 'Clean Up', mode: 'execution', receipt: { revision: 'deadbeef', outcome: 'success' } } })
+    expect(fake).toMatchObject({ ok: false, reason: 'invalid-practice' })
+    // A flag does not block, and it stays on the checkpoint.
+    const flagged = await checkpointChatgptWork(db, { ...base, summary: 'Looked again.', practice: { move: 'Open Up', mode: 'observation', receipt: { outcome: 'success' } } })
+    expect(flagged).toMatchObject({ ok: true })
+    expect(laneSession(tickets[0].basis)!.checkpoints[2].flags?.[0].rule).toBe('observation-claims-execution')
+  })
+
+  it('holds an Implementation to the ticket, its logged moves and the budget the first run bound, across claims', async () => {
+    const contract = { repo: 'johnair01/bars-engine', files: ['src/lib/work/'], done: 'd', goal: 'g' }
+    const { db, tickets } = fakeDb([ticket({ basis: { contract } })])
+    const moves: Row = { 'move-t1-showup-1': 'showUp', 'move-t1-showup-2': 'showUp' }
+    const moveReader = async () => (id: string) => moves[id] ?? null
+    const claim = async () => {
+      const c = claimOf(await claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV })).claim
+      return { who: WHO, ticketId: 't1', claimId: c.claimId, fencingToken: c.fencingToken, now: NOW, env: ENV }
+    }
+    const { base: run } = JSON.parse(readFileSync('backend/tests/test_contracts/fixtures/implementation_runs.json', 'utf8')) as { base: Row }
+    const send = (on: Row, implementation: Row, revision = 'b0f820d') => checkpointChatgptWork(db, { ...on, moveReader, summary: 'A round.', revision,
+      practice: { move: 'Show Up', mode: 'execution', receipt: { revision, outcome: 'success' }, implementation } } as never)
+    const evidence = { summary: 'Done.', revision: 'b0f820d', commands: [{ command: 'npm test', exit: 0 }] }
+    let on = await claim()
+
+    // Refused, and nothing is written: outside the contract, a receipt no move wrote, and a run that accepts itself.
+    for (const bad of [{ target: { ...run.target, paths: ['src/lib/pay/'] }, rounds: [{ ...run.rounds[0], touched: ['src/lib/pay/a.ts'] }] },
+      { rounds: [{ ...run.rounds[0], actions: [{ ...run.rounds[0].actions[0], receipt_id: 'move-made-up' }] }] }, { exit: 'accepted' }])
+      expect(await send(on, { ...run, ...bad })).toMatchObject({ ok: false, status: 422, reason: 'invalid-practice' })
+    expect(laneSession(tickets[0].basis)!.checkpoints).toHaveLength(0)
+
+    // One round of two, stopped short. The ticket cannot be called finished on it.
+    const short = { ...run, exit: 'obstructed', exit_detail: 'the receiver is down' }
+    expect(await send(on, short)).toMatchObject({ ok: true, checkpoints: 1 })
+    expect(await completeChatgptWork(db, { ...on, evidence } as never)).toMatchObject({ ok: false, status: 409, reason: 'invalid-evidence' })
+    expect(tickets[0].state).toBe('claimed')
+
+    // A new claim inherits the rounds and the budget: starting over is refused, going on is not.
+    await releaseChatgptWork(db, on)
+    on = await claim()
+    const again = { ...run.rounds[0], before: 'b0f820d', after: 'c0f820d', actions: [{ ...run.rounds[0].actions[0], receipt_id: 'move-t1-showup-2' }] }
+    expect(await send(on, run)).toMatchObject({ ok: false, reason: 'invalid-practice' })
+    const going = { ...run, previous_run_receipt: 'checkpoint:1', prior_rounds: run.rounds, rounds: [again] }
+    expect(await send(on, { ...going, budget: { ...run.budget, max_rounds: 5 } }, 'c0f820d')).toMatchObject({ ok: false, reason: 'invalid-practice' })
+    expect(await send(on, going, 'c0f820d')).toMatchObject({ ok: true, checkpoints: 2 })
+    expect(tickets[0].state).toBe('claimed')
+    expect(await completeChatgptWork(db, { ...on, evidence: { ...evidence, revision: 'c0f820d' } } as never)).toMatchObject({ ok: true, state: 'done' })
   })
 })
 

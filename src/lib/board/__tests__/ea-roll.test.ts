@@ -6,7 +6,7 @@ import { D20_FACES_JSON } from '../dice/ea-d20-faces'
 import {
   buildReceipt, D20_FACES, D20_SHA, dieRefusal, MAX_ROLLS, rollDocId, rollGate, rollOf, rollOpenUp, withServerRolls,
 } from '../ea-roll'
-import { checkMove, KNOWN_DICE, parseMoveRecord, type MoveRecord } from '../move-rules'
+import { checkMove, KNOWN_DICE, parseMoveRecord, withReceipt, type MoveRecord } from '../move-rules'
 import { chargesFromRolls } from '../charges-from-rolls'
 
 const CTX = { ticket: 't-roll', frame: 'root', actor: 'agent' as const, roller: 'claude', at: '2026-12-21T23:00:00.000Z' }
@@ -52,6 +52,8 @@ describe('the pinned EA d20', () => {
   })
 })
 
+const RECEIPT = { plot: { domain: 'SKILLFUL_ORGANIZING', campaign: 'c' }, options: [{ option: 'a', state: 'offered', why: 'b' }],
+  answeredBy: { q1: { by: 'record' }, q3: { by: 'record' } } }
 const unpacking = (q5: { feeling: string; logic: string; simulated?: boolean }[], extra: Record<string, unknown> = {}) => ({
   q1: { answer: 'A ticket that names its own die.', sources: ['ticket:t-roll'] },
   q3: { answer: 'The rolls are typed by hand.', sources: ['ticket:t-roll'] },
@@ -70,16 +72,16 @@ describe('server rolls in the native move record', () => {
       { feeling: q2, logic: 'It would be true if the roll were honest.', simulated: true },
       { feeling: q4, logic: 'It would be true if the rolls stayed hand-typed.', simulated: true },
     ]) }, outcome)
-    const parsed = parseMoveRecord({ move: 'openUp', unpacking: args.unpacking, rolls: args.rolls })
+    const parsed = parseMoveRecord({ move: 'openUp', ...RECEIPT, unpacking: args.unpacking, rolls: args.rolls })
     if (!parsed.ok) throw new Error(parsed.reasons.join('; '))
     const ledger: MoveRecord[] = [{ move: 'wakeUp', cites: ['ticket:t-roll'] }]
-    expect(checkMove(ledger, parsed.record, { actor: 'agent' })).toMatchObject({ ok: true })
+    expect(checkMove(ledger, withReceipt(parsed.record, { actor: 'agent' }), { actor: 'agent' })).toMatchObject({ ok: true })
     expect((args.unpacking as { q2: unknown[] }).q2).toEqual([{ feeling: q2, origin: 'rolled' }])
   })
 
   it('refuses the same record without q5 logic for the rolled feelings, naming what is missing', () => {
     const args = withServerRolls({ move: 'openUp', unpacking: unpacking([{ feeling: 'Other', logic: 'x', simulated: true }]) }, outcome)
-    const parsed = parseMoveRecord({ move: 'openUp', unpacking: args.unpacking, rolls: args.rolls })
+    const parsed = parseMoveRecord({ move: 'openUp', ...RECEIPT, unpacking: args.unpacking, rolls: args.rolls })
     if (!parsed.ok) throw new Error(parsed.reasons.join('; '))
     const v = checkMove([{ move: 'wakeUp', cites: ['ticket:t-roll'] }], parsed.record, { actor: 'agent' })
     expect(v.ok).toBe(false)
@@ -94,9 +96,9 @@ describe('server rolls in the native move record', () => {
     const u = args.unpacking as { q2: Record<string, unknown>[] }
     expect(u.q2).toEqual([{ feeling: 'Calm', origin: 'reported' }, { feeling: q2, origin: 'rolled', superseded: true }])
     expect(args.proposedVibeulons).toBeUndefined()
-    const parsed = parseMoveRecord({ move: 'openUp', unpacking: args.unpacking, rolls: args.rolls })
+    const parsed = parseMoveRecord({ move: 'openUp', ...RECEIPT, unpacking: args.unpacking, rolls: args.rolls })
     if (!parsed.ok) throw new Error(parsed.reasons.join('; '))
-    expect(checkMove([{ move: 'wakeUp', cites: ['ticket:t-roll'] }], parsed.record, { actor: 'person' })).toMatchObject({ ok: true })
+    expect(checkMove([{ move: 'wakeUp', cites: ['ticket:t-roll'] }], withReceipt(parsed.record, { actor: 'person' }), { actor: 'person' })).toMatchObject({ ok: true })
   })
 })
 

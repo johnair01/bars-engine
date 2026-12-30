@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   createCampaign,
-  type CreateCampaignInput,
   type StewardInstance,
 } from '@/actions/campaign-crud'
+import type { CreateCampaignInput } from '@/lib/campaign/open'
 import {
   QuestTemplateSelector,
   type SelectedTemplate,

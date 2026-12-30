@@ -1,5 +1,6 @@
 'use server'
 
+import { HELPER_TARGET } from '@/lib/council/access'
 import { db } from '@/lib/db'
 import { revalidatePath } from 'next/cache'
 import { getCurrentPlayer } from '@/lib/auth'
@@ -28,6 +29,7 @@ export async function acceptGoldenPathInvitation(
       id: true,
       token: true,
       status: true,
+      invitationTargetType: true,
       uses: true,
       maxUses: true,
       instanceId: true,
@@ -40,6 +42,10 @@ export async function acceptGoldenPathInvitation(
   }
   if (invite.status !== 'active') {
     return { error: 'Invitation is no longer active' }
+  }
+  // A helper link gives its Council role only through its campaign's join page; accepting here would spend half of it.
+  if (invite.invitationTargetType === HELPER_TARGET) {
+    return { error: 'This link opens from its campaign page. Use the link exactly as it was sent to you.' }
   }
   if (invite.uses >= invite.maxUses) {
     return { error: 'Invitation has reached maximum uses' }

@@ -91,8 +91,8 @@ export function questBrief(move: QuestMove, parent: { id: string; title: string;
     wake: 'Wake Up is the cheapest research: read what the record already holds on this (find_records, the parent brief below, the last worker\'s notes on the parent), and write down the holes as a short list. Nothing is built. Finish by naming, in your result, the holes and which later quest each belongs to.',
     open: 'Open Up is the smallest possible start: state the done line (one sentence a check can test), the repo and the files a lane may change, and the one slice the next quests will build. Write them onto the parent with the contract lines in its brief (`repo:`, `files:`, `done:`, `goal:`). If the done line needs an answer from Wendell, post the board row and finish this quest saying so.',
     clean: `Clean Up clears the blocker the bounce named${bounce.kind === 'prerequisite' || bounce.kind === 'missing-input' ? ' (its missing input or prerequisite: find it, file it, or file the ticket that makes it)' : bounce.kind === 'too-large' ? ' (the size: cut the work into slices of one tick each and name them)' : ''}. If the blocker is a step only Wendell can take, file it as a ticket with the exact step and hold; do not wait on it inside this quest.`,
-    grow: 'Grow Up builds the one slice Open Up named, and only that slice. Test it locally first (scripts/local/check.sh). If a slice would not finish in one tick, split it again instead of starting it.',
-    show: 'Show Up puts the result where it can be seen: a look with pictures you viewed (close-ups, not only hashes), a draft pull request marked ship-next when the local check is green, or the live page. Say what was not checked, and file a ticket with a remediation plan for each.',
+    grow: 'Grow Up names the capability the slice needs and shows it on one small case: the tool you can run, the check you can pass, the thing you can now do. Feed it what Clean Up pulled. Nothing is built in this quest. If no capability is missing, finish by saying which one you already hold and what shows it.',
+    show: 'Show Up builds the one slice Open Up named, and only that slice. Test it locally first (scripts/local/check.sh). If it would not finish in one tick, split it again instead of starting it. Then put the result where it can be seen: a look with pictures you viewed (close-ups, not only hashes), a draft pull request marked ship-next when the local check is green, or the live page. Say what was not checked, and file a ticket with a remediation plan for each.',
   }
   return `${head}\n${body[move]}\n\n${RULES}\n\nThe parent's brief, for context:\n${parent.brief.slice(0, 5000)}`
 }
@@ -129,11 +129,11 @@ export async function breakdownTicket(db: Db, id: string, opts: { by: string; no
     quests.push({ id: c.id, move, state: c.state })
     prev = c.id
   }
-  const already = quests.every(q => !!q.id) && !!basis.campaign
+  const already = quests.every(q => !!q.id) && (!!basis.breakdown || (!!basis.campaign && typeof basis.campaign === 'object'))
   await db.workTicket.update({ where: { id: t.id }, data: {
     state: 'held', claimedBy: null, leaseUntil: null, attempts: 0,
     result: `campaign: broken into five quests (${quests.map(q => q.id).join(', ')}); the parent closes when Show Up is done.`,
-    basis: { ...basis, bounce, campaign: { by: opts.by, at: now.toISOString(), quests: quests.map(q => q.id) } } as unknown as Prisma.InputJsonValue } })
+    basis: { ...basis, bounce, breakdown: { by: opts.by, at: now.toISOString(), quests: quests.map(q => q.id) } } as unknown as Prisma.InputJsonValue } })
   return { ok: true, already, bounce, quests }
 }
 

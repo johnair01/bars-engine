@@ -82,6 +82,9 @@
   ],
   "record": {
     "move": "showUp",
+    "builds": [
+      "src/lib/board/move-rules.ts"
+    ],
     "shows": [
       "npx vitest run (exit 0)"
     ],
@@ -94,7 +97,8 @@
         "move": "growUp",
         "reason": "No build required"
       }
-    ]
+    ],
+    "reached": "picked"
   },
   "ctx": {
     "actor": "agent"

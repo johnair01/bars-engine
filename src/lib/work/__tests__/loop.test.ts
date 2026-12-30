@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { advanceLoopWork, authorizedResetAfter, beginLoopWork, finishLoopWork, laneSlotState, LOOP_LEASE_MS, recordLoopWork, releaseLoopWork, type LoopDeps, type LoopWho } from '../loop'
 import { returnLapsed } from '../queue'
 import { retryTicket, steerTicket } from '../queue-recover'
-import { laneSlotPolicy } from '../lanes'
+import { LANE_SLOT_RULE, LANES, laneSlotPolicy } from '../lanes'
 import { LOOP_TOOLS } from '@/lib/mcp/loop-tools'
 
 const NOW = new Date('2026-12-18T12:00:00Z')
@@ -20,8 +20,7 @@ function fakeLoopDb(tickets: Row[], lanes: Row[] = []) {
         : v
   const pick = (row: Row, where: Row) => Object.entries(where).every(([k, v]) => row[k] === v)
   const conditions = (row: Row, where: Row) => Object.entries(where).every(([k, v]) => {
-    if (k === 'sessionId' && v && typeof v === 'object' && Array.isArray(v.in)) return v.in.includes(row.sessionId)
-    if (k === 'state' && v && typeof v === 'object' && Array.isArray(v.in)) return v.in.includes(row.state)
+    if (v && typeof v === 'object' && Array.isArray(v.in)) return v.in.includes(row[k])
     if (v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date)) {
       if ('gt' in v) return row[k] instanceof Date && row[k] > v.gt
       if ('gte' in v) return row[k] instanceof Date && row[k] >= v.gte
@@ -154,7 +153,7 @@ describe('work loop service', () => {
     expect(r.session.identityLevel).toBe('shared-chat')
     expect(r.claim.fencingToken).toBe(1)
     expect(r.moves.map(m => [m.move, m.status])).toEqual([['wakeUp', 'open']])
-    expect(r.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: 'environment_at_capacity' })
+    expect(r.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: null })
     expect(r.ticket.lacks).toContain('repo')
     expect(tickets[0]).toMatchObject({ state: 'claimed', attempts: 1 })
     expect(tickets[0].leaseUntil.getTime()).toBe(NOW.getTime() + LOOP_LEASE_MS)
@@ -167,7 +166,7 @@ describe('work loop service', () => {
     if (!resumed.ok) return
     expect(resumed.claim.id).toBe(r.claim.id)
     expect(resumed.sessionKey).toBe(r.sessionKey)
-    expect(resumed.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: 'environment_at_capacity' })
+    expect(resumed.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: null })
     expect(tickets[0].attempts).toBe(1)
     expect(claims).toHaveLength(1)
   })
@@ -246,6 +245,40 @@ describe('work loop service', () => {
     if (!begun.ok) throw new Error(begun.error)
     const other = await beginLoopWork(good.db, { sessionKey: begun.sessionKey, who: FB_WHO, now: NOW }, good.deps)
     expect(other).toMatchObject({ ok: false, status: 403, code: 'lane-not-allowed' })
+  })
+})
+
+describe('a named worker takes a ticket', () => {
+  const called = (deps: LoopDeps) => ({ ...deps, workerPlayer: async (_db: unknown, name: string) => ({ id: `player-${name.toLowerCase()}` }) }) as LoopDeps
+
+  it('keeps his identity across two chats while each chat keeps its own lock', async () => {
+    const { db, deps, tickets, receipts } = fakeLoopDb([ticket('t1'), ticket('t2')])
+    const first = await beginLoopWork(db, { ticketId: 't1', worker: 'tiller', summoner: 'Wendell', by: 'chat-a', who: WHO, now: NOW }, called(deps))
+    const second = await beginLoopWork(db, { ticketId: 't2', worker: 'Tiller', by: 'chat-b', who: WHO, now: NOW }, called(deps))
+    if (!first.ok || !second.ok) throw new Error(JSON.stringify([first, second]))
+    expect(first.session.playerId).toBe('player-tiller')
+    expect(second.session.playerId).toBe('player-tiller')
+    expect(first.claim.claimant).toMatch(/^claude:chat-[0-9a-f]{12}$/)
+    expect(first.claim.claimant).not.toBe(second.claim.claimant)
+    expect(tickets[0].claimedBy).toBe(first.claim.claimant)
+    expect(receipts[0].evidence).toEqual({ worker: { id: 'player-tiller', name: 'Tiller' }, summoner: 'Wendell' })
+    expect(second).toMatchObject({ worker: { name: 'Tiller' }, summoner: 'chat-b' })
+  })
+
+  it('resumes as the same worker and refuses to become another', async () => {
+    const { db, deps } = fakeLoopDb([ticket('t1')])
+    const r = await beginLoopWork(db, { ticketId: 't1', worker: 'Tiller', who: WHO, now: NOW }, called(deps))
+    if (!r.ok) throw new Error(r.error)
+    expect(await beginLoopWork(db, { sessionKey: keyOf(r), worker: 'tiller', who: WHO, now: NOW }, called(deps))).toMatchObject({ ok: true, worker: { name: 'Tiller' } })
+    expect(await beginLoopWork(db, { sessionKey: keyOf(r), who: WHO, now: NOW }, called(deps))).toMatchObject({ ok: true, worker: { name: 'Tiller' } })
+    expect(await beginLoopWork(db, { sessionKey: keyOf(r), worker: 'Surveyor', who: WHO, now: NOW }, called(deps))).toMatchObject({ ok: false, code: 'worker-fixed' })
+  })
+
+  it('refuses a name that is a chat\'s or a lane\'s before it claims anything', async () => {
+    const { db, deps, tickets } = fakeLoopDb([ticket('t1')])
+    for (const worker of ['claude/x', 'claude', ''])
+      expect(await beginLoopWork(db, { ticketId: 't1', worker, who: WHO, now: NOW }, called(deps))).toMatchObject({ ok: false, code: 'worker-name' })
+    expect(tickets[0].state).toBe('ready')
   })
 })
 
@@ -342,7 +375,31 @@ describe('lane slots', () => {
     expect(await laneSlotState(db, 'freebuff', NOW, {})).toMatchObject({ liveChats: 12, capacity: 8, limiter: null })
   })
 
-  it('counts only chats with no claim, so four claimed chats fill the floor of four under ceiling eight', async () => {
+  // Wendell, 2026-12-24: "This isn't a fixed number", then "This isn't up for interpretation harden the contract".
+  it.each(LANES.map(l => [l]))('LANE_SLOT_RULE: %s opens a slot for every chat that asks, up to its ceiling, whatever its floor', async (lane) => {
+    const { db, sessions, claims } = fakeLoopDb([], [{ lane, dry: false, dryUntil: null, lastBeatAt: NOW, updatedAt: NOW }])
+    const { ceiling } = laneSlotPolicy(lane, {})
+    expect(ceiling).toBeGreaterThanOrEqual(8)
+    for (let held = 0; held <= ceiling; held += 1) {
+      const s = await laneSlotState(db, lane, NOW, {}, 1)
+      expect(s.liveSlots).toBe(held)
+      if (held < ceiling) expect(s.capacity, `${lane} with ${held} held`).toBeGreaterThan(held)
+      if (s.limiter !== 'usage_limit') expect(s.limiter).toBe(held < ceiling ? null : 'environment_at_capacity')
+      const claim = liveClaim(`c${held}`, `s${held}`, lane)
+      sessions.push(liveSession(`s${held}`, lane, claim.leaseUntil as Date, claim.id as string))
+      claims.push(claim)
+    }
+  })
+
+  it('a second claude chat claims while the first still holds its slot', async () => {
+    const two = fakeLoopDb([ticket('c1'), ticket('c2')])
+    const first = await beginLoopWork(two.db, { ticketId: 'c1', who: WHO, now: NOW, env: {} }, two.deps)
+    const second = await beginLoopWork(two.db, { ticketId: 'c2', who: WHO, now: NOW, env: {} }, two.deps)
+    expect(first).toMatchObject({ ok: true })
+    expect(second).toMatchObject({ ok: true, slots: { lane: 'claude', ceiling: 8, liveSlots: 2, limiter: null } })
+  })
+
+  it('four claimed chats past a floor of four still leave room for a fifth', async () => {
     const seed = fakeLoopDb([fbTicket('t-new')])
     for (let i = 0; i < 4; i += 1) {
       const claim = liveClaim(`c${i}`, `s${i}`)
@@ -350,15 +407,9 @@ describe('lane slots', () => {
       seed.claims.push(claim)
     }
     const state = await laneSlotState(seed.db, 'freebuff', NOW, {})
-    expect(state).toMatchObject({ floor: 4, ceiling: 8, liveChats: 0, capacity: 4, liveSlots: 4, limiter: 'environment_at_capacity' })
+    expect(state).toMatchObject({ floor: 4, ceiling: 8, liveChats: 0, liveSlots: 4 })
     const r = await beginLoopWork(seed.db, { ticketId: 't-new', who: FB_WHO, now: NOW, env: {} }, seed.deps)
-    expect(r).toMatchObject({ ok: false, status: 409, code: 'no_slots_available' })
-    if (r.ok) return
-    expect(r.details).toMatchObject({ lane: 'freebuff', capacity: 4, liveSlots: 4, limiter: 'environment_at_capacity' })
-    expect(r.error).toContain('Limiter is environment_at_capacity')
-    expect(r.error).toContain('Capacity is 4')
-    expect(r.error).toContain('Stop or wait')
-    expect(seed.tickets[0].state).toBe('ready')
+    expect(r).toMatchObject({ ok: true, slots: { lane: 'freebuff', liveSlots: 5, ceiling: 8 } })
   })
 
   it('refuses at capacity with the lane, cap, held claims, limiter and next lease expiry', async () => {
@@ -371,12 +422,15 @@ describe('lane slots', () => {
     const r = await beginLoopWork(seed.db, { ticketId: 't-new', who: FB_WHO, now: NOW, env: {} }, seed.deps)
     expect(r).toMatchObject({ ok: false, status: 409, code: 'no_slots_available' })
     if (r.ok) return
-    expect(r.details).toMatchObject({ lane: 'freebuff', capacity: 4, liveSlots: 8, limiter: 'environment_at_capacity' })
+    expect(r.details).toMatchObject({ lane: 'freebuff', capacity: 8, ceiling: 8, liveSlots: 8, limiter: 'environment_at_capacity' })
     expect((r.details?.heldClaimIds as string[]).length).toBe(8)
     expect(r.details?.nextLeaseExpiresAt).toBeDefined()
     expect(r.error).toContain('freebuff')
     expect(r.error).toContain('held claims')
     expect(r.error).toContain('next lease expires')
+    expect(r.error).toContain('set WORK_LANE_CEILINGS (freebuff=9 or higher)')
+    expect(r.error).toContain(LANE_SLOT_RULE)
+    expect(seed.tickets[0].state).toBe('ready')
   })
 
   it('keeps an attended lane always open, and still refuses an automated lane whose heartbeat is missing', async () => {
@@ -792,6 +846,72 @@ describe.skipIf(!PG_TEST_URL)('work loop expired-claim recovery on real PostgreS
     expect(renewed).toMatchObject({ ok: true, claim: { id: fresh.claim.id, fencingToken: 1 } })
   })
 
+  // Reproduce the attended Surveyor handoff with real queue operations, not a fabricated claim row.
+  const crossWho: LoopWho = { via: 'oauth', playerId: 'player-1', clientId: 'client-1', scope: 'council' }
+  const crossEnv = { CHATGPT_LANE_PLAYER_ID: 'player-1', CHATGPT_LANE_CLIENT_SHA256: createHash('sha256').update('client-1').digest('hex') }
+  const crossHandoff = async (id: string) => {
+    await seedAt(id, 1)
+    await db.workTicket.update({ where: { id }, data: { lane: 'chatgpt', lanes: ['chatgpt'] } })
+    const old = await beginLoopWork(db, { ticketId: id, who: crossWho, by: 'cross-old', now: T0, env: crossEnv })
+    if (!old.ok) throw new Error(old.error)
+    expect(old.claim.fencingToken).toBe(2)
+    expect(await returnLapsed(db, LATER)).toBe(1)
+    const steerAt = new Date(LATER.getTime() + 60_000)
+    const steered = await steerTicket(db, id, 'freebuff', 'council', steerAt)
+    expect(steered).toMatchObject({ ok: true, ticket: { lane: 'freebuff', state: 'ready', attempts: 2 } })
+    expect(await db.workLoopClaim.findUnique({ where: { id: old.claim.id } })).toMatchObject({ status: 'active', fencingToken: 2 })
+    return { old, steerAt, at: new Date(steerAt.getTime() + 60_000) }
+  }
+
+  it('reconciles an authorized expired ChatGPT-to-Freebuff transfer once under a concurrent named pull', async () => {
+    const id = 'pg-cross-named'
+    const { old, steerAt, at } = await crossHandoff(id)
+    const [a, b] = await Promise.all([
+      beginLoopWork(db, { ticketId: id, who: FB_WHO, by: 'cross-a', now: at, env: {} }),
+      beginLoopWork(db2, { ticketId: id, who: FB_WHO, by: 'cross-b', now: at, env: {} }),
+    ])
+    const winners = [a, b].filter(r => r.ok)
+    expect(winners).toHaveLength(1)
+    const fresh = winners[0]
+    if (!fresh?.ok) throw new Error('no destination claim')
+    expect(fresh.claim.fencingToken).toBe(3)
+    expect(fresh.session.lane).toBe('freebuff')
+    expect(await db.workLoopClaim.findUnique({ where: { id: old.claim.id } })).toMatchObject({ status: 'expired', fencingToken: 2 })
+    expect(await db.workLoopSession.findUnique({ where: { id: old.sessionKey.split('.')[0] } })).toMatchObject({ endReason: 'lease-expired', leaseUntil: null })
+    expect(await db.workLoopMove.findFirst({ where: { claimId: old.claim.id } })).toMatchObject({ status: 'expired' })
+    expect(await db.workLoopReceipt.findUnique({ where: { id: old.receipt.id } })).toMatchObject({ kind: 'begin', claimId: old.claim.id })
+    const receipts = await db.workLoopReceipt.findMany({ where: { ticketId: id, kind: 'reconcile' } })
+    expect(receipts).toHaveLength(1)
+    expect(receipts[0].evidence).toMatchObject({ expiredFencingToken: 2, ticketAttempts: 2, authorizedSteer: { from: 'chatgpt', to: 'freebuff', fromState: 'ready', at: steerAt.toISOString(), by: 'council' } })
+    expect(await db.workTicket.findUnique({ where: { id } })).toMatchObject({ state: 'claimed', lane: 'freebuff', attempts: 3 })
+    expect(await db.workLoopClaim.count({ where: { ticketId: id, status: 'active' } })).toBe(1)
+    expect(await advanceLoopWork(db, { sessionKey: old.sessionKey, claimId: old.claim.id, fencingToken: 2, summary: 'stale', who: crossWho, now: at, env: crossEnv })).toMatchObject({ ok: false, status: 409 })
+    expect(await releaseLoopWork(db, { sessionKey: old.sessionKey, claimId: old.claim.id, fencingToken: 2, who: crossWho, now: at, env: crossEnv })).toMatchObject({ ok: false, status: 409 })
+  })
+
+  it('reconciles transferred work when the destination pulls its oldest ticket without an id', async () => {
+    const id = 'pg-cross-auto'
+    const { old, at } = await crossHandoff(id)
+    const fresh = await beginLoopWork(db, { lane: 'freebuff', who: FB_WHO, by: 'cross-auto', now: at, env: {} })
+    expect(fresh).toMatchObject({ ok: true, claim: { ticketId: id, fencingToken: 3 } })
+    expect(await db.workLoopClaim.findUnique({ where: { id: old.claim.id } })).toMatchObject({ status: 'expired' })
+    expect(await db.workLoopReceipt.count({ where: { ticketId: id, kind: 'reconcile' } })).toBe(1)
+  })
+
+  it('refuses a ready cross-lane record without authorized transfer or with live source session', async () => {
+    const id = 'pg-cross-denied'
+    const { old, at } = await crossHandoff(id)
+    const ticketRow = await db.workTicket.findUniqueOrThrow({ where: { id } })
+    await db.workTicket.update({ where: { id }, data: { basis: fullContract as never } })
+    expect(await beginLoopWork(db, { ticketId: id, who: FB_WHO, now: at, env: {} })).toMatchObject({ ok: false, code: 'claim-lost' })
+    await db.workTicket.update({ where: { id }, data: { basis: ticketRow.basis as never } })
+    await db.workLoopSession.update({ where: { id: old.sessionKey.split('.')[0] }, data: { leaseUntil: new Date(at.getTime() + 60_000) } })
+    expect(await beginLoopWork(db, { ticketId: id, who: FB_WHO, now: at, env: {} })).toMatchObject({ ok: false, code: 'already-claimed' })
+    expect(await db.workLoopClaim.findUnique({ where: { id: old.claim.id } })).toMatchObject({ status: 'active' })
+    expect(await db.workTicket.findUnique({ where: { id } })).toMatchObject({ state: 'ready', attempts: 2 })
+    expect(await db.workLoopReceipt.count({ where: { ticketId: id, kind: 'reconcile' } })).toBe(0)
+  })
+
   it('reconciles after a reviewed retry reset, keeping the failure on record', async () => {
     await seedAt('pg-retried', 1)
     const old = await beginLoopWork(db, { ticketId: 'pg-retried', who: FB_WHO, by: 'pg-old', now: T0, env: {} })
@@ -889,7 +1009,7 @@ describe('loop MCP tool definitions', () => {
     expect(finish.inputSchema.required).toContain('fencingToken')
     expect(LOOP_TOOLS.every(t => t.annotations.readOnlyHint === false)).toBe(true)
     const descriptions = Object.fromEntries(LOOP_TOOLS.map(t => [t.name, t.description]))
-    expect(descriptions.work_begin).toContain('floor and ceiling')
+    expect(descriptions.work_begin).toContain(LANE_SLOT_RULE)
     expect(descriptions.work_begin).toContain('live slots')
     expect(descriptions.work_begin).toContain('no_slots_available')
     expect(descriptions.work_begin).toContain('lane token works only its own lane')

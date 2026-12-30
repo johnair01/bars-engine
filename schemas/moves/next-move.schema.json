@@ -34,6 +34,32 @@
       "items": {
         "type": "string"
       }
+    },
+    "alternatives": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "ouroboros",
+              "chat"
+            ]
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "mode",
+          "needs"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [

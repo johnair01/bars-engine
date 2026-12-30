@@ -15,6 +15,9 @@
  * vibeulon." So when an agent did the work, the vibeulon your felt shift mints is held by that agent
  * (`person:agent:<name>`): the shift is still yours, and it is what gives the agent's vibeulon its value (his Dec 12
  * words). When no agent did the work, the person who felt the shift holds it.
+ *
+ * Wendell, 2026-12-22 (Council Board row ea-charge-yield-1): "One vibeulon for each point, so +3 gives three." Each is
+ * its own numbered entry, the way the store's earlier +3 and +5 awards are kept.
  * Pure: no database, no language model.
  */
 import { createHash } from 'node:crypto'
@@ -61,7 +64,8 @@ export interface Award {
   mints: boolean
   /** Why it does or does not mint, in a sentence. */
   why: string
-  vibeulon: (VibeulonEntry & { holder: string }) | null
+  /** One for each point satisfaction rose, numbered -v1, -v2 and on. Empty when the shift mints none. */
+  vibeulons: (VibeulonEntry & { holder: string })[]
   /** The node the work is, and the node the holder is. */
   target: string
   holder: string | null
@@ -212,6 +216,18 @@ function whyOf(c: Charge, mints: boolean): string {
   return `No vibeulon: ${parts.join(', and ')}. It still lands as a BAR with its charge.`
 }
 
+/** More points than this in one award reads as a slip of the keyboard, and is refused before anything is listed. */
+const MOST_POINTS = 100
+
+/**
+ * How many vibeulons a shift gives: one for each whole point satisfaction rose. A rise under one point still gives one,
+ * as any rise always has. A drop in dissatisfaction on its own still gives one: the ruling was about points gained.
+ */
+export function vibeulonCount(c: Charge): number {
+  if (!mintsVibeulon(c)) return 0
+  return Math.max(1, Math.floor((shiftChange(c).satisfaction ?? 0) + 1e-9))
+}
+
 /** Build the award, or say why it cannot be built. */
 export function buildAward(input: AwardInput): { ok: true; award: Award } | { ok: false; errors: string[] } {
   const errors: string[] = []
@@ -258,12 +274,13 @@ export function buildAward(input: AwardInput): { ok: true; award: Award } | { ok
   const bad = chargeErrors(charge)
   if (bad.length) return { ok: false, errors: bad }
 
-  const mints = mintsVibeulon(charge)
+  const count = vibeulonCount(charge), mints = count > 0
+  if (count > MOST_POINTS) return { ok: false, errors: [`a rise of ${count} points would list ${count} vibeulons: check the number (at most ${MOST_POINTS})`] }
   const docId = event ? eventAwardId(event, input.reporter.id, settledFeeling(charge)) : awardId(target!, charge, note)
   const agent = typeof input.agent === 'string' ? agentHolder(input.agent) : null
   const holderId = agent ?? (input.reporter.kind === 'player' ? input.reporter.id : null)
   const holder = holderId ? nodeId(holderId, 'person') : null
-  const vibeulon = mints && holderId ? { id: `${docId}-v1`, vested: false, holder: holderId } : null
+  const vibeulons = holderId ? Array.from({ length: count }, (_, i) => ({ id: `${docId}-v${i + 1}`, vested: false, holder: holderId })) : []
   const shiftLine = [
     dr ? `dissatisfaction ${dr[0]} to ${dr[1]}` : '',
     sr ? `satisfaction ${sr[0]} to ${sr[1]}` : '',
@@ -276,7 +293,8 @@ export function buildAward(input: AwardInput): { ok: true; award: Award } | { ok
     note ? `\n${note}` : '',
     '',
     whyOf(charge, mints),
-    vibeulon && agent ? `The agent that did the work, ${agent.slice('agent:'.length)}, holds the vibeulon.` : '',
+    vibeulons.length ? `It gives ${vibeulons.length} vibeulon${vibeulons.length === 1 ? '' : 's'}.` : '',
+    vibeulons.length && agent ? `The agent that did the work, ${agent.slice('agent:'.length)}, holds ${vibeulons.length === 1 ? 'the vibeulon' : 'them'}.` : '',
   ].join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
   const data: Record<string, unknown> = {
     kind: 'bar',
@@ -284,10 +302,10 @@ export function buildAward(input: AwardInput): { ok: true; award: Award } | { ok
     title: `Charge on ${target}`,
     body,
     links: [{ to: target, kind: 'cites' }, ...(event && event !== target ? [{ to: event, kind: 'cites' }] : [])],
-    provenance: { charge, ...(vibeulon ? { vibeulons: [vibeulon] } : {}) },
+    provenance: { charge, ...(vibeulons.length ? { vibeulons } : {}) },
   }
   return {
     ok: true,
-    award: { docId, data, charge, mints, why: whyOf(charge, mints), vibeulon, target: target!, holder, edges: edgesOfRecord(docId, data) },
+    award: { docId, data, charge, mints, why: whyOf(charge, mints), vibeulons, target: target!, holder, edges: edgesOfRecord(docId, data) },
   }
 }

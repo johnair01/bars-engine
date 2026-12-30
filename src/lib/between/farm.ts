@@ -42,7 +42,7 @@ export type Plant = {
 }
 export type Slot = { state: 'tilled' | 'planted' | 'weeded'; clearedAt: string; plant: Plant | null }
 /** `crop` and `marks` travel with a picked crop (H-harvest-crop), so its family and form survive and a later mark can still land on it. */
-export type Harvest = { fromBarId: string; line: string; notes: Note[]; pickedOn: string; vibeulon: 1; quests: string[]; crop?: Crop; marks?: Mark[] }
+export type Harvest = { id?: string; fromBarId: string; line: string; notes: Note[]; pickedOn: string; vibeulon: 1; quests: string[]; crop?: Crop; marks?: Mark[] }
 /**
  * The tool box and the satchel (farm-toolbox-look-2 and farm-toolbox-dir-look-2, answered A on 2026-11-22). The box at the
  * gate holds every tool and seed the player has, 24 places, shown only when opened. The satchel is the ring round the hand:
@@ -157,10 +157,10 @@ export function tillAndPlant(farm: Farm, i: number, barId: string, line: string,
 /** Ids the field page mints for a seed typed as words (no BAR row behind them). Any other id must be a BAR the player holds. */
 export const isTypedSeedId = (id: string) => /^bar-[a-z0-9-]{1,60}$/.test(id)
 
-/** May this player plant this BAR? A typed seed id passes; a real id needs a row the player created that is active and not archived. */
-export function canPlantBar(barId: string, playerId: string, bar: { creatorId: string; status: string; archivedAt: Date | string | null } | null): boolean {
+/** A typed seed remains compatible. Native BARs must belong to the player, be unarchived, and be active or a Commons BAR seed. */
+export function canPlantBar(barId: string, playerId: string, bar: { creatorId: string; status: string; archivedAt: Date | string | null; type?: string } | null): boolean {
   if (isTypedSeedId(barId)) return true
-  return !!bar && bar.creatorId === playerId && bar.status === 'active' && !bar.archivedAt
+  return !!bar && bar.creatorId === playerId && !bar.archivedAt && (bar.status === 'active' || (bar.status === 'seed' && bar.type === 'bar_seed'))
 }
 
 /** Water once per local day with 1 mana or an aligned action (which mints one vibeulon). Seven tended days bring it to full. */
@@ -219,12 +219,12 @@ export function reclear(farm: Farm, i: number, line: string, today: string): Res
 }
 
 /** Pick a full plant: a harvest carrying the seed's id, lines and notes, and one vibeulon. The slot stays soil. */
-export function pick(farm: Farm, i: number, today: string): Result {
+export function pick(farm: Farm, i: number, today: string, harvestId?: string): Result {
   const s0 = inGrid(i) ? farm.slots[String(i)] : undefined
   if (!s0?.plant?.ripe) return fail(farm, 'Not full yet')
   const f = clone(farm)
   const p = s0.plant
-  const harvest: Harvest = { fromBarId: p.barId, line: p.line, notes: p.notes, pickedOn: today, vibeulon: 1, quests: [], ...(p.crop ? { crop: p.crop } : {}), ...(p.marks?.length ? { marks: p.marks } : {}) }
+  const harvest: Harvest = { ...(harvestId ? { id: harvestId } : {}), fromBarId: p.barId, line: p.line, notes: p.notes, pickedOn: today, vibeulon: 1, quests: [], ...(p.crop ? { crop: p.crop } : {}), ...(p.marks?.length ? { marks: p.marks } : {}) }
   f.slots[String(i)] = { ...f.slots[String(i)], state: 'tilled', plant: null }
   f.harvests.push(harvest)
   return { farm: f, ok: true, mint: 1, harvest }

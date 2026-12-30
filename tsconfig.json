@@ -38,6 +38,7 @@
   ],
   "exclude": [
     "node_modules",
+    "vendor",
     "src/lib/__tests__",
     "scripts",
     "src/scripts",

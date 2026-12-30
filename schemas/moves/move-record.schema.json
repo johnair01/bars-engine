@@ -30,6 +30,163 @@
       "minLength": 1,
       "maxLength": 2000
     },
+    "interview": {
+      "description": "Open Up alternative: verified owner-attested Ouroboros or chat interview.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "type": "string",
+              "pattern": "^interview_[A-Za-z0-9_-]{1,100}$"
+            },
+            "statePath": {
+              "type": "string",
+              "pattern": "^ouroboros-intake\\/[A-Za-z0-9_-]{1,100}\\/state\\.json$"
+            },
+            "stateSha": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "approvalRecord": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{3,200}$"
+            },
+            "approvalBodySha": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "goal": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "assent": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "decision": {
+              "type": "string",
+              "const": "approve"
+            },
+            "artifactShown": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "sessionId",
+            "statePath",
+            "stateSha",
+            "revision",
+            "approvalRecord",
+            "approvalBodySha",
+            "goal",
+            "assent",
+            "decision",
+            "artifactShown"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "chat"
+            },
+            "sessionId": {
+              "type": "string",
+              "pattern": "^session_[A-Za-z0-9_-]{1,100}$"
+            },
+            "answersRecord": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{3,200}$"
+            },
+            "answersBodySha": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "chargeRow": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{3,200}$"
+            },
+            "reportedFeelings": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "feeling": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "strength": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5
+                  }
+                },
+                "required": [
+                  "feeling",
+                  "strength"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "approvalRecord": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{3,200}$"
+            },
+            "approvalBodySha": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "goal": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "assent": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "decision": {
+              "type": "string",
+              "const": "approve"
+            },
+            "artifactShown": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "source",
+            "sessionId",
+            "answersRecord",
+            "answersBodySha",
+            "chargeRow",
+            "reportedFeelings",
+            "approvalRecord",
+            "approvalBodySha",
+            "goal",
+            "assent",
+            "decision",
+            "artifactShown"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "unpacking": {
       "description": "Open Up: all six unpacking questions.",
       "type": "object",
@@ -58,7 +215,7 @@
             "sources"
           ],
           "additionalProperties": false,
-          "description": "Desired creation: what experience do you want to create?"
+          "description": "Desired experience?"
         },
         "q2": {
           "minItems": 1,
@@ -78,10 +235,10 @@
                   "rolled",
                   "reported"
                 ],
-                "description": "rolled: from the two dice rolls. reported: a person's own report."
+                "description": "rolled: dice; reported: person."
               },
               "superseded": {
-                "description": "A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.",
+                "description": "Person replaced rolled line: retain struck through; no q5 or mint.",
                 "type": "boolean"
               }
             },
@@ -91,7 +248,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "Desired satisfied feelings: how will you feel when you get this?"
+          "description": "Desired satisfied feelings?"
         },
         "q3": {
           "type": "object",
@@ -117,7 +274,7 @@
             "sources"
           ],
           "additionalProperties": false,
-          "description": "Current reality: what is life like right now?"
+          "description": "Current reality?"
         },
         "q4": {
           "minItems": 1,
@@ -137,10 +294,10 @@
                   "rolled",
                   "reported"
                 ],
-                "description": "rolled: from the two dice rolls. reported: a person's own report."
+                "description": "rolled: dice; reported: person."
               },
               "superseded": {
-                "description": "A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.",
+                "description": "Person replaced rolled line: retain struck through; no q5 or mint.",
                 "type": "boolean"
               }
             },
@@ -150,7 +307,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "Present dissatisfied feelings: how does it feel to live here?"
+          "description": "Present dissatisfied feelings?"
         },
         "q5": {
           "minItems": 1,
@@ -179,7 +336,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "For each feeling in q2 and q4: what would have to be true for someone to feel this way?"
+          "description": "Logic for every q2/q4 feeling: what must be true?"
         },
         "q6": {
           "type": "object",
@@ -197,7 +354,7 @@
             "answer"
           ],
           "additionalProperties": false,
-          "description": "Reservations: what reservations do you have about your creation?"
+          "description": "Reservations about the creation?"
         }
       },
       "required": [
@@ -210,6 +367,300 @@
       ],
       "additionalProperties": false
     },
+    "plot": {
+      "description": "Open Up: where it makes space for the seed.",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "string",
+          "enum": [
+            "GATHERING_RESOURCES",
+            "DIRECT_ACTION",
+            "RAISE_AWARENESS",
+            "SKILLFUL_ORGANIZING"
+          ]
+        },
+        "campaign": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A ticket, record, BAR or goal id the board holds."
+        }
+      },
+      "required": [
+        "domain",
+        "campaign"
+      ],
+      "additionalProperties": false
+    },
+    "options": {
+      "description": "Open Up: each option as its own entry, with what became of it and why.",
+      "minItems": 1,
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "option": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "offered",
+              "chosen",
+              "folded",
+              "parked"
+            ]
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "option",
+          "state",
+          "why"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "chosenBy": {
+      "description": "Open Up: who chose, when an option is chosen.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string",
+          "enum": [
+            "person",
+            "record",
+            "roll",
+            "agent"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "by"
+      ],
+      "additionalProperties": false
+    },
+    "answeredBy": {
+      "description": "Open Up: who gave each answer. An agent names q1 and q3; log_move fills in the rest. A person's answer logged by an agent has its source.",
+      "type": "object",
+      "properties": {
+        "q1": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "person",
+                "record",
+                "roll",
+                "agent"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        "q2": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "person",
+                "record",
+                "roll",
+                "agent"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        "q3": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "person",
+                "record",
+                "roll",
+                "agent"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        "q4": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "person",
+                "record",
+                "roll",
+                "agent"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        "q5": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "person",
+                "record",
+                "roll",
+                "agent"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        "q6": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "person",
+                "record",
+                "roll",
+                "agent"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "socratic": {
+      "description": "Open Up: any Socratic question asked, its answer and who gave it.",
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "gave": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "record",
+                  "roll",
+                  "agent"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            },
+            "required": [
+              "by"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "question",
+          "answer",
+          "gave"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "stillOpen": {
+      "description": "Open Up: what is still open.",
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    },
+    "simulated": {
+      "description": "Open Up: set by log_move. True when no person gave any answer or made the choice.",
+      "type": "boolean"
+    },
     "rolls": {
       "description": "Open Up with rolled charges: exactly two, [desired, present].",
       "type": "array",
@@ -220,24 +671,24 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 20,
-            "description": "The die rolled, e.g. d20."
+            "description": "Die, e.g. d20."
           },
           "faceId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
-            "description": "The face the roll landed on, e.g. aligned-action-001-07."
+            "description": "Face ID."
           },
           "dieSha": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",
-            "description": "SHA-256 of the die's faces file."
+            "description": "Faces file SHA-256."
           },
           "method": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "How the roll was made, so it can be replayed, e.g. \"mulberry32 seed 5024ad43\"."
+            "description": "Replay method, e.g. mulberry32 seed 5024ad43."
           },
           "result": {
             "type": "object",
@@ -276,7 +727,7 @@
                     ]
                   }
                 ],
-                "description": "The face's three words in grammar order: source, mediator, destination."
+                "description": "Grammar: source, mediator, destination."
               }
             },
             "required": [
@@ -296,7 +747,7 @@
       }
     },
     "proposedVibeulons": {
-      "description": "The vibeulon output a rolled Open Up suggests. Kept for the board owner; nothing is minted.",
+      "description": "Rolled award proposal for owner; no mint.",
       "maxItems": 10,
       "type": "array",
       "items": {
@@ -314,13 +765,49 @@
       }
     },
     "block": {
-      "description": "Clean Up: the block it clears.",
+      "description": "Clean Up block.",
       "type": "string",
       "minLength": 1,
       "maxLength": 2000
     },
+    "card": {
+      "description": "Clean Up: EA move ID, e.g. fire_earth.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "chargeBar": {
+      "description": "Clean Up: open charge BAR.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "sources": {
+      "description": "External Wake Up: bibliography record IDs and standards grades.",
+      "maxItems": 30,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      }
+    },
+    "findings": {
+      "description": "Wake Up: findings, each its own BAR naming the source it came from.",
+      "maxItems": 30,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      }
+    },
+    "outside": {
+      "description": "Wake Up: true when it read outside the board; sources are then required.",
+      "type": "boolean"
+    },
     "builds": {
-      "description": "Grow Up: what it built (a commit, file, test or tool).",
+      "description": "Show Up: what it made or did, an artifact or an action.",
       "maxItems": 20,
       "type": "array",
       "items": {
@@ -328,6 +815,68 @@
         "minLength": 1,
         "maxLength": 300
       }
+    },
+    "outputs": {
+      "description": "Set by log_move: the list of move outputs this record was logged under.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "feedings": {
+      "description": "Grow Up: each Game Master face it grew in, the composted weed that face was fed, and the capability that came out.",
+      "minItems": 1,
+      "maxItems": 12,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "face": {
+            "type": "string",
+            "enum": [
+              "shaman",
+              "challenger",
+              "regent",
+              "architect",
+              "diplomat",
+              "sage"
+            ]
+          },
+          "compost": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The id of a Clean Up record or BAR."
+          },
+          "capability": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "What can be done now that could not be done before."
+          },
+          "seen": {
+            "description": "How it worked on a case its maker had not used.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "face",
+          "compost",
+          "capability"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "reached": {
+      "description": "Show Up: how far it got. planted: built. watered: tested and shown. ripened: live. picked: used where it lives, and how it landed is known.",
+      "type": "string",
+      "enum": [
+        "planted",
+        "watered",
+        "ripened",
+        "picked"
+      ]
     },
     "shows": {
       "description": "Show Up: what it shows (a pull request link, a live page or a check command with its exit status).",
@@ -339,8 +888,14 @@
         "maxLength": 500
       }
     },
+    "buildStarted": {
+      "description": "ISO build start; flags later Wake/Open Up as late.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
     "skipped": {
-      "description": "Moving forward past Clean Up or Grow Up: a reason for each one passed over.",
+      "description": "Reason per skipped Clean/Grow Up.",
       "maxItems": 5,
       "type": "array",
       "items": {
@@ -365,7 +920,7 @@
       }
     },
     "exemptions": {
-      "description": "Wake Up or Open Up: Clean Up or Grow Up exempted ahead of time.",
+      "description": "Wake/Open Up: advance Clean/Grow Up exemptions.",
       "maxItems": 2,
       "type": "array",
       "items": {
@@ -390,17 +945,17 @@
       }
     },
     "frame": {
-      "description": "The frame this move works in: root (the default), or a BAR as bar:<id>. A Show Up returns its frame; further work opens a child frame.",
+      "description": "The frame this move works in: root (the default), or a BAR as bar:<id>. A Show Up that is picked returns its frame; further work opens a child frame.",
       "type": "string",
       "pattern": "^(root|legacy|bar:[A-Za-z0-9_-]{3,64})$"
     },
     "parentFrame": {
-      "description": "The first move in a new frame names the frame it nests in: root, or a frame already open on the ticket.",
+      "description": "New frame: root or existing open parent.",
       "type": "string",
       "pattern": "^(root|bar:[A-Za-z0-9_-]{3,64})$"
     },
     "legacy": {
-      "description": "Set by the ledger reader on a move record written before these rules; never by a caller.",
+      "description": "Reader-only marker for pre-rule moves.",
       "type": "boolean"
     }
   },

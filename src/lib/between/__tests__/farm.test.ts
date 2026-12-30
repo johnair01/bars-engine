@@ -171,6 +171,12 @@ describe('First Spark seams', () => {
     expect(canPlantBar('cabc123', 'p1', { ...mine, archivedAt: new Date() })).toBe(false)
     expect(canPlantBar('cabc123', 'p1', mine)).toBe(true)
     expect(canPlantBar('bar-ask-my-sister-1a2b', 'p1', null)).toBe(true)
+    const seed = { ...mine, status: 'seed', type: 'bar_seed' }
+    expect(canPlantBar('cabc123', 'p1', seed)).toBe(true)
+    expect(canPlantBar('cabc123', 'p1', { ...seed, creatorId: 'p2' })).toBe(false)
+    expect(canPlantBar('cabc123', 'p1', { ...seed, archivedAt: new Date() })).toBe(false)
+    expect(canPlantBar('cabc123', 'p1', { ...seed, type: 'quest' })).toBe(false)
+    expect(canPlantBar('cabc123', 'p1', { ...seed, status: 'draft' })).toBe(false)
   })
 })
 
