@@ -7,12 +7,15 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from .campaign import Campaign
 from .card_moves import CardPlay
 from .contract import DesignContract, EffectiveContract, SurfaceBinding
 from .findings import Finding
 from .go_turns import GoResult, GoTurn
 from .look import Answer, Look
+from .raise_awareness import Quest
 from .stages import StageLog
+from .terms import Registry
 
 DIR = Path(__file__).parent / "schema"
 MODELS: dict[str, type[BaseModel]] = {
@@ -25,6 +28,9 @@ MODELS: dict[str, type[BaseModel]] = {
     "finding": Finding,
     "look": Look,
     "look-answer": Answer,
+    "term-registry": Registry,
+    "campaign": Campaign,
+    "raise-awareness-quest": Quest,
     "card-play": CardPlay,
 }
 # The card's shape sits with the other move shapes the board reads, at the repo root.
