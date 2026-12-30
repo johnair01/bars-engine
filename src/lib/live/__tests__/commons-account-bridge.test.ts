@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedCommonsRequest, commonsReport } from '@/lib/live/commons-account-bridge'
+import { allowedCommonsRequest, commonsReport, commonsScene } from '@/lib/live/commons-account-bridge'
 
 describe('Commons account bridge', () => {
   it('relays only the creation and Seed Keeper operations', () => {
@@ -38,4 +38,11 @@ it('keeps repair notes explicit and restricts reads to the four modeled targets'
   expect(allowedCommonsRequest('GET', '/api/feedback/commons?target=mcp-desk')).toBe(true)
   expect(allowedCommonsRequest('GET', '/api/feedback/commons?target=mcp-desk&player=other')).toBe(false)
   expect(allowedCommonsRequest('POST', '/api/feedback/note')).toBe(false)
+})
+
+it('opens the everyday Commons unless the workbench trial is asked for', () => {
+  const at = '/live/commons-shared-foundation-001/candidate/'
+  expect(commonsScene()).toBe(at + 'first-adventure-owned-bars.html?native=1')
+  expect(commonsScene({ playtest: true })).toBe(at + 'first-adventure-owned-bars.html?native=1&playtest=1')
+  expect(commonsScene({ workbench: true })).toBe(at + 'workbench-commons.html?native=1')
 })
