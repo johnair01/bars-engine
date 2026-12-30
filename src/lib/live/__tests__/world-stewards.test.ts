@@ -224,6 +224,8 @@ describe('a claim link', () => {
     expect(html).toContain(`/signup?returnTo=${encodeURIComponent(`/steward/claim/gift-world?t=${token}`)}`)
     session.player = { id: 'p-pragya', name: 'Pragya' }
     expect(await (await open('gift-world', token)).text()).toContain('Take my world')
+    // Under no-referrer a browser posts this form with `Origin: null`, and the claim is refused (live test, 2026-12-30).
+    expect((await open('gift-world', token)).headers.get('referrer-policy')).toBe('strict-origin')
     expect((await rpc(newcomerToken('p-pragya'), 'tools/list')).body.result!.tools!.map((t) => t.name)).not.toContain('put_live_files')
   })
 
