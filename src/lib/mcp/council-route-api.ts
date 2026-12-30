@@ -103,7 +103,7 @@ import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as B
 import { workLoopGate } from '@/lib/mcp/work-gate'
 import { postFeedbackTool } from '@/lib/mcp/feedback-tools'
 import { MCP_CORS_HEADERS } from '@/lib/mcp/cors'
-import { checkoutTestPlayer } from '@/lib/mcp/test-player-checkout'
+import { checkoutTestPlayer, releaseTestPlayer } from '@/lib/mcp/test-player-checkout'
 
 import {
   BOARD_DOC_COLLECTIONS,
@@ -230,6 +230,11 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       const result = await checkoutTestPlayer(who)
       return result.ok ? ok(result) : bad(result.error)
     } catch { return bad('Test player checkout failed without creating a playable session.') }
+  }
+  if (name === 'release_test_player') {
+    if (Object.keys(args).length !== 1 || typeof args.email !== 'string') return bad('release_test_player needs only the disposable email')
+    const result = await releaseTestPlayer(who, args.email.trim().toLowerCase())
+    return result.ok ? ok(result) : bad('error' in result ? result.error : 'Test player not found.')
   }
   const loop = await callLoopMcpTool(name, args, who, db)
   if (loop) return loop
