@@ -353,7 +353,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     try {
       const { diagnose } = await import('@/lib/board/doctor')
       const pile = await listOpen(500)
-      const report = await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined, cards: pile.questions.map((q) => q.id) })
+      const report = await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined, cards: pile.questions.map((q) => q.id), answers: true })
       return ok({ board: 'council', ...report })
     } catch (e) { return bad(errText(e)) }
   }
@@ -379,7 +379,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   }
   if (name === 'steer_ticket') return steerTool(args)
   if (name === 'amend_ticket') return amendTool(args, who)
-  if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
+  if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args, who)
   if (name === 'close_ticket') return closeTool(args)
   if (name === 'answer_row') return answerRowTool(args, who)
   if (name === 'read_answers') {
