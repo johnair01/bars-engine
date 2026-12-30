@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { savePrivatePhoto, hash } from '@/lib/live/private-bar-photo'
+import { satchelPermission } from '@/lib/live/satchel-permission'
 import { z } from 'zod'
 import { db } from '@/lib/db'
 import { authorStamp } from '@/lib/board/author'
@@ -230,6 +232,34 @@ function parseMetadataProvenance(strandMetadata: string | null): unknown {
 
 export const CUSTOM_BAR_MCP_TOOLS = [
   {
+    name: 'attach_private_bar_photo',
+    description: 'Council OAuth creator only. Attach exact JPEG bytes up to 512 KiB to your existing private native BAR. Provide raw barId, canonical base64, lowercase SHA-256, and optional side (default front). Returns private asset receipt after byte readback. Does not grant or publish.',
+    inputSchema: {
+      type: 'object', required: ['barId', 'jpegBase64', 'sha256'], additionalProperties: false,
+      properties: {
+        barId: { type: 'string', minLength: 1, maxLength: 200 },
+        jpegBase64: { type: 'string', minLength: 4, maxLength: 699052 },
+        sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+        side: { type: 'string', enum: ['front', 'back'] },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true },
+  },
+  {
+    name: 'satchel_insight_grant',
+    description: 'Original creator Council OAuth only. Preview a private insight with barId and recipientId. Grant that exact preview revision for read-only satchel use. Pinned private photos require explicit includePrivatePhotos=true from both parties. Recipient accepts in their own account. Revoke by grant id. Never copies or plants a BAR.',
+    inputSchema: {
+      type: 'object', required: ['action', 'scope'],
+      properties: {
+        action: { type: 'string', enum: ['preview', 'grant', 'revoke'] },
+        includePrivatePhotos: { type: 'boolean' },
+        scope: { type: 'string', enum: ['satchel-read'] },
+        barId: { type: 'string' }, recipientId: { type: 'string' }, revision: { type: 'string' }, id: { type: 'string' },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
     name: 'query_custom_bars',
     title: 'Query CustomBars with Pydantic-aligned provenance',
     description:
@@ -351,6 +381,31 @@ export async function callCustomBarMcpTool(
   who: McpPrincipal,
 ): Promise<ToolResult | null> {
   if (!TOOL_NAMES.has(name)) return null
+
+  if (name === 'attach_private_bar_photo') {
+    if (who.via !== 'oauth' || who.scope !== 'council' || !who.playerId)
+      return out({ ok: false, error: 'Creator Council OAuth required' }, true)
+    const parsed = z.object({
+      barId: z.string().min(1).max(200),
+      jpegBase64: z.string().min(4).max(699052),
+      sha256: z.string().regex(/^[0-9a-f]{64}$/),
+      side: z.enum(['front', 'back']).default('front'),
+    }).strict().safeParse(args)
+    if (!parsed.success) return out({ ok: false, error: 'Expected barId, jpegBase64, sha256 and optional side' }, true)
+    const { barId, jpegBase64, sha256, side } = parsed.data
+    const bytes = Buffer.from(jpegBase64, 'base64')
+    if (bytes.length > 512 * 1024 || bytes.toString('base64') !== jpegBase64 || hash(bytes) !== sha256)
+      return out({ ok: false, error: 'Check JPEG size, base64 encoding and SHA-256' }, true)
+    const result = await savePrivatePhoto(who.playerId, barId, side, bytes, undefined, true)
+    return out(result, !result.ok)
+  }
+
+  if (name === 'satchel_insight_grant') {
+    if (who.via !== 'oauth' || who.scope !== 'council' ||
+        !['preview', 'grant', 'revoke'].includes(String(args.action))) return out({ ok: false, error: 'Owner OAuth required for this action' }, true)
+    const result = await satchelPermission(who.playerId, args)
+    return out(result, !result.ok)
+  }
 
   if (name === 'query_custom_bars') {
     const parsed = QueryCustomBarsArgsSchema.safeParse(args)

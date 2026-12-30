@@ -54,7 +54,8 @@ function lean<T extends ToolMeta>(tool: T): T {
 
 export function toolsFor(who: Principal): ToolMeta[] {
   return [
-    ...boardTools().filter((t) => ((toolAllowedForWho(who, t.name) && laneShown(who, t.name)) || (PLAY_TOOL_NAMES.has(t.name) && !isNewcomerGrant(who))) && (t.name !== OPEN_CAMPAIGN_TOOL.name || who.via === 'oauth')),
+    ...boardTools().filter((t) => !['satchel_insight_grant', 'attach_private_bar_photo'].includes(t.name) || (who.via === 'oauth' && who.scope === 'council'))
+      .filter((t) => ((toolAllowedForWho(who, t.name) && laneShown(who, t.name)) || (PLAY_TOOL_NAMES.has(t.name) && !isNewcomerGrant(who))) && (t.name !== OPEN_CAMPAIGN_TOOL.name || who.via === 'oauth')),
     ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []),
     ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : []),
   ].map(lean)
