@@ -23,9 +23,14 @@ export interface RowDoc {
   lanes?: string[]
   /** The ticket that carries out whatever he answers (carrier.ts): his answer wakes it and files no other. */
   carrier?: string
+  /** The tickets that wait on this question. Filled in by waiters.ts when it is read, never taken from what was posted. */
+  waiters?: Waiter[]
   /** The Council Board card riding on the row (Board v2); only its hold and face matter to a ticket. */
   card?: { project?: string; wildcard?: { branch?: string } | null; hold?: { text?: string; at?: string } | null; front?: { next_step?: string } } | null
 }
+
+/** A ticket that waits on a question, or already carries an answer to it. */
+export interface Waiter { id: string; open: boolean; keys: string[] }
 
 /** His saved answer to a council question, as the board page saves it. */
 export interface AnswerDoc {
@@ -65,6 +70,14 @@ export interface TicketDraft {
   state?: 'ready' | 'held'
   /** The open ticket the question names to carry this answer out (carrier.ts). */
   carrier?: string
+  /** The open tickets that wait on the question and have not heard this answer (waiters.ts). */
+  waiters?: string[]
+  /** The ticket that already carries this answer because it waited for it. */
+  heardBy?: string
+  /** The question says what the answer starts (`then`), so it is work of its own and not only the end of a wait. */
+  hasThen?: boolean
+  /** He said no or not yet and wrote no note: a ticket that waits hears it and keeps waiting. */
+  staysHeld?: boolean
   /** The answer asks for no new work, so it goes to its carrier or nowhere. */
   carrierOnly?: boolean
 }
@@ -133,7 +146,8 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
   const carrier = carrierId(row?.carrier)
   const noWork = !(lane && pressed?.move) && answersNeedNoWork(row, picked, answer, steer, carried)
   // A carrier hears every answer, a no included: it is waiting to be told to ship or to close.
-  if (noWork && !carrier) return null
+  const waiting = row?.waiters ?? []
+  if (noWork && !carrier && !waiting.length) return null
   const said = (pressed?.move
     ? `Wendell pressed "${pressed.label}" on ${docId} on the Council Board (${pressed.object})` + (answer ? `, answering: ${label}` : '')
       + (chose ? `, choosing: ${chose}` : '') + (note ? `, and in his own words: "${note}"` : '')
@@ -154,8 +168,11 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
     ...(row?.goal ? { goal: row.goal } : {}),
     ...(picked?.contract ?? row?.contract ?? {}),
   })
+  const sourceKey = `${board}/${collection}/${docId}@${key}`
+  const waiters = waiting.filter(w => w.open && w.id !== carrier && !w.keys.includes(sourceKey)).map(w => w.id)
+  const heardBy = carrier || waiters.length ? undefined : waiting.find(w => w.id !== carrier && w.keys.includes(sourceKey))?.id
   return {
-    sourceKey: `${board}/${collection}/${docId}@${key}`,
+    sourceKey,
     title: pressed?.move && !answer ? clip(`${pressed.label}: ${chose || note || docId}`) : answerTitle(docId, label, steer, picked?.c),
     brief,
     basis: { rows: [docId], answer, label, steer, savedAt: doc.savedAt ?? '', contract,
@@ -163,8 +180,17 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
     lanes: lane ? [lane] : row?.lanes ? cleanLanes(row.lanes) : [...DEFAULT_LANES],
     ...(lane ? { explicitLanes: true } : {}),
     ...(carrier ? { carrier } : {}),
+    ...(waiters.length ? { waiters } : {}),
+    ...(heardBy ? { heardBy } : {}),
+    ...(carried ? { hasThen: true } : {}),
+    ...(saysWait(answer, label) && !steer ? { staysHeld: true } : {}),
     ...(noWork ? { carrierOnly: true } : {}),
   }
+}
+
+/** True when his choice is a no or a not yet, by the option's own name or the first words of its label. */
+export function saysWait(answer: string, label: string): boolean {
+  return /^(no|not[- _]?yet|later|wait|hold|leave|keep[- _]?held)$/i.test(answer.trim()) || /^(no\b|not yet\b|not now\b|leave (it|them)\b|wait\b)/i.test(label.trim())
 }
 
 const clip = (t: string, n = 90) => (t.length > n ? t.slice(0, n - 1) + '…' : t)

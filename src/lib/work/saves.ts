@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client'
+import { readWaiters, withWaiters } from './waiters'
 import { ticketFromAnswer, ticketFromStep, type AnswerDoc, type RowDoc, type StepDoc, type TicketDraft } from './ticket'
 
 /**
@@ -83,6 +84,8 @@ export async function recentAnswers(db: PrismaClient, now = new Date(), days = S
       select: { docId: true, data: true },
     }))
   }
-  const rows = new Map(rowSaves.map(r => [r.docId, r.data as RowDoc]))
+  const posted = new Map(rowSaves.map(r => [r.docId, r.data as RowDoc]))
+  const waiting = ids.length ? await readWaiters(db) : []
+  const rows = new Map(ids.flatMap(id => { const r = withWaiters(posted.get(id) ?? null, id, waiting); return r ? [[id, r] as const] : [] }))
   return answersFrom(docs, rows)
 }
