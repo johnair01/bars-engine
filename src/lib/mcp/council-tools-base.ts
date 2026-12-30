@@ -685,9 +685,8 @@ export const TOOLS = [
     description: 'Answer every node and edge within `depth` hops of `root` (both directions; at most 4 hops and 500 nodes), '
       + 'optionally only along edge `kinds`, or with `export: true` the whole live graph. The answer is the JSON of the typed '
       + 'graph models\' Graph (src/lib/graph/models.py): node ids are `council:<kind>:<id>`. What the models cannot hold is '
-      + 'listed in `omitted` rather than bent to fit (for example bar or person nodes; shown_in edges; a quest whose campaign '
-      + 'is unnamed). A private node leaves only as a structural receipt: its id, kind, `attrs.redacted` and the sha256 of its body. '
-      + 'A cut answer names its `frontier`: how many nodes it left out and the first of them, each a root to walk on from.',
+      + 'listed in `omitted` (for example bar or person nodes; shown_in edges; a quest whose campaign '
+      + 'is unnamed). A private node keeps only id, kind, `attrs.redacted`, body sha256. Cut: `frontier`.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -708,8 +707,7 @@ export const TOOLS = [
       + '`person:<player id>`, `pr:owner/repo#n`. Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, '
       + 'cites, inherits (record to record), minted_by (vibeulon to BAR), bought (vibeulon to work), held_by '
       + '(vibeulon to person). Rows link from `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and '
-      + '`links: [{to, kind}]`. A `record:` node also answers `charge`: whether it counts as a BAR, its charge and vibeulons. '
-      + 'Links come newest first, a page at a time, with `counts` of every kind each way; when `more`, pass `next` as `before`.',
+      + '`links: [{to, kind}]`. A `record:` also answers `charge`. Paged: `counts`, `next` as `before`.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -717,7 +715,7 @@ export const TOOLS = [
         direction: { type: 'string', enum: ['out', 'in', 'both'] },
         kind: { type: 'string' },
         limit: { type: 'integer', minimum: 1, maximum: 100 },
-        before: { type: 'string', description: 'The `next` a previous page answered: links older than it.' },
+        before: { type: 'string' },
       },
       required: ['node'],
     },
@@ -779,7 +777,7 @@ export const TOOLS = [
       + '"docs" (rows and records, the default), "tickets", "live" (live games built by a record) or "depends" (the blocks '
       + 'links record bodies declare; run it after "docs"). Run each pass with no '
       + '`after`, then again with the `next` it answers as `after`, until next is null; then run the next pass. `take` sizes '
-      + 'a page (docs 300 and live 500 by default; tickets 100, at most 100). A second run adds nothing.',
+      + 'a page (docs 300, tickets 100, live 500). A second run adds nothing.',
     inputSchema: { type: 'object', properties: {
       pass: { type: 'string', enum: ['docs', 'tickets', 'live', 'depends'] }, after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
