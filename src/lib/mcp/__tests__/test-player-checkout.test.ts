@@ -55,7 +55,7 @@ describe('owner-scoped disposable test player checkout', () => {
     const deps = () => ({
       newcomerOf: vi.fn(async (id: string) => newcomer(id)),
       allowed: vi.fn((_who: unknown, tool: string) => ['whoami', 'orientation_status', 'orientation_walk', 'create_custom_bar'].includes(tool)),
-      run: vi.fn(async () => ({ content: [{ type: 'text' as const, text: JSON.stringify({ step: 'commons' }) }] })),
+      run: vi.fn(async () => ({ content: [{ type: 'text' as const, text: JSON.stringify({ step: 'commons' }) }], isError: false })),
     })
 
     it('runs an open tool as the newcomer and answers what it said', async () => {
