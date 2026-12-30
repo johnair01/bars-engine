@@ -79,13 +79,16 @@ describe.skipIf(!LOCAL)('the charge card on every move, on real PostgreSQL', () 
 
   it('keeps one move card open: the next move replaces an unanswered one and leaves an answered one alone', async () => {
     const roll = { die: 'd20', faceId: 'aligned-action-001-07', dieSha: '21beb1168315f999fe8f01557b7ca579de31cd052278869b0a15d2e93f816adb', method: 'test', result: { grammar: ['Poignance', 'Bliss', 'Triumph'] } }
-    const open = await log({ move: 'openUp', result: 'Opened.', rolls: [roll, { ...roll, faceId: 'aligned-action-001-03' }], unpacking: {
+    const open = await log({ move: 'openUp', result: 'Opened.', plot: { domain: 'SKILLFUL_ORGANIZING', campaign: T }, options: [{ option: 'a', state: 'chosen', why: 'b' }],
+      chosenBy: { by: 'record', source: T }, answeredBy: { q1: { by: 'record' }, q3: { by: 'record' } }, rolls: [roll, { ...roll, faceId: 'aligned-action-001-03' }], unpacking: {
       q1: { answer: 'a', sources: ['s'] }, q2: [{ feeling: 'Triumph', origin: 'rolled' }], q3: { answer: 'b', sources: ['s'] }, q4: [{ feeling: 'Despair', origin: 'rolled' }],
       q5: [{ feeling: 'Triumph', logic: 'a', simulated: true }, { feeling: 'Despair', logic: 'b', simulated: true }], q6: { answer: 'c', simulated: true } } })
     expect((await newest('rows', open.closingRead.id))!.supersedes ?? []).toEqual([])
-    const grow = await log({ move: 'growUp', result: 'Built.', builds: ['a test'], skipped: [{ move: 'cleanUp', reason: 'none' }] })
-    expect((await newest('rows', grow.closingRead.id))!.supersedes).toEqual([open.closingRead.id])
-    const show = await log({ move: 'showUp', result: 'Shown.', shows: ['npm test, exit 0'] })
+    const clean = await log({ move: 'cleanUp', result: 'Cleared.', block: 'a stale test', card: 'fire_earth' })
+    expect((await newest('rows', clean.closingRead.id))!.supersedes).toEqual([open.closingRead.id])
+    const grow = await log({ move: 'growUp', result: 'Grew.', feedings: [{ face: 'regent', compost: clean.docId, capability: 'reads the charge card' }] })
+    expect((await newest('rows', grow.closingRead.id))!.supersedes).toEqual(expect.arrayContaining([clean.closingRead.id]))
+    const show = await log({ move: 'showUp', result: 'Shown.', builds: ['the repaired test'], shows: ['npm test, exit 0'], reached: 'picked' })
     expect(show.closingRead.id).toBe(`closing-read-${T}-1`)
     expect((await newest('rows', show.closingRead.id))!.supersedes).toEqual(expect.arrayContaining([grow.closingRead.id]))
   })

@@ -20,9 +20,8 @@ a round and left loose are the fault this prevents.
    they stay separate and stop there with a Show Up.
 3. **Clean Up.** Say what is preserved (identity, provenance, permissions, consent, acceptance), what
    conflicts and what is left out.
-4. **Grow Up.** Compose on an authorized surface, keeping the originals. Name a capacity only if someone can
-   now do something new.
-5. **Show Up.** Exercise the composed thing. Say whether it was composed or enacted, what stays distinct,
+4. **Grow Up.** Name a capacity only if someone can now do something new. Leave it out otherwise.
+5. **Show Up.** Compose on an authorized surface, keeping the originals, and name what was composed (`made`). Exercise it. Say whether it was composed or enacted, what stays distinct,
    what is unresolved and the next action. Give the work in order, each with why it sits there (`order`), name the
    campaign goal the order was aligned to (`goal`, from `frontier`), and list work that serves no active goal
    (`outside_goal`) instead of filing it under the nearest one. Hold what waits on a blocker with `steer_ticket`

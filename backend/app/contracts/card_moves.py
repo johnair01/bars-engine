@@ -19,6 +19,8 @@ A value comes from one of two places:
 from __future__ import annotations
 
 from datetime import date
+import json
+from pathlib import Path
 from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
@@ -491,9 +493,50 @@ class NotNow(Exit):
     }) | None = None
 
 
+class AestheticMark(Play):
+    """One part of an exact visual candidate, kept or marked for adjustment."""
+    part: str = Field(min_length=1, max_length=200)
+    intent: Literal["keep", "adjust"]
+    satisfaction: int = Field(ge=0, le=5)
+
+
+# The charge card draws these ten names from the shared cultivation contract.
+# Generate the Pydantic enum from that same source so a visible choice can seal.
+_cultivation = json.loads((Path(__file__).resolve().parents[3] /
+    "src/lib/cultivation/contract/bar-cultivation.json").read_text())
+_aesthetic_feelings = tuple(
+    element[side]["name"]
+    for side in ("satisfied", "dissatisfied")
+    for element in _cultivation["elements"]
+)
+
+
+class AestheticCharge(Play):
+    """A felt report. Recording it does not award or mint a vibeulon."""
+    feeling: Literal[_aesthetic_feelings]
+    strength: int = Field(ge=1, le=5)
+
+
+class AestheticFeedback(Play):
+    """The owner's single answer to a Surveyor look; the server binds its visual source."""
+    move: Literal["aesthetic-feedback"]
+    marks: tuple[AestheticMark, ...] = Field(min_length=1, max_length=8)
+    charges: tuple[AestheticCharge, ...] = Field(default=(), max_length=10)
+    own_words: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _distinct(self) -> "AestheticFeedback":
+        if len({m.part for m in self.marks}) != len(self.marks):
+            raise ValueError("a visual part is marked only once in this answer")
+        if len({c.feeling for c in self.charges}) != len(self.charges):
+            raise ValueError("a feeling is charged only once in this answer")
+        return self
+
+
 class CardPlay(RootModel[Annotated[Union[
     Research, CheckOurs, Explain, Purpose, WhyFailed, OtherWays, Unpack, Faces, Person, Fix, CantSee, UseApproved,
     WrongPlace, Words, Blocked, AddDesign, BuildTool, MakeRule, WalkMe, Yes, YesChange, Done, SmallFirst, HandOff, When,
-    Compost, NotNow, SeedCampaign,
+    Compost, NotNow, SeedCampaign, AestheticFeedback,
 ], Field(discriminator="move")]]):
     """What one press on a card saves as `play`."""
+

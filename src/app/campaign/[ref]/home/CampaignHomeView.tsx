@@ -5,6 +5,7 @@ import type { CampaignHomeData, CampaignHomeActivityItem } from '@/actions/campa
 import type { CampaignSkin } from '@/lib/ui/campaign-skin'
 import { buildSkinVars, resolveFontClass, DEFAULT_BG_GRADIENT } from '@/lib/ui/build-skin-vars'
 import { useCampaignSkin } from '@/lib/ui/campaign-skin-provider'
+import { CampaignSharedWords } from '@/components/campaign/CampaignSharedWords'
 import { PostJoinWelcomeBanner } from '@/components/campaign/PostJoinWelcomeBanner'
 
 // ─── Element → Color mapping (UI_COVENANT three-channel encoding) ───────────
@@ -164,6 +165,13 @@ export function CampaignHomeView({
           </section>
         )}
       </main>
+
+      {/* ── What members shared with each other ─────────────────────────── */}
+      {data.words && (
+        <div className="px-6 sm:px-10 pb-8 max-w-2xl mx-auto w-full">
+          <CampaignSharedWords slug={data.campaign.slug} shared={data.words.shared} own={data.words.own} max={data.words.max} />
+        </div>
+      )}
 
       {/* ── Superpower discovery + scoped contribution ──────────────────── */}
       <section className="px-6 sm:px-10 pb-2 max-w-2xl mx-auto w-full">

@@ -35,8 +35,8 @@ still reads the text.
 - `src/lib/mcp/board-app-html.ts` draws `ui://council-board/board-view.html`.
 - `src/lib/board/look-app/look.ts` and `view.ts` hold the look card and its resource metadata.
 - `src/lib/cultivation/chat/card.ts` and `card-html.ts` hold the play card and its data page at `/board/play/<game>`.
-- `src/lib/mcp/play-card-server.ts` answers `play_read`, `play_say` and `play_watch` with the play card result before
-  the board route handles the rest.
+- `src/lib/mcp/council-route-api.ts` answers `play_read`, `play_say` and `play_watch` with the play card result.
+  `src/lib/mcp/private-play-tools.ts` lists the private play tools.
 
 ## How a view calls a tool
 

@@ -177,10 +177,10 @@ async function foldCandidatesFor(id: string): Promise<FoldCandidate[]> {
 /** The look as a view, by id (the look's own page reads it). */
 export const lookViewById = (id: string) => viewOf(id)
 
-async function viewOf(rawId: unknown): Promise<LookView | { error: string }> {
+async function viewOf(rawId: unknown, alone = false): Promise<LookView | { error: string }> {
   const found = await findLook(rawId)
   if ('error' in found) return found
-  const [answered, campaign, foldInto] = await Promise.all([answeredOf(found.id), inheritedCampaign(found.id, found.row), foldCandidatesFor(found.id)])
+  const [answered, campaign, foldInto] = await Promise.all([answeredOf(found.id), inheritedCampaign(found.id, found.row), alone ? [] : foldCandidatesFor(found.id)])
   return lookView(found.id, { ...found.row, campaign }, answered, [], foldInto)
 }
 
@@ -277,8 +277,9 @@ function cardMeta(ids: string[], who: Signer, secret: string) {
   return { ui: { resourceUri: LOOK_CARD_URI }, ...(Object.keys(seals).length ? { [PRESS_META]: seals } : {}) }
 }
 
-export async function showLook(args: Record<string, unknown>, who: Signer, secret: string): Promise<AppResult> {
-  const v = await viewOf(args.id)
+/** `alone` draws the card without the other open looks it could fold into, for a reader who may not see those. */
+export async function showLook(args: Record<string, unknown>, who: Signer, secret: string, { alone = false } = {}): Promise<AppResult> {
+  const v = await viewOf(args.id, alone)
   if ('error' in v) return refuse(v.error)
   return done(lookText(v), { structuredContent: { ...v, link: lookUrl(v.id) }, _meta: cardMeta([v.id], who, secret) })
 }

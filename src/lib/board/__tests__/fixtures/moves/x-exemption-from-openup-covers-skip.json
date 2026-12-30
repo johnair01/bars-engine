@@ -92,9 +92,13 @@
   ],
   "record": {
     "move": "showUp",
+    "builds": [
+      "src/lib/board/move-rules.ts"
+    ],
     "shows": [
       "x"
-    ]
+    ],
+    "reached": "picked"
   },
   "ctx": {
     "actor": "agent"

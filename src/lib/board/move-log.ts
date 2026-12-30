@@ -61,18 +61,29 @@ export function buildMoveLog(input: MoveLogInput):
   if (errors.length || !move) return { ok: false, errors }
   const day = input.at.slice(0, 10)
   const frame = input.record?.frame && input.record.frame !== ROOT_FRAME ? [input.record.frame] : []
-  const hash = createHash('sha256').update(JSON.stringify([ticket, move, agent, result, day, ...frame])).digest('hex').slice(0, 10)
-  const docId = `move-${ticket.toLowerCase()}-${move.toLowerCase()}-${day}-${hash}`
+  const interview = input.record?.interview
+  // Stable across dates, hosts and result wording. The receiver rejects a changed witness on replay.
+  const identity = interview ? [ticket, move, input.record?.frame ?? ROOT_FRAME, interview.sessionId] : [ticket, move, agent, result, day, ...frame]
+  const hash = createHash('sha256').update(JSON.stringify(identity)).digest('hex').slice(0, interview ? 24 : 10)
+  const docId = `move-${ticket.toLowerCase()}-${move.toLowerCase()}-${interview ? 'interview' : day}-${hash}`
   const body = [`# ${LABEL[move]} on ticket ${ticket}`, '', `${agent} logged this move on ${day}.`, '', result, '',
     bar ? `The move made BAR \`${bar}\`.` : '',
+    interview && 'reportedFeelings' in interview ? `His reported feelings: ${interview.reportedFeelings.map(f => `${f.feeling} ${f.strength}`).join(', ')}.` : '',
     pa ? 'A felt shift is waiting for the board owner to award (provenance.pendingAward).' : ''].join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
   const cites = (input.record?.cites ?? input.cites ?? []).filter(c => c.trim() && c !== 'frame:legacy').map(c => citeNode(c, ticket))
+  const named = [...new Set([...(input.record?.plot ? [input.record.plot.campaign] : []), ...(input.record?.feedings ?? []).map(f => f.compost)]
+    .map(c => citeNode(c, ticket)))].filter(to => to !== `ticket:${ticket}`)
   const data: Record<string, unknown> = {
     kind: 'bar', path: `board/moves/${docId}.md`, title: `${LABEL[move]}: ticket ${ticket}`, body,
     links: [{ to: `ticket:${ticket}`, kind: 'cites' }, ...cites.filter(to => to !== `ticket:${ticket}`).map(to => ({ to, kind: 'cites' })), ...(bar ? [{ to: `bar:${bar}`, kind: 'cites' }] : []),
       ...(chargeBar ? [{ to: `bar:${chargeBar}`, kind: 'cites' }] : []),
       ...(card ? [{ to: `move:${card}`, kind: 'cites' }] : []),
-      ...(input.receipts ?? []).map(id => ({ to: `record:${id}`, kind: 'cites' }))],
+      ...named.map(to => ({ to, kind: 'cites' })),
+      ...(input.receipts ?? []).map(id => ({ to: `record:${id}`, kind: 'cites' })),
+      ...(interview ? [{ to: `record:${interview.approvalRecord}`, kind: 'cites' }, ...('source' in interview ? [
+        { to: `record:${interview.answersRecord}`, kind: 'cites' },
+        { to: `row:${interview.chargeRow}`, kind: 'cites' },
+      ] : [])] : [])],
     provenance: { source: 'log_move', agent, move, ticket, at: input.at, ...(carriedAgentPlayerId ? { agentPlayerId: carriedAgentPlayerId } : {}), ...(bar ? { bar } : {}), ...(chargeBar ? { chargeBar } : {}), ...(card ? { card } : {}), ...(pa ? { pendingAward: pa } : {}),
       ...(input.receipts?.length ? { rollReceipts: input.receipts } : {}),
       ...(input.record ? { rules: MOVE_RULES_VERSION, record: input.record } : {}) },
@@ -111,6 +122,60 @@ export async function wakeUpCiteErrors(db: LedgerDb & { workTicket?: { findMany:
   }
   for (const o of other) errors.push(`cite ${o} does not resolve to a node the board holds`)
   return errors
+}
+
+type RefDb = LedgerDb & {
+  workTicket: { findUnique: (a: { where: { id: string }; select: { id: true } }) => Promise<unknown> }
+  customBar: { findUnique: (a: { where: { id: string }; select: { id: true; moveType: true } }) => Promise<{ moveType?: string | null } | null> }
+  lensGoal?: { findFirst: (a: { where: { OR: { id?: string; stableKey?: string }[] }; select: { id: true } }) => Promise<unknown> }
+}
+
+/** Split `kind:id`; a bare id has no kind and may be any of them. */
+const refOf = (raw: string): { kind: string | null; id: string } => {
+  const m = raw.trim().match(/^(ticket|record|bar|goal):(.+)$/)
+  return m ? { kind: m[1], id: m[2] } : { kind: null, id: raw.trim() }
+}
+
+async function recordData(db: LedgerDb, id: string): Promise<unknown | undefined> {
+  const [head] = await db.boardDocHead.findMany({ where: { board: 'council', collection: 'records', docId: { in: [id] } }, select: { docId: true, saveId: true }, take: 1 })
+  if (!head) return undefined
+  return (await db.boardSave.findMany({ where: { id: { in: [head.saveId] } }, select: { id: true, data: true } }))[0]?.data ?? null
+}
+
+/**
+ * The ids a receipt names, checked against the store and written out in full (`record:<id>`, `bar:<id>`), so the graph
+ * links to the thing meant: an Open Up's campaign is something the board holds, and what a Grow Up fed is a record or BAR
+ * that no other move made. A record that is not itself a logged move (a weed, or a hand-written Clean Up receipt) is
+ * taken as given.
+ */
+export async function resolveReceiptRefs(db: RefDb, record: MoveRecord): Promise<{ record: MoveRecord; errors: string[] }> {
+  const errors: string[] = []
+  if (record.move === 'openUp' && record.plot) {
+    const { kind, id } = refOf(record.plot.campaign), is = (k: string) => kind === null || kind === k
+    const held = is('ticket') && await db.workTicket.findUnique({ where: { id }, select: { id: true } }) ? 'ticket'
+      : is('record') && await recordData(db, id) !== undefined ? 'record'
+      : is('bar') && await db.customBar.findUnique({ where: { id }, select: { id: true, moveType: true } }) ? 'bar'
+      : is('goal') && await db.lensGoal?.findFirst({ where: { OR: [{ id }, { stableKey: id }] }, select: { id: true } }) ? 'goal' : null
+    if (!held) errors.push(`plot.campaign ${record.plot.campaign} is not a ticket, record, BAR or goal the board holds`)
+    else return { record: { ...record, plot: { ...record.plot, campaign: `${held}:${id}` } }, errors }
+  }
+  if (record.move === 'growUp' && record.feedings) {
+    const feedings = await Promise.all(record.feedings.map(async f => {
+      const { kind, id } = refOf(f.compost)
+      const data = kind === null || kind === 'record' ? await recordData(db, id) : undefined
+      const bar = data === undefined && (kind === null || kind === 'bar')
+        ? await db.customBar.findUnique({ where: { id }, select: { id: true, moveType: true } }) : null
+      if (data === undefined && !bar) {
+        errors.push(`compost ${f.compost} (${f.face}) is not a record or BAR the board holds`)
+        return f
+      }
+      const made = moveKey(bar ? bar.moveType : (data as { provenance?: { move?: unknown } } | null)?.provenance?.move)
+      if (made && made !== 'cleanUp') errors.push(`compost ${f.compost} (${f.face}) is from ${made === 'openUp' ? 'an' : 'a'} ${LABEL[made]}; Grow Up is fed what a Clean Up pulled`)
+      return { ...f, compost: `${bar ? 'bar' : 'record'}:${id}` }
+    }))
+    return { record: { ...record, feedings }, errors }
+  }
+  return { record, errors }
 }
 
 export const ledgerPrefix = (ticket: string) => `move-${ticket.trim().replace(/^ticket:/, '').toLowerCase()}-`
@@ -271,7 +336,8 @@ export async function actorOf(
   return (await creatorTypeOf(who.playerId)) === 'agent' ? 'agent' : 'person'
 }
 
-export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'card', 'chargeBar', 'builds', 'shows', 'buildStarted', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
+export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'interview', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'card', 'chargeBar', 'builds', 'feedings', 'shows', 'reached', 'plot', 'options',
+  'chosenBy', 'answeredBy', 'socratic', 'stillOpen', 'buildStarted', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
 
 export function recordArgs(move: unknown, args: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { move }

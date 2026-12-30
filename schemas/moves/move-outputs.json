@@ -1,0 +1,74 @@
+{
+  "version": "move-outputs/1",
+  "outputs": [
+    {
+      "move": "wakeUp",
+      "deck": "wake_up",
+      "label": "Wake Up",
+      "bar": "awareness",
+      "does": "Find the seed and do the research.",
+      "makes": "awareness",
+      "farm": "A seed is in the inventory.",
+      "fields": [
+        "cites"
+      ],
+      "definition": "A clear naming of what is actually happening, before you react to it."
+    },
+    {
+      "move": "openUp",
+      "deck": "open_up",
+      "label": "Open Up",
+      "bar": "experience",
+      "does": "Receive the charge and till toward the desired experience.",
+      "makes": "the desired experience",
+      "farm": "The ground is tilled, in a domain and a campaign.",
+      "fields": [
+        "unpacking",
+        "plot",
+        "options"
+      ],
+      "definition": "The experience you want to create, found by receiving the charge that is here. Every later move works toward it."
+    },
+    {
+      "move": "cleanUp",
+      "deck": "clean_up",
+      "label": "Clean Up",
+      "bar": "insight",
+      "does": "Clear the weeds and stones.",
+      "makes": "insight or compost",
+      "farm": "Weeds and stones are cleared, and a weed may become compost.",
+      "fields": [
+        "block"
+      ],
+      "definition": "The move or story that was missing, now seen — a charge transformed into understanding."
+    },
+    {
+      "move": "growUp",
+      "deck": "grow_up",
+      "label": "Grow Up",
+      "bar": "wisdom",
+      "does": "Feed compost to a named Game Master face.",
+      "makes": "a capability",
+      "farm": "A face is fed, and it gives back a capability.",
+      "fields": [
+        "feedings"
+      ],
+      "definition": "A capability you've actually developed, not just understood — who you've become."
+    },
+    {
+      "move": "showUp",
+      "deck": "show_up",
+      "label": "Show Up",
+      "bar": "artifact",
+      "does": "Apply the capacity: plant, build, do and show.",
+      "makes": "an artifact or an action",
+      "farm": "The seed is planted.",
+      "fields": [
+        "builds",
+        "shows",
+        "reached"
+      ],
+      "definition": "The concrete thing you create or do in the world. The move, made real."
+    }
+  ]
+}

@@ -1,20 +1,34 @@
-"""Typed runs of Integrate, Accelerate, Hero Block and the upstream adjustment. No model calls.
+"""Typed runs of Integrate, Accelerate, Hero Block, the upstream adjustment and Implementation. No model calls.
 
 A run carries the five basic moves in order, so asking for either one always asks for the same set.
 Sources (council store records) are named on each type. Where a newer record supersedes one, update
 the constant and VERSION together.
 
 The mapping of each procedure's steps onto the five moves is a design choice made on 2026-12-24
-(Hero Block and the upstream adjustment: 2026-12-25), not a ruling.
+(Hero Block and the upstream adjustment: 2026-12-25), not a ruling. What each move makes is a ruling
+(basic-moves-outputs-ruling-001, 2026-12-26; the list is schemas/moves/move-outputs.json): a Grow Up makes a
+capability and builds happen in Show Up. Runs written before it kept their builds on `grow_up`. They still read back,
+unchanged, with `read_back(Model, data)`; a new run is refused that shape.
 """
 from __future__ import annotations
 
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 
 STRICT = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 Outcome = Literal["success", "partial", "fail", "held"]
+Run = TypeVar("Run", bound=BaseModel)
+READ_BACK = {"read_back": True}
+
+
+def read_back(model: type[Run], data: Any) -> Run:
+    """Read a run stored before 2026-12-26, whose builds sit on its Grow Up. For reading only: never for a new run."""
+    return model.model_validate(data, context=READ_BACK)
+
+
+def _reading_back(info: ValidationInfo) -> bool:
+    return bool(info.context and info.context.get("read_back"))
 
 
 class Receipt(BaseModel):
@@ -34,7 +48,7 @@ class Receipt(BaseModel):
 
 
 class Capacity(BaseModel):
-    """What a Grow Up grew. Without one, the build is work, not growth."""
+    """What a Grow Up makes. It is qualified once someone other than the grower has checked it."""
 
     model_config = STRICT
     name: str = Field(min_length=1)
@@ -45,10 +59,24 @@ class Capacity(BaseModel):
 
 
 class Grow(BaseModel):
+    """A capability, fed to a face. `built` holds the builds of runs written before 2026-12-26 and takes no new ones."""
+
     model_config = STRICT
-    built: tuple[str, ...] = Field(min_length=1)
-    receipt: Receipt
     capacity: Capacity | None = None
+    receipt: Receipt
+    built: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _a_capability(self, info: ValidationInfo) -> "Grow":
+        if _reading_back(info):
+            if not (self.capacity or self.built):
+                raise ValueError("an old grow_up names what it built or grew")
+            return self
+        if self.built:
+            raise ValueError("a build belongs to show_up (made); grow_up names a capacity")
+        if self.capacity is None:
+            raise ValueError("grow_up names the capacity it grew")
+        return self
 
     @property
     def is_growth(self) -> bool:
@@ -117,6 +145,7 @@ class IntegrateShow(BaseModel):
     model_config = STRICT
     level: Literal["composed", "enacted"]
     contribution: str = Field(min_length=1)
+    made: tuple[str, ...] = Field(default=(), description="what was composed, and where it is")
     stays_distinct: tuple[str, ...] = ()
     unresolved: tuple[str, ...] = ()
     order: tuple[str, ...] = Field(min_length=1, description="the work in order, each with why it sits there")
@@ -127,12 +156,13 @@ class IntegrateShow(BaseModel):
 
 
 class IntegrateRun(BaseModel):
-    VERSION: ClassVar[int] = 2
+    VERSION: ClassVar[int] = 3
     SOURCES: ClassVar[tuple[str, ...]] = (
         "rhizomia-sage-integrating-move-001",
         "rhizomia-integrating-practice-001",
         "accelerate-integrating-ancestor-milestones-ruling-001",
         "integrate-ends-wake-up-rounds-ruling-001",
+        "basic-moves-outputs-ruling-001",
     )
 
     model_config = STRICT
@@ -143,11 +173,14 @@ class IntegrateRun(BaseModel):
     show_up: IntegrateShow
 
     @model_validator(mode="after")
-    def _order(self) -> "IntegrateRun":
+    def _order(self, info: ValidationInfo) -> "IntegrateRun":
         if self.open_up.relationship and self.clean_up is None:
             raise ValueError("composing needs a clean_up that says what is preserved")
-        if self.open_up.leave_separate_because and self.grow_up:
+        built = self.show_up.made or (self.grow_up.built if self.grow_up else ())
+        if self.open_up.leave_separate_because and built:
             raise ValueError("strands left separate build nothing together")
+        if self.open_up.relationship and not built and not _reading_back(info):
+            raise ValueError("composing strands is a Show Up: show_up names what was composed (made)")
         return self
 
 
@@ -198,6 +231,7 @@ class AccelerateClean(BaseModel):
 class AccelerateShow(BaseModel):
     model_config = STRICT
     outcome: Outcome
+    made: tuple[str, ...] = Field(default=(), description="the slice built, and where it is")
     accepted: tuple[str, ...] = ()
     speedup_claim: str | None = None
     baseline: str | None = None
@@ -212,11 +246,12 @@ class AccelerateShow(BaseModel):
 
 
 class AccelerateRun(BaseModel):
-    VERSION: ClassVar[int] = 1
+    VERSION: ClassVar[int] = 2
     SOURCES: ClassVar[tuple[str, ...]] = (
         "accelerate-practice-003",
         "accelerate-integrating-ancestor-milestones-ruling-001",
         "campaign-milestone-accelerate-continuation-gate-001",
+        "basic-moves-outputs-ruling-001",
     )
 
     model_config = STRICT
@@ -227,17 +262,20 @@ class AccelerateRun(BaseModel):
     show_up: AccelerateShow
 
     @model_validator(mode="after")
-    def _order(self) -> "AccelerateRun":
+    def _order(self, info: ValidationInfo) -> "AccelerateRun":
+        built = self.show_up.made or (self.grow_up.built if self.grow_up else ())
         if self.open_up.decision == "hold":
-            if self.clean_up or self.grow_up or self.show_up.outcome != "held":
+            if self.clean_up or self.grow_up or built or self.show_up.outcome != "held":
                 raise ValueError("a hold builds nothing and ends held")
             return self
         if self.wake_up.held_by:
             raise ValueError("someone holds this constraint: hold, do not compete")
         if self.clean_up is None:
             raise ValueError("acting needs a clean_up with acceptance and instrument")
-        if self.grow_up and not self.clean_up.instrument_qualified:
+        if built and not self.clean_up.instrument_qualified:
             raise ValueError("qualify the instrument before building")
+        if self.show_up.outcome == "success" and not built and not _reading_back(info):
+            raise ValueError("a success names what it made (show_up.made)")
         return self
 
 
@@ -289,7 +327,7 @@ class HeroClean(BaseModel):
 
 
 class HeroGrow(BaseModel):
-    """Executed support. A proposal or an undelivered draft has no locator and does not count."""
+    """Support delivered, as runs before 2026-12-26 kept it. Delivery is now on the Show Up (`delivered_at`)."""
 
     model_config = STRICT
     delivered_at: str = Field(min_length=1, description="where the recipient can reach it")
@@ -301,6 +339,7 @@ class HeroShow(BaseModel):
 
     model_config = STRICT
     support_delivered: str = Field(min_length=1, description="what was delivered, or that space was made")
+    delivered_at: str | None = Field(default=None, min_length=1, description="where the recipient can reach it; a proposal or undelivered draft has none")
     observed_effect: Literal["pass", "fail", "unclear", "untested"]
     effect_evidence: tuple[str, ...] = ()
     pending_until: str | None = Field(default=None, description="what observation would settle the effect")
@@ -319,26 +358,31 @@ class HeroShow(BaseModel):
 
 
 class HeroBlockRun(BaseModel):
-    VERSION: ClassVar[int] = 1
+    VERSION: ClassVar[int] = 2
     SOURCES: ClassVar[tuple[str, ...]] = (
         "hero-block-practice-001",
         "farm-moves-6-hero-block-run-001",
         "hero-block-and-upstream-adjustment-callable-ruling-001",
         "weapon-bench-acceptance-001",
+        "basic-moves-outputs-ruling-001",
     )
 
     model_config = STRICT
     wake_up: HeroWake
     open_up: HeroOpen
     clean_up: HeroClean
-    grow_up: HeroGrow | None = None
+    grow_up: Grow | HeroGrow | None = None
     show_up: HeroShow
 
     @model_validator(mode="after")
-    def _order(self) -> "HeroBlockRun":
-        if self.open_up.choice == "contribute-support" and self.grow_up is None:
-            raise ValueError("an action taken names where it was delivered (grow_up)")
-        if self.open_up.choice == "make-deliberate-space" and self.grow_up:
+    def _order(self, info: ValidationInfo) -> "HeroBlockRun":
+        old = isinstance(self.grow_up, HeroGrow)
+        if old and not _reading_back(info):
+            raise ValueError("delivery is a Show Up: name it in show_up.delivered_at")
+        delivered = self.show_up.delivered_at or (old and self.grow_up.delivered_at)
+        if self.open_up.choice == "contribute-support" and not delivered:
+            raise ValueError("an action taken names where it was delivered (show_up.delivered_at)")
+        if self.open_up.choice == "make-deliberate-space" and delivered:
             raise ValueError("deliberate space delivers nothing")
         return self
 
@@ -418,8 +462,8 @@ class UpstreamShow(BaseModel):
 
 
 class UpstreamAdjustmentRun(BaseModel):
-    VERSION: ClassVar[int] = 1
-    SOURCES: ClassVar[tuple[str, ...]] = ("hero-block-and-upstream-adjustment-callable-ruling-001",)
+    VERSION: ClassVar[int] = 2
+    SOURCES: ClassVar[tuple[str, ...]] = ("hero-block-and-upstream-adjustment-callable-ruling-001", "basic-moves-outputs-ruling-001")
 
     model_config = STRICT
     wake_up: UpstreamWake
@@ -444,8 +488,160 @@ class UpstreamAdjustmentRun(BaseModel):
             if (found[line.id] == "new") != (line.state in HERE):
                 raise ValueError("every new item is fixed or ticketed in this call; none is left for later")
         acted = [line for line in self.show_up.lines if line.state in HERE]
-        if acted and self.grow_up is None:
-            raise ValueError("the items acted on have a grow_up that says what was built or posted")
-        if not acted and (self.grow_up or not self.show_up.nothing_new):
-            raise ValueError("with nothing new, the run says so and builds nothing")
+        # What was built or posted is each line's locator, on the Show Up. A Grow Up is there only when a capacity grew.
+        if not acted and not self.show_up.nothing_new:
+            raise ValueError("with nothing new, the run says so")
+        return self
+
+
+# ── Implementation: bounded production inside a Show Up ──────────────────────────────────────────────────────────────
+#
+# Not a sixth move. src/lib/work/implementation-run.ts holds the same shape for the lane checkpoint, which also checks a
+# run against what the server stored. Both sides pass backend/tests/test_contracts/fixtures/implementation_runs.json.
+
+BasicMove = Literal["wakeUp", "openUp", "cleanUp", "growUp", "showUp"]
+
+
+class ImplementationUsage(BaseModel):
+    """Usage, in the units the budget declares. The worker reports it; nothing here meters it."""
+
+    model_config = STRICT
+    seconds: int = Field(ge=0, strict=True)
+    compute_units: int = Field(ge=0, strict=True)
+    cost_minor: int = Field(ge=0, strict=True)
+
+
+class ImplementationBudget(ImplementationUsage):
+    max_rounds: int = Field(gt=0, strict=True)
+    compute_unit: str = Field(min_length=1)
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+
+
+class ImplementationTarget(BaseModel):
+    """The surface production may change: a repository, and files or folders in it (a folder ends with /)."""
+
+    model_config = STRICT
+    repo: str = Field(min_length=1)
+    paths: tuple[str, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _plain_paths(self) -> "ImplementationTarget":
+        if not all(_plain(p) for p in self.paths):
+            raise ValueError("a target path is relative to the repository and has no . or .. part")
+        return self
+
+    def holds(self, path: str) -> bool:
+        return _plain(path) and any(path == p or path.startswith(p if p.endswith("/") else f"{p}/") for p in self.paths)
+
+
+def _plain(path: str) -> bool:
+    parts = path.removesuffix("/").split("/")
+    return "\\" not in path and all(part not in ("", ".", "..") for part in parts)
+
+
+class ImplementationAction(BaseModel):
+    """A child basic move that was played, never one proposed. `receipt_id` is its log_move record."""
+
+    model_config = STRICT
+    move: BasicMove
+    receipt_id: str = Field(min_length=1)
+    receipt: Receipt
+
+    @model_validator(mode="after")
+    def _evidence(self) -> "ImplementationAction":
+        if not self.receipt.refs:
+            raise ValueError("each executed action needs evidence")
+        return self
+
+
+class ImplementationRound(BaseModel):
+    """One production iteration: the artifact changed, on the target, by an aligned action. Not a message or a plan."""
+
+    model_config = STRICT
+    before: str = Field(min_length=1)
+    after: str = Field(min_length=1)
+    touched: tuple[str, ...] = Field(min_length=1)
+    actions: tuple[ImplementationAction, ...] = Field(min_length=1)
+    usage: ImplementationUsage
+
+    @model_validator(mode="after")
+    def _produced(self) -> "ImplementationRound":
+        if self.before == self.after:
+            raise ValueError("a round that left the artifact as it was is not a production round")
+        if not any(a.move == "showUp" for a in self.actions):
+            raise ValueError("production is a Show Up: the round has a showUp action")
+        return self
+
+
+class ImplementationRun(BaseModel):
+    """Bounded, recursive production within a Show Up. It ends by returning to its parent, never by accepting itself."""
+
+    VERSION: ClassVar[int] = 1
+    SOURCES: ClassVar[tuple[str, ...]] = (
+        "rhizomia-implementation-practice-002",
+        "rhizomia-qualifying-practice-001",
+        "implement-show-up-placement-ratchet-001",
+        "implement-show-up-pydantic-candidate-001",
+    )
+
+    model_config = STRICT
+    parent_move: Literal["showUp"]
+    parent_ticket: str = Field(min_length=1)
+    parent_target: str = Field(min_length=1, description="the parent quest or milestone")
+    desired_creation: str = Field(min_length=1)
+    acceptance: tuple[str, ...] = Field(min_length=1)
+    residual: str = Field(min_length=1)
+    trigger: Literal["creation-aligned-action", "implementation-request", "qualification-residual"]
+    qualification_receipt: str | None = Field(default=None, min_length=1, description="the Qualifying receipt that returned the residual")
+    authority: tuple[str, ...] = Field(min_length=1)
+    target: ImplementationTarget
+    inherited_capacity: tuple[str, ...] = ()
+    initial_checkpoint: str = Field(min_length=1)
+    budget: ImplementationBudget
+    previous_run_receipt: str | None = Field(default=None, min_length=1)
+    prior_rounds: tuple[ImplementationRound, ...] = ()
+    rounds: tuple[ImplementationRound, ...] = ()
+    exit: Literal["ready-for-qualification", "obstructed", "scope-changed", "budget-exhausted"]
+    exit_detail: str = Field(min_length=1)
+    exit_evidence: tuple[str, ...] = Field(min_length=1)
+    next_round_estimate: ImplementationUsage | None = None
+
+    @model_validator(mode="after")
+    def _bounded_history(self) -> "ImplementationRun":
+        if (self.trigger == "qualification-residual") != bool(self.qualification_receipt):
+            raise ValueError("a qualification residual names its qualification_receipt, and nothing else does")
+        if self.prior_rounds and not self.previous_run_receipt:
+            raise ValueError("inherited rounds name the run they came from (previous_run_receipt)")
+        history = self.prior_rounds + self.rounds
+        if len(history) > self.budget.max_rounds:
+            raise ValueError("production round budget exceeded")
+        dimensions = ("seconds", "compute_units", "cost_minor")
+        used = {key: sum(getattr(r.usage, key) for r in history) for key in dimensions}
+        if any(used[key] > getattr(self.budget, key) for key in dimensions):
+            raise ValueError("resource budget exceeded")
+        checkpoint = self.initial_checkpoint
+        receipts: set[str] = set()
+        for done in history:
+            if done.before != checkpoint:
+                raise ValueError("checkpoint history is discontinuous")
+            checkpoint = done.after
+            if not all(self.target.holds(p) for p in done.touched):
+                raise ValueError("a round touched a path outside the target")
+            for action in done.actions:
+                if action.receipt_id in receipts:
+                    raise ValueError("executed action receipt repeated")
+                receipts.add(action.receipt_id)
+        if self.exit == "ready-for-qualification":
+            if not self.rounds:
+                raise ValueError("production readiness requires a new executed round")
+            last = [a for a in self.rounds[-1].actions if a.move == "showUp"][-1]
+            if last.receipt.outcome != "success":
+                raise ValueError("production readiness requires the last showUp to have succeeded")
+        if self.exit == "budget-exhausted":
+            capped = len(history) == self.budget.max_rounds
+            overrun = self.next_round_estimate is not None and any(
+                used[key] + getattr(self.next_round_estimate, key) > getattr(self.budget, key) for key in dimensions
+            )
+            if not (capped or overrun):
+                raise ValueError("budget exhaustion requires a reached cap or next-round overrun")
         return self

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { POST as postHandler, GET as getHandler, DELETE as deleteHandler, OPTIONS as optionsHandler } from '@/lib/mcp/council-route-api'
-import { postWithPlayCard } from '@/lib/mcp/play-card-server'
 import { authenticate } from '@/lib/mcp/council-route-core-a'
 import { callInvestChargeTool } from '@/lib/mcp/invest-charge'
+import { callOpenCampaignTool } from '@/lib/mcp/open-campaign'
 import { db } from '@/lib/db'
 import { recordArgs, wakeUpCiteErrors } from '@/lib/board/move-log'
 import { parseMoveRecord } from '@/lib/board/move-rules'
@@ -28,13 +28,13 @@ export async function POST(req: NextRequest) {
     body = typeof req.clone === 'function' ? await req.clone().json() : await req.json()
   } catch { body = null }
   const params = body && typeof body.params === 'object' && body.params !== null ? body.params as Record<string, unknown> : null
-  if (body && body.method === 'tools/call' && params && params.name === 'invest_charge') {
+  if (body && body.method === 'tools/call' && params && (params.name === 'invest_charge' || params.name === 'open_campaign')) {
     const id = typeof body.id === 'string' || typeof body.id === 'number' ? body.id : null
     const who = await authenticate(req)
     if (who instanceof NextResponse) return who
     const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
       ? params.arguments as Record<string, unknown> : {}
-    const result = await callInvestChargeTool(args, who)
+    const result = await (params.name === 'open_campaign' ? callOpenCampaignTool : callInvestChargeTool)(args, who)
     return NextResponse.json({ jsonrpc: '2.0', id, result: { content: result.content, isError: result.isError } })
   }
   if (body && body.method === 'tools/call' && params && params.name === 'log_move') {
@@ -52,7 +52,9 @@ export async function POST(req: NextRequest) {
       }
     }
     const agentName = typeof args.agent === 'string' ? args.agent.trim() : ''
-    if (agentName) {
+    // An interview Open Up carries no pendingAward; adding the agent id there would trip the interview route's
+    // no-award check. The agent string still names the mover in the record.
+    if (agentName && args.interview === undefined) {
       try {
         const agentPlayer = await getOrCreateAgentPlayer(agentName, db as never)
         const nextBody = JSON.parse(JSON.stringify(body)) as Record<string, any>
@@ -64,11 +66,11 @@ export async function POST(req: NextRequest) {
           },
         }
         const nextReq = new NextRequest(req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(nextBody) })
-        return postWithPlayCard(nextReq, postHandler)
+        return postHandler(nextReq)
       } catch { /* if no agent player can be resolved, the move continues as before */ }
     }
   }
-  return postWithPlayCard(req, postHandler)
+  return postHandler(req)
 }
 
 export function GET() {
