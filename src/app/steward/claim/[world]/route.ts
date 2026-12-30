@@ -28,7 +28,9 @@ function page(status: number, title: string, body: string): Response {
     + `display:grid;place-items:center;min-height:100vh}main{max-width:30rem}h1{font-size:1.3rem}`
     + `button,.btn{font:inherit;display:inline-block;padding:.6em 1.2em;border-radius:6px;border:1px solid #888;background:#eee;color:#111;margin:.3em .6em .3em 0;cursor:pointer;text-decoration:none}`
     + `.btn.no{background:none;color:#eee}a{color:#c4b5fd}</style></head><body><main>${body}</main></body></html>`
-  return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' } })
+  // strict-origin, never no-referrer: under no-referrer Chrome posts the claim form with `Origin: null`, which the
+  // origin check below refuses, so nobody could take a world. strict-origin still keeps the token out of any Referer.
+  return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin' } })
 }
 
 const WHY: Record<string, string> = {
