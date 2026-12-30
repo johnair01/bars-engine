@@ -1090,21 +1090,12 @@ export const TOOLS = [
   },
   {
     name: 'test_player',
-    description: 'Owner only: a test player with no password. spawn; call: a tool as it (newcomer grant); link: one-use browser sign-in; list.',
+    description: 'Owner only: no-password test player: spawn, call (as newcomer), link, list.',
     inputSchema: {
       type: 'object',
-      properties: {
-        action: { type: 'string', enum: ['list', 'spawn', 'call', 'link'] },
-        player: { type: 'string', description: 'The test player, as spawn answered.' },
-        name: { type: 'string', description: 'spawn: a name to show in the game.' },
-        tool: { type: 'string', description: 'call: the board tool, e.g. orientation_status.' },
-        args: { type: 'object', description: 'call: that tool\'s arguments.' },
-        minutes: { type: 'number', description: 'link: minutes it stays open (5 to 1440, default 60).' },
-        landing: { type: 'string', description: 'link: a path on this site (default /board/creations/commons).' },
-      },
+      properties: { action: { type: 'string' }, player: { type: 'string' }, tool: { type: 'string' }, args: { type: 'object' }, landing: { type: 'string' } },
       required: ['action'],
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
     name: 'read_live_file',
