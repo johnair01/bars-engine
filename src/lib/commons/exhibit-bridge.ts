@@ -29,8 +29,8 @@ export function parseExhibitRequest(data: unknown): { id: string; method: 'GET' 
     return { id: d.id, method: 'POST', body: { do: 'item', kind, title, sourceBarId, workshop, note } }
   }
   if (d.do === 'walk') {
-    const { stage, goal, bar, tend, changed, asset } = d
-    return { id: d.id, method: 'POST', body: { do: 'walk', stage, goal, bar, tend, changed, asset } }
+    const { stage, goal, bar, tend, changed, asset, facts } = d
+    return { id: d.id, method: 'POST', body: { do: 'walk', stage, goal, bar, tend, changed, asset, facts } }
   }
   return null
 }

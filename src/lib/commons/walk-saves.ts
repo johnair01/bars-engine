@@ -29,6 +29,8 @@ export type WalkInput = {
     tend?: string
     changed?: string
     asset?: { title?: string; form?: string; formName?: string }
+    /** Progress in every quest of the commons walk: flat facts such as done.q-clear or polarity. */
+    facts?: unknown
 }
 export type WalkState = {
     stage: WalkStage
@@ -37,15 +39,31 @@ export type WalkState = {
     tend: string
     changed: string
     asset: { title: string; form: string } | null
+    facts: Record<string, string | number>
 }
 export type WalkResult = { ok: true; created: boolean; barId: string; assetId: string | null; walk: WalkState; minted: 0 }
 export type WalkRefusal = { status: 400; error: string }
+
+export const MAX_FACTS = 300
+/** Keep only flat facts: a short key of letters, digits and . _ : - with a number or a short text. Anything else is dropped. */
+export function cleanFacts(raw: unknown): Record<string, string | number> {
+    const out: Record<string, string | number> = {}
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        if (Object.keys(out).length >= MAX_FACTS) break
+        if (!/^[a-z0-9][a-z0-9._:-]{0,59}$/i.test(k)) continue
+        if (typeof v === 'number' && Number.isFinite(v)) out[k] = v
+        else if (typeof v === 'boolean') out[k] = v ? 1 : 0
+        else if (typeof v === 'string') out[k] = v.slice(0, 200)
+    }
+    return out
+}
 
 const clean = (s: unknown, max: number): string => (typeof s === 'string' ? s.trim().slice(0, max) : '')
 const rank = (s: string) => WALK_STAGES.indexOf(s as WalkStage)
 
 /** Validate what a walk sent. The answer, its goal and a known stage are required; everything else is optional. */
-export function checkWalk(input: WalkInput): WalkRefusal | { stage: WalkStage; goal: string; bar: string; tend: string; changed: string; asset: { title: string; form: string } | null } {
+export function checkWalk(input: WalkInput): WalkRefusal | { stage: WalkStage; goal: string; bar: string; tend: string; changed: string; asset: { title: string; form: string } | null; facts: Record<string, string | number> } {
     const stage = input.stage ?? ''
     if (rank(stage) < 0) return { status: 400, error: `stage must be one of ${WALK_STAGES.join(', ')}.` }
     const bar = clean(input.bar, 300)
@@ -58,7 +76,7 @@ export function checkWalk(input: WalkInput): WalkRefusal | { stage: WalkStage; g
     const form = (WALK_FORMS as readonly string[]).includes(input.asset?.form ?? '') ? (input.asset!.form as string) : ''
     if (rank(stage) >= rank('tended') && !tend) return { status: 400, error: 'Tending needs the one small step you named.' }
     if (rank(stage) >= rank('made') && (!title || !form)) return { status: 400, error: 'A made asset needs a name and a shape.' }
-    return { stage: stage as WalkStage, goal, bar, tend, changed, asset: title && form ? { title, form } : null }
+    return { stage: stage as WalkStage, goal, bar, tend, changed, asset: title && form ? { title, form } : null, facts: cleanFacts(input.facts) }
 }
 
 const parse = (s: string | null): Partial<WalkState> => { try { return JSON.parse(s ?? '{}') as Partial<WalkState> } catch { return {} } }
@@ -112,6 +130,8 @@ export async function saveWalk(tx: Tx, playerId: string, raw: WalkInput): Promis
         tend: prior.tend || v.tend,
         changed: prior.changed || v.changed,
         asset: prior.asset ?? v.asset,
+        // Facts only grow: what was saved stays unless the same key is sent again.
+        facts: { ...(prior.facts ?? {}), ...v.facts },
     }
     await tx.asset.update({ where: { id: walkAsset.id }, data: { metadataJson: JSON.stringify({ ...walk, savedAt: new Date().toISOString() }) } })
 
@@ -147,5 +167,5 @@ export async function readWalk(tx: Tx, playerId: string): Promise<(WalkState & {
     if (!a) return null
     const m = parse(a.metadataJson)
     if (!m.bar || rank(m.stage ?? '') < 0) return null
-    return { barId: claim.barId, stage: m.stage as WalkStage, goal: m.goal ?? '', bar: m.bar, tend: m.tend ?? '', changed: m.changed ?? '', asset: m.asset ?? null }
+    return { barId: claim.barId, stage: m.stage as WalkStage, goal: m.goal ?? '', bar: m.bar, tend: m.tend ?? '', changed: m.changed ?? '', asset: m.asset ?? null, facts: m.facts ?? {} }
 }

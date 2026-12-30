@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkWalk, readWalk, saveWalk } from '../walk-saves'
+import { checkWalk, cleanFacts, readWalk, saveWalk } from '../walk-saves'
 import type { Tx } from '@/lib/economy/bar-mint'
 
 type Row = Record<string, unknown>
@@ -43,6 +43,14 @@ describe('first-hour walk save', () => {
         expect(r).toMatchObject({ ok: true, created: true, minted: 0, assetId: null })
         expect(w.bars).toHaveLength(1)
         expect(w.bars[0]).toMatchObject({ creatorId: 'p1', visibility: 'private', reward: 0 })
+    })
+    it('keeps flat facts for every quest, drops anything else, and only adds to them', async () => {
+        expect(cleanFacts({ 'done.q-clear': 1, polarity: 'downward', bad: { a: 1 }, 'x y': 1, t: true, list: [1] })).toEqual({ 'done.q-clear': 1, polarity: 'downward', t: 1 })
+        const w = world()
+        await saveWalk(w.tx, 'p1', { stage: 'bar', ...base, facts: { 'done.q-clear': 1, polarity: 'downward' } })
+        const next = await saveWalk(w.tx, 'p1', { stage: 'bar', ...base, facts: { 'done.q-record': 1, polarity: 'recovering' } })
+        expect(next).toMatchObject({ ok: true, walk: { facts: { 'done.q-clear': 1, 'done.q-record': 1, polarity: 'recovering' } } })
+        expect((await readWalk(w.tx, 'p1'))?.facts).toMatchObject({ 'done.q-clear': 1, polarity: 'recovering' })
     })
     it('moves forward only, and the same save twice changes nothing', async () => {
         const w = world()
