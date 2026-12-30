@@ -11,7 +11,8 @@ import { continueAfterReceipt } from './continuation'
 import { vestOnCompletion, ticketEvent } from '@/lib/board/vesting'
 import { invalidLaneBoundary, notFoundBoundary, recoveryRecord, stoppedByLimit, ticketBoundary, withRecovery,
   type BoundaryCause, type RecoveryRecord, type TicketBoundary } from './recovery'
-import { bareTicket, dryLanes, evidenceOf, qualificationRefusal, qualificationSnapshot, verdictOn, type Db, type Obligation } from './queue-shared'
+import { contractOf, lanesForContract } from './contract'
+import { bareTicket, dryLanes, evidenceOf, NO_ELIGIBLE_LANE, qualificationRefusal, qualificationSnapshot, verdictOn, type Db, type Obligation } from './queue-shared'
 import { writeEdges, writeTicketEdges } from '@/lib/board/edges-write'
 import { readQualification, receiptKey, settleQualification } from '../../../scripts/box/capability-routing.mjs'
 
@@ -179,13 +180,39 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
     ? { ...(moved as object), waits: { ...(cause.nodes.length ? { on: cause.nodes } : {}), ...(cause.reason ? { holdReason: cause.reason } : {}), by, at: now.toISOString() } } : moved
   // Calrunian receives work only when named alone (routeLane's solo rule), so a steer to it makes it the only lane.
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
-    ? { state: 'held', claimedBy: null, leaseUntil: null, basis: basis as Prisma.InputJsonValue }
+    ? { state: 'held', claimedBy: null, leaseUntil: null, ...(cause && t.result === NO_ELIGIBLE_LANE ? { result: null } : {}), basis: basis as Prisma.InputJsonValue }
     : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE || to === CHATGPT_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null,
-        basis: basis as Prisma.InputJsonValue, ...(recovery ? { attempts: 0, result: null } : {}) }
+        basis: basis as Prisma.InputJsonValue, ...(recovery ? { attempts: 0, result: null } : t.result === NO_ELIGIBLE_LANE ? { result: null } : {}) }
   const ticket = await db.workTicket.update({ where: { id }, data })
   if (to === 'hold' && cause) await linkBlockers(db, id, cause.nodes)
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
   return { ok: true as const, ticket, recovery, boundary: ticketBoundary(ticket, { now, dry }) }
+}
+
+/** Tickets returned in one pass, so a lamp that relights over a long pile does not wake a crowd of workers at once. */
+export const UNLIT_PER_PASS = 10
+/**
+ * Return the tickets that pushTicket held because every lamp in their order was out, once one of those lamps is lit
+ * (ticket cmyagoc5v0aif2jy8r8zzxcir: 39 of them sat held for two weeks after the lamp came back on). Each goes through
+ * steerTicket, so every other gate still speaks. One that was since pointed at a ticket or a question waits for that, and
+ * only loses the old line.
+ */
+export async function returnUnlit(db: Db, now = new Date()): Promise<number> {
+  const resting = await db.workTicket.findMany({ where: { state: 'held', lane: { not: EXECUTION_LANE }, result: NO_ELIGIBLE_LANE },
+    orderBy: { createdAt: 'asc' }, take: 100, select: { id: true, lanes: true, basis: true, brief: true } })
+  if (!resting.length) return 0
+  const has = (t: { basis: unknown }, k: string) => !!(t.basis as Record<string, unknown> | null)?.[k]
+  const pointed = resting.filter(t => has(t, 'waits')).map(t => t.id)
+  if (pointed.length) await db.workTicket.updateMany({ where: { id: { in: pointed }, state: 'held', result: NO_ELIGIBLE_LANE }, data: { result: null } })
+  const dry = await dryLanes(db, now)
+  let back = 0
+  for (const t of resting) {
+    if (back >= UNLIT_PER_PASS) break
+    if (has(t, 'waits') || has(t, 'hold')) continue
+    const lane = lanesForContract(t.lanes, contractOf(t.basis, t.brief)).find(l => isLane(l) && !dry.has(l))
+    if (lane && (await steerTicket(db, t.id, lane, 'lamp-lit', now)).ok) back++
+  }
+  return back
 }
 
 /** Why a named claim returned nothing, in the same boundary contract as steer and read. */

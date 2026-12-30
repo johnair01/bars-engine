@@ -19,6 +19,9 @@ function world(tickets: Record<string, any>[], dry: string[] = []) {
   const touch = (t: Record<string, any>, data: object) => Object.assign(t, data, { updatedAt: new Date(++clock) })
   const pick = (w: Record<string, any>) => tickets.find(t => (w.id && t.id === w.id) || (w.sourceKey && t.sourceKey === w.sourceKey)) ?? null
   const db = {
+    // readWaiters: the tickets that wait on anything or already carry an answer.
+    $queryRaw: async () => tickets.filter(t => t.basis?.waits?.on || t.basis?.carried)
+      .map(t => ({ id: t.id, state: t.state, on: t.basis.waits?.on ?? null, carried: t.basis.carried ?? null })),
     boardSave: {
       findMany: async ({ where }: any) => [...saves].reverse().filter(s => (where.collection.in ?? [where.collection]).includes(s.collection)
         && (!where.docId || where.docId.in.includes(s.docId))),
@@ -67,9 +70,10 @@ describe('one answer, one ticket', () => {
     expect(w.tickets[0].brief).toMatch(/^Read the batch\.[\s\S]*Ship all five[\s\S]*Merge #1 to #5\./)
     expect(w.tickets[0].basis).toMatchObject({ rows: ['ship-batch-3'], carried: [{ answer: 'A' }] })
   })
-  it('leaves a ticket that only waits on the question held', async () => {
+  it('leaves a ticket that only waits on the question held, and writes his answer on it', async () => {
     await answer({ choice: 'A' })
-    expect(w.tickets[1].state).toBe('held')
+    expect(w.tickets[1]).toMatchObject({ state: 'held', basis: { carried: [{ answer: 'A' }] } })
+    expect(w.tickets[1].brief).toMatch(/Ship all five/)
   })
   it('adds nothing on a second save or on the hourly sweep, open or shipped', async () => {
     await answer({ choice: 'A' }); await answer({ choice: 'A' })
@@ -124,5 +128,68 @@ describe('one answer, one ticket', () => {
     expect(await answer({ choice: 'B' }, 'door-1')).toBeNull()
     expect(ticketFromAnswer('council', 'questions', 'door-1', { choice: 'A' }, row({ carrier: 'the batch' }) as never)).not.toHaveProperty('carrier')
     expect(await fileAnswer(w.db, ticketFromAnswer('council', 'questions', 'door-1', { choice: 'A' }, row({ carrier: undefined }) as never)!)).toMatchObject({ created: false })
+  })
+})
+
+// 2026-12-30, ticket cmyagoc5v0aif2jy8r8zzxcir: a question that named no carrier left the tickets that waited on it held for good.
+describe('an answer reaches the tickets that wait on a question with no carrier', () => {
+  const Q = 'crop-review'
+  const waits = (id: string, over = {}) => batch({ id, sourceKey: `mcp/${id}`, title: id, brief: `Brief of ${id}.`, basis: { rows: [], waits: { on: [`row:${Q}`] } }, ...over })
+  const plain = (over = {}) => ({ kind: 'questions', q: 'Go on?', options: [{ v: 'go', label: 'Yes. Go on.', c: 'Claude carries on with it.' }, { v: 'not-yet', label: 'Not yet.', c: 'It waits.' }], ...over })
+  const start = (tickets: Record<string, any>[], r: object = plain(), dry: string[] = []) => { w = world(tickets, dry); ask(r, Q) }
+  const say = (doc: Record<string, unknown>) => answer(doc, Q)
+
+  it('gives the answer to the one that waits, readies it and files nothing beside it', async () => {
+    start([waits('cmwaiterone00000000001')])
+    expect(await say({ choice: 'go' })).toMatchObject({ id: 'cmwaiterone00000000001', state: 'ready', created: false })
+    expect(w.tickets).toHaveLength(1)
+    expect(w.tickets[0].brief).toMatch(/^Brief of cmwaiterone00000000001\.[\s\S]*Yes\. Go on\./)
+  })
+  it('readies every one that waits, and a second save or a sweep files nothing', async () => {
+    start([waits('cmwaiterone00000000001'), waits('cmwaitertwo00000000002')])
+    await say({ choice: 'go' }); await say({ choice: 'go' })
+    expect(await sweepTickets(w.db)).toMatchObject({ created: 0 })
+    for (const t of w.tickets) t.state = 'done'
+    expect(await sweepTickets(w.db)).toMatchObject({ created: 0 })
+    expect(w.tickets).toHaveLength(2)
+    expect(w.tickets.every(t => t.basis.carried.length === 1)).toBe(true)
+    expect((await unworkedRead(w.db, 0) as { unworked: unknown[] }).unworked).toEqual([])
+  })
+  it('readies them on a plain yes that asks for no build', async () => {
+    start([waits('cmwaiterone00000000001')], plain({ look: true, options: [{ v: 'A', label: 'Yes, keep it' }] }))
+    expect(await say({ choice: 'A' })).toMatchObject({ id: 'cmwaiterone00000000001', state: 'ready' })
+    expect(w.tickets).toHaveLength(1)
+  })
+  it('keeps one held on a not yet, with the answer on it, and wakes it when he wrote a note', async () => {
+    start([waits('cmwaiterone00000000001')])
+    await say({ choice: 'not-yet' })
+    expect(w.tickets).toHaveLength(1)
+    expect(w.tickets[0]).toMatchObject({ state: 'held', basis: { carried: [{ label: 'Not yet.' }] } })
+    await say({ choice: 'not-yet', steer: 'Players walk around the gate' })
+    expect(w.tickets[0].state).toBe('ready')
+    expect(w.tickets[0].brief).toMatch(/Players walk around the gate/)
+  })
+  it('keeps one held while another of its questions is open', async () => {
+    start([waits('cmwaiterone00000000001', { basis: { rows: [], waits: { on: [`row:${Q}`, 'row:other'] } } })])
+    await say({ choice: 'go' })
+    expect(w.tickets[0].state).toBe('held')
+    ask(plain(), 'other')
+    await answer({ choice: 'go' }, 'other')
+    expect(w.tickets[0].state).toBe('ready')
+  })
+  it('files the work once when the answer brings its own and several wait, and tells the others', async () => {
+    start([waits('cmwaiterone00000000001'), waits('cmwaitertwo00000000002')], plain({ then: 'Publish the page.' }))
+    expect(await say({ choice: 'go' })).toMatchObject({ created: true })
+    expect(claimable(w.tickets)).toHaveLength(1)
+    expect(w.tickets.filter(t => t.basis.carried).map(t => t.state)).toEqual(['held', 'held'])
+  })
+  it('reads who waits from the queue, never from the posted row', async () => {
+    start([batch({ id: 'cmstranger000000000001', basis: { rows: [] } })], plain({ waiters: [{ id: 'cmstranger000000000001', open: true, keys: [] }] }))
+    expect(await say({ choice: 'go' })).toMatchObject({ created: true })
+    expect(w.tickets[0]).toMatchObject({ state: 'held', brief: 'Read the batch.' })
+  })
+  it('files a ticket when the one that waits rests where no lamp is lit', async () => {
+    start([waits('cmwaiterone00000000001')], plain(), ['claude'])
+    expect(await say({ choice: 'go' })).toMatchObject({ created: true })
   })
 })

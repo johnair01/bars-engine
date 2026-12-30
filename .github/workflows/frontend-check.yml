@@ -57,7 +57,7 @@ jobs:
       - name: Work queue claims, releases and lapses on PostgreSQL
         env:
           WORK_LOOP_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
-        run: npx vitest run --maxWorkers=1 src/lib/work/__tests__/finished-rounds.test.ts src/lib/work/__tests__/loop.test.ts src/lib/work/__tests__/claim-cap.test.ts src/lib/work/__tests__/queue.test.ts
+        run: npx vitest run --maxWorkers=1 src/lib/work/__tests__/finished-rounds.test.ts src/lib/work/__tests__/hold-lets-go.test.ts src/lib/work/__tests__/loop.test.ts src/lib/work/__tests__/claim-cap.test.ts src/lib/work/__tests__/queue.test.ts
 
       # whats_next read every open ticket's whole history and failed at 7.06 MB (2026-12-30). A new read of a growing table
       # that loads whole rows or history with no bound fails here; the reads already there are a list that may only shrink.
