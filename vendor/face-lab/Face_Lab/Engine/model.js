@@ -14,10 +14,10 @@ function SurfaceLab(prior) {
   socket:.091,orbitZ:0,lidAngle:10.46,irisW:.374,aspect:1.273,irisDX:-.028,irisDY:.033,
   yawI:13.55,leanI:10.9,bowl:.025,ratio:1.25,inset:.079,basin:.153,pupil:.37,turn:0,
   taper:.319,chinEase:0,orbitTurn:0,arcMix:0,arcSoft:.335,wingW:1,wingY:.045,inkOuter:1,wingSplit:.18}
- const bounds={height:[.71,1.40],jaw:[2.85,7.5],cheek:[-.051,.058],cheekY:[.325,.488],temple:[.87,1.13],
-  noseAt:[.16,.405],nose:[.115,.30],bridge:[.62,1.54],mouthAt:[.50,.76],mouth:[.125,.54],smile:[-.035,.084],lip:[0,.025],
+ const bounds={height:[.71,1.80],jaw:[2.85,7.5],cheek:[-.051,.058],cheekY:[.325,.488],temple:[.87,1.13],
+  noseAt:[.16,.405],nose:[.115,.30],bridge:[.62,1.54],mouthAt:[.50,.76],mouth:[.125,.72],smile:[-.035,.084],lip:[0,.025],
   eyeX:[.397,.655],eyeW:[.23,.752],eyeH:[.074,.548],slant:[-.275,.275],corner:[-.12,.128],blink:[0,.98],arch:[-.33,.33],
-  sharpen:[0,.62],browY:[.246,.725],browTilt:[-.19,.275],browArch:[.002,.117],lash:[.009,.085],
+  sharpen:[0,.62],browY:[.16,.725],browTilt:[-.19,.275],browArch:[.002,.117],lash:[.009,.085],
   socket:[.045,.14],orbitZ:[-.078,.078],lidAngle:[0,20],irisW:[.135,.523],aspect:[.84,1.59],irisDX:[-.115,.073],
   irisDY:[-.066,.111],yawI:[0,24],leanI:[-3,20],bowl:[0,.054],ratio:[.60,1.85],
   inset:[.041,.137],basin:[.065,.28],pupil:[.14,.58],turn:[-.044,.058],

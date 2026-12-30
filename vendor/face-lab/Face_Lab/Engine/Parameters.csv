@@ -1,5 +1,5 @@
 parameter,label_en,unit,min,default,max
-height,Eye to chin,W,0.71,1.05,1.4
+height,Eye to chin,W,0.71,1.05,1.8
 jaw,Jaw roundness,index,2.85,5,7.5
 cheek,Cheek shift,W,-0.051,0,0.058
 cheekY,Cheek peak,H,0.325,0.395,0.488
@@ -8,7 +8,7 @@ noseAt,Tip position,H,0.16,0.28,0.405
 nose,Nose projection,W,0.115,0.231,0.3
 bridge,Bridge width,×,0.62,1,1.54
 mouthAt,Lip position,H,0.5,0.635,0.76
-mouth,Mouth width,W,0.125,0.252,0.54
+mouth,Mouth width,W,0.125,0.252,0.72
 smile,Corner height,W,-0.035,0.027,0.084
 lip,Lip volume,W,0,0.007,0.025
 eyeX,Eye center,W,0.397,0.545,0.655
@@ -19,7 +19,7 @@ corner,End height,W,-0.12,0.041,0.128
 blink,Blink,fraction,0,0,0.98
 arch,Curve bias,index,-0.33,0.05,0.33
 sharpen,End taper,index,0,0.2,0.62
-browY,Brow height,W,0.246,0.368,0.725
+browY,Brow height,W,0.16,0.368,0.725
 browTilt,Brow tilt,W,-0.19,0.008,0.275
 browArch,Brow arch,W,0.002,0.059,0.117
 lash,Lash thickness,W,0.009,0.037,0.085

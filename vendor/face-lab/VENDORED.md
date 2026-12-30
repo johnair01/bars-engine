@@ -22,7 +22,17 @@ The three folders stay siblings because the checks reach each other by those pat
 
 ## Changes to the source
 
-None. Every copied file is byte for byte the source file.
+Three range limits are wider, because a Calrunian adult face sits past the source's ranges (Wendell, 2026-12-30:
+"Update or vendor a version of facelab with the limits we need"). Every other file is byte for byte the source file.
+
+| Control | Source range | Our range | GC-01 solves at |
+| --- | --- | --- | --- |
+| `height` (eye to chin) | 0.71 to 1.40 | 0.71 to 1.80 | 1.458 |
+| `mouth` (width) | 0.125 to 0.54 | 0.125 to 0.72 | 0.627 |
+| `browY` (brow height) | 0.246 to 0.725 | 0.16 to 0.725 | 0.198 |
+
+The edits are in `Face_Lab/Engine/model.js` (`bounds`) and `Face_Lab/Engine/Parameters.csv`. A value inside the old
+range solves as it did before. Keep these three edits when copying a newer source commit.
 
 ## Run
 
