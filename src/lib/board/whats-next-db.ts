@@ -1,8 +1,8 @@
 /** @file Reads the one snapshot whats-next.ts answers from. Read only. */
 import type { PrismaClient } from '@prisma/client'
-import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { openLoops } from '@/lib/work/loop-position'
 import { cleanContract } from '@/lib/work/contract'
+import { readGoals, readOpenTickets } from '@/lib/work/ticket-read'
 import { diagnose, MAX_READ } from './doctor'
 import { decisionQueue } from './look-app/look'
 import { MAX_PULLS, readPulls, type ReadPulls } from './pr-state'
@@ -11,7 +11,6 @@ import { readShipQueue, type ReadQueue } from './ship-queue-read'
 import { namedPulls, ownPulls, waitedPulls, whatsNext, type NextAnswer } from './whats-next'
 
 const BOARD = 'council'
-type Basis = { hold?: { reason?: unknown } | null; contract?: unknown }
 
 /** Yesterday and today (UTC), from the move and award records saved since yesterday began. */
 async function readRates(db: PrismaClient, now = new Date()): Promise<DayRate[]> {
@@ -63,16 +62,15 @@ export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?
   const lane = opts.lane || 'claude'
   const [loops, rows, edges, report, queue, rates] = await Promise.all([
     opts.by ? openLoops(db, opts.by) : Promise.resolve([]),
-    db.workTicket.findMany({ where: { state: { in: ['ready', 'held'] }, lane: { not: EXECUTION_LANE } },
-      select: { id: true, title: true, state: true, lane: true, result: true, basis: true }, orderBy: { createdAt: 'asc' }, take: MAX_READ }),
+    // Only the fields the answer ranks on, in pages: the whole basis of every open ticket passed 5 MB (2026-12-30, P6009).
+    readOpenTickets(db, { states: ['ready', 'held'], max: MAX_READ }),
     db.boardEdge.findMany({ where: { board: BOARD, kind: 'blocks', retiredAt: null }, select: { fromNode: true, toNode: true }, take: MAX_READ }),
     diagnose(db),
     decisionQueue({ limit: 1 }),
     readRates(db),
   ])
-  const goalOf = async (ids: string[]) => new Set((ids.length
-    ? await db.workTicket.findMany({ where: { id: { in: ids } }, select: { id: true, basis: true } }) : [])
-    .filter(t => cleanContract((t.basis as Basis | null)?.contract).goal).map(t => t.id))
+  const goalOf = async (ids: string[]) => new Set([...(await readGoals(db, ids))]
+    .filter(([, goal]) => cleanContract({ goal }).goal).map(([id]) => id))
   // Each of these may fail alone; a failed read is named and the rest of the answer stands.
   const failed = (what: string) => (e: unknown) => { unread.push(`${what} (${e instanceof Error ? e.message : String(e)}).`); return undefined }
   const [steps, shipQueue, batch] = await Promise.all([
@@ -85,7 +83,7 @@ export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?
   if (edges.length >= MAX_READ) unread.push(`Links past the first ${MAX_READ}.`)
 
   const held = rows.filter(t => t.state === 'held').map(t => ({ id: t.id, title: t.title,
-    why: [String((t.basis as Basis | null)?.hold?.reason ?? ''), t.result ?? ''].join(' ') }))
+    why: [String(t.holdReason ?? ''), t.result ?? ''].join(' ') }))
   const blocks = edges.map(e => ({ from: e.fromNode, to: e.toNode }))
   const ids = [...new Set(blocks.flatMap(e => [e.from, e.to]).filter(n => n.startsWith('ticket:')).map(n => n.slice(7)))]
   const states = new Map((ids.length ? await db.workTicket.findMany({ where: { id: { in: ids } }, select: { id: true, state: true } }) : [])
@@ -110,7 +108,7 @@ export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?
       title: rows.find(t => t.id === (l as { ticketId?: string }).ticketId)?.title ?? String((l as { line?: string }).line ?? '').split('"')[1] ?? '' })),
     held,
     ready: rows.filter(t => t.state === 'ready' && t.lane === lane).map(t => ({ id: t.id, title: t.title,
-      goal: Boolean(cleanContract((t.basis as Basis | null)?.contract).goal) })),
+      goal: Boolean(cleanContract(t.contract).goal) })),
     blocks,
     // A record's state is not read here, so it stays unknown and holds its ticket back.
     open: node => states.get(node) ?? null,
