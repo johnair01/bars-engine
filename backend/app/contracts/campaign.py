@@ -14,6 +14,9 @@ apply for repeated hits. 3 strikes and a blocker exists and blockers are emergen
 Each truth is asked both ways ("Let's ask both about the truth"), "milestones should all have AQAL applied as part of
 their maturity", and "What where when gives milestones an address" (Wendell, 2026-12-22,
 records/milestones-aqal-address-001). `Milestone.owes` lists what is still to fill in; a new milestone may owe all of it.
+
+This file is what a campaign writes down. How one of its milestones moves from proposed to achieved, and who may move it,
+is campaign_milestones.py, and `milestone_record` is the one way from here to there.
 """
 from __future__ import annotations
 
@@ -23,10 +26,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from . import campaign_milestones
 from .provenance import STRICT
 
 Domain = Literal["GATHERING_RESOURCES", "DIRECT_ACTION", "RAISE_AWARENESS", "SKILLFUL_ORGANIZING"]
 CampaignKind = Literal["finite", "infinite"]
+Custody = Literal["personal", "public"]  # campaign_milestones.py; who accepts its milestones
 MilestoneOrigin = Literal["creation", "blocker"]
 STRIKES = 3
 TruthId = Literal["good_enough", "worthy", "belong", "significant", "ready", "capable"]
@@ -101,6 +106,15 @@ class Place(BaseModel):
     environment: Environment | None = None
 
 
+class CampaignVibeulon(BaseModel):
+    """The campaign's own vibeulon: "Each campaign has the option of having its own aesthetic vibeulon" (Wendell,
+    2026-12-30, board row commons-craft-earn-q-1). It changes how the vibeulon looks, never what earns one or how many."""
+
+    model_config = STRICT
+    name: str = Field(min_length=1)
+    look: str | None = Field(default=None, min_length=1)  # a reference to its picture or asset
+
+
 class Milestone(BaseModel):
     """What a quest attempts. A completed quest does not by itself meet its milestone, so `met` cites evidence."""
 
@@ -111,6 +125,7 @@ class Milestone(BaseModel):
     target: float | None = Field(default=None, gt=0)
     deadline: date | None = None
     met: str | None = Field(default=None, min_length=1)
+    accepted_by: str | None = Field(default=None, min_length=1)  # the steward who accepted the evidence in `met`
     origin: MilestoneOrigin = "creation"
     strikes: tuple[str, ...] = ()  # the attempts that made a blocker
     truths: tuple[TruthId, ...] = ()  # what it answers; never a record of which belief a player holds
@@ -142,6 +157,8 @@ class Milestone(BaseModel):
     def _measure(self) -> "Milestone":
         if (self.metric is None) != (self.target is None):
             raise ValueError("a metric and its target come together")
+        if self.accepted_by and not self.met:
+            raise ValueError("a steward accepts evidence, so accepted_by needs met")
         return self
 
 
@@ -203,6 +220,7 @@ class Campaign(BaseModel):
     title: str = Field(min_length=1)
     owner: Actor
     kind: CampaignKind | None = None
+    custody: Custody | None = None
     creation: Creation | None = None
     milestones: tuple[Milestone, ...] = ()
     adventures: tuple[Adventure, ...] = ()
@@ -212,10 +230,11 @@ class Campaign(BaseModel):
     parent: str | None = None
     ending: CampaignEnding | None = None
     ending_evidence: str | None = Field(default=None, min_length=1)
+    vibeulon: CampaignVibeulon | None = None  # none means its players earn the standard vibeulon
 
     def missing(self) -> tuple[str, ...]:
         """What the campaign still owes before it is one."""
-        owed = [f for f in ("kind", "creation", "milestones", "adventures") if not getattr(self, f)]
+        owed = [f for f in ("kind", "custody", "creation", "milestones", "adventures") if not getattr(self, f)]
         if self.kind == "finite" and self.creation and not self.creation.finish_line:
             owed.append("finish_line")
         return tuple(owed)
@@ -240,6 +259,16 @@ class Campaign(BaseModel):
                 raise ValueError(f"milestones wait on each other: {', '.join(sorted(waits))}")
             waits = {m: w for m, w in waits.items() if m not in free}
 
+    def _milestone_rules(self) -> None:
+        """Rulings of 2026-12-27: a repeated condition contributes to the milestone that has it
+        (duplicate-condition-contribution-author-ruling-001), and in a public campaign "the steward has to accept"
+        (milestone-completion-author-ruling-001)."""
+        said = [_condition(m.done_when) for m in self.milestones]
+        if len(set(said)) != len(said):
+            raise ValueError("two milestones name the same condition; contribute to the first")
+        if self.custody == "public" and (waiting := [m.milestone_id for m in self.milestones if m.met and not m.accepted_by]):
+            raise ValueError(f"a public campaign's milestone is met once a steward accepts it: {', '.join(waiting)}")
+
     @model_validator(mode="after")
     def _rules(self) -> "Campaign":
         if self.start and self.end and self.end < self.start:
@@ -256,6 +285,7 @@ class Campaign(BaseModel):
         if unknown:
             raise ValueError(f"an adventure serves a milestone the campaign does not have: {', '.join(sorted(unknown))}")
         self._order()
+        self._milestone_rules()
         if (self.ending is None) != (self.ending_evidence is None):
             raise ValueError("an ending and its evidence come together")
         if self.kind == "infinite":
@@ -268,6 +298,20 @@ class Campaign(BaseModel):
         return self
 
 
+def _condition(done_when: str) -> str:
+    return " ".join(done_when.lower().split()).rstrip(".")
+
+
+def milestone_record(campaign: Campaign, milestone_id: str) -> campaign_milestones.Milestone:
+    """The proposal that campaign_milestones.py admits, offers fruit to and reviews, for one milestone written here."""
+    if campaign.custody is None:
+        raise ValueError("custody decides who accepts a milestone, so the campaign needs it first")
+    if milestone_id not in {m.milestone_id for m in campaign.milestones}:
+        raise ValueError(f"the campaign has no milestone {milestone_id}")
+    return campaign_milestones.Milestone(id=milestone_id, campaign_id=campaign.campaign_id, campaign_kind=campaign.custody,
+                                         condition_id=milestone_id)
+
+
 def strikes_by_obstacle(campaign_id: str, attempts: Iterable[Attempt]) -> dict[str, tuple[str, ...]]:
     """The strikes each obstacle has caused in one campaign. Two quests stopped by the same thing name the same id."""
     found: dict[str, dict[str, None]] = {}
@@ -278,10 +322,17 @@ def strikes_by_obstacle(campaign_id: str, attempts: Iterable[Attempt]) -> dict[s
 
 
 def with_emergent_milestones(campaign: Campaign, obstacles: Iterable[Obstacle], attempts: Iterable[Attempt]) -> Campaign:
-    """The campaign with a milestone added for each obstacle that has three strikes. Running it again adds nothing."""
+    """The campaign with a milestone added for each obstacle that has three strikes. Running it again adds nothing.
+
+    An obstacle whose condition a milestone already names adds none: the work contributes to that milestone. Each new
+    milestone is a proposal until the player, or a public campaign's steward, accepts it (milestone_record, then admit).
+    """
     struck = strikes_by_obstacle(campaign.campaign_id, attempts)
-    have = {m.milestone_id for m in campaign.milestones}
-    new = tuple(Milestone(milestone_id=o.obstacle_id, done_when=o.done_when, origin="blocker", strikes=struck[o.obstacle_id],
-                          aqal=o.aqal, where=o.where)
-                for o in obstacles if o.obstacle_id not in have and len(struck.get(o.obstacle_id, ())) >= STRIKES)
-    return Campaign.model_validate(campaign.model_dump() | {"milestones": [m.model_dump() for m in campaign.milestones + new]})
+    grown = list(campaign.milestones)
+    for o in obstacles:
+        known = {m.milestone_id for m in grown} | {_condition(m.done_when) for m in grown}
+        if len(struck.get(o.obstacle_id, ())) < STRIKES or known & {o.obstacle_id, _condition(o.done_when)}:
+            continue
+        grown.append(Milestone(milestone_id=o.obstacle_id, done_when=o.done_when, origin="blocker",
+                               strikes=struck[o.obstacle_id], aqal=o.aqal, where=o.where))
+    return Campaign.model_validate(campaign.model_dump() | {"milestones": [m.model_dump() for m in grown]})

@@ -148,6 +148,35 @@
       "title": "Aqal",
       "type": "object"
     },
+    "CampaignVibeulon": {
+      "additionalProperties": false,
+      "description": "The campaign's own vibeulon: \"Each campaign has the option of having its own aesthetic vibeulon\" (Wendell,\n2026-12-30, board row commons-craft-earn-q-1). It changes how the vibeulon looks, never what earns one or how many.",
+      "properties": {
+        "look": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Look"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "CampaignVibeulon",
+      "type": "object"
+    },
     "Creation": {
       "additionalProperties": false,
       "description": "The external desire: what the campaign makes and, in a finite campaign, what anyone could see once it exists.",
@@ -181,6 +210,19 @@
       "additionalProperties": false,
       "description": "What a quest attempts. A completed quest does not by itself meet its milestone, so `met` cites evidence.",
       "properties": {
+        "accepted_by": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accepted By"
+        },
         "after": {
           "default": [],
           "items": {
@@ -369,6 +411,22 @@
       ],
       "default": null
     },
+    "custody": {
+      "anyOf": [
+        {
+          "enum": [
+            "personal",
+            "public"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Custody"
+    },
     "domain": {
       "anyOf": [
         {
@@ -486,6 +544,17 @@
       "minLength": 1,
       "title": "Title",
       "type": "string"
+    },
+    "vibeulon": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CampaignVibeulon"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

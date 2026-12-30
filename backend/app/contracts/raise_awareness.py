@@ -35,7 +35,7 @@ NO_AUDIENCE = frozenset({"everyone", "everybody", "anyone", "people", "the publi
 
 # field -> id in council/terms.yaml
 TERMS: dict[str, str] = {
-    "Campaign": "campaign", "Campaign.kind": "campaign_kind", "Campaign.creation": "creation",
+    "Campaign": "campaign", "Campaign.kind": "campaign_kind", "Campaign.custody": "campaign_custody", "Campaign.vibeulon": "campaign_vibeulon", "Campaign.creation": "creation",
     "Campaign.milestones": "milestone", "Campaign.adventures": "adventure", "Campaign.domain": "allyship_domain", "Campaign.ending": "campaign_ending",
     "Quest": "quest", "Quest.milestone_id": "milestone", "Quest.card": "move_card", "Quest.aspect": "aspect", "Quest.target": "allyship_target", "Quest.practice": "practice",
     "Quest.capture": "capture", "Quest.source": "source_work", "Quest.audience": "audience",

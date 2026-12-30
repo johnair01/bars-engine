@@ -35,7 +35,7 @@ def test_what_is_not_a_third_strike(change):
 
 
 def test_an_adventure_serves_several_milestones_the_campaign_has():
-    two = BASE.model_dump() | {"milestones": [{"milestone_id": m, "done_when": "true"} for m in ("one", "two")]}
+    two = BASE.model_dump() | {"milestones": [{"milestone_id": m, "done_when": f"{m} is true"} for m in ("one", "two")]}
     adventure = {"adventure_id": "a", "title": "A", "quests": ["q"], "milestones": ["one", "two"]}
     assert camp.Campaign.model_validate(two | {"adventures": [adventure]}).adventures[0].milestones == ("one", "two")
     with pytest.raises(ValidationError, match="does not have: three"):

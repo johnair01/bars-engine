@@ -29,7 +29,7 @@ CAMPAIGN = {
 }
 # Example values, to exercise the contract. Wendell has not written this creation.
 WHOLE = CAMPAIGN | {
-    "kind": "finite",
+    "kind": "finite", "custody": "personal",
     "creation": {"what": "an example creation", "finish_line": "something anyone could see"},
     "adventures": [{"adventure_id": "week-1", "title": "Week one", "quests": ["open-the-instagram-portal"]}],
 }
@@ -62,7 +62,7 @@ def campaign(**change):
 
 def test_the_recorded_campaign_still_owes_its_creation_and_adventures():
     recorded = camp.Campaign.model_validate(CAMPAIGN)
-    assert recorded.missing() == ("kind", "creation", "adventures")
+    assert recorded.missing() == ("kind", "custody", "creation", "adventures")
     assert recorded.late_milestones() == ("sessions",)
     assert campaign().missing() == ()
 

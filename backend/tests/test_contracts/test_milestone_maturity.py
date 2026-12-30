@@ -19,7 +19,7 @@ def milestone(**change):
 
 def campaign(*waits):
     return camp.Campaign.model_validate(BASE | {"milestones": [
-        {"milestone_id": m, "done_when": "true", "after": after} for m, after in waits]})
+        {"milestone_id": m, "done_when": f"{m} is true", "after": after} for m, after in waits]})
 
 
 def test_a_new_milestone_is_allowed_and_owes_everything():
