@@ -8,7 +8,7 @@
  * transaction that creates the claim, so a retry, a reload or a second resident serving the same milestone pays nothing more.
  *
  * Working defaults, not his rulings (contract section "Vibeulons for players"): one vibeulon per completion, a quest and the
- * milestone it completes each pay once, and a milestone is met when one of its quests is complete. The amount lives in
+ * milestone it completes each pay once, and a milestone is met when one of its quests is complete (personal campaigns only). The amount lives in
  * COMPLETION_COINS. The campaign's own named vibeulon waits for the campaign contract (draft PR 1545).
  * Limit: the walk reports its own facts, so a completion is as trustworthy as the walk itself; no steward accepts it yet.
  */
@@ -20,6 +20,13 @@ import type { Tx } from '@/lib/economy/bar-mint'
 export const FIRST_HOUR_CAMPAIGN = 'first-hour'
 export const COMPLETION_SOURCE = 'campaign_completion'
 export const COMPLETION_COINS = 1
+/**
+ * Wendell, 2026-12-27 (milestone-completion-author-ruling-001): "For the player that's enough for but the steward has to
+ * accept for public campaigns." The first-hour walk is a player's own, so its milestones pay on their written check and
+ * evidence. If this campaign is ever made public, milestones stop paying here: the evidence becomes a pending steward
+ * acceptance (pending_steward in campaign_milestones.py) and only the steward's acceptance pays. A quest always pays on its own.
+ */
+export const FIRST_HOUR_IS_PUBLIC = false
 const PLACE = 'commons-first-hour'
 
 /** quest id -> the basic move (milestone) it serves, as the graph names them */
@@ -40,7 +47,7 @@ export function completionsFrom(facts: Record<string, string | number> | undefin
     for (const [q, move] of Object.entries(FIRST_HOUR_QUESTS)) {
         if (facts?.[`done.${q}`] === 1) { out.push({ kind: 'quest', id: q }); moves.add(move) }
     }
-    for (const m of moves) out.push({ kind: 'milestone', id: m })
+    if (!FIRST_HOUR_IS_PUBLIC) for (const m of moves) out.push({ kind: 'milestone', id: m })
     return out
 }
 
