@@ -17,7 +17,10 @@ vi.mock('../bottlenecks-db', () => ({ recordDocs: async () => new Map([
   ['record:receipt', { links: [{ to: 'ticket:h1', kind: 'blocks' }] }],
   ['record:moot', { links: [{ to: 'ticket:d1', kind: 'blocks' }, { to: 'record:other', kind: 'blocks' }] }],
 ]) }))
-import { diagnose, SHOWN_PER_KIND } from '../doctor'
+const asked: string[][] = []
+vi.mock('../mcp-reads', () => ({ readAnswers: async (ids: string[]) => { asked.push(ids); return ids.map(id => id === 'said-no'
+  ? { id, state: 'answered', choice: 'not-yet', label: 'Not yet. I will say what is wrong.' } : { id, state: 'open' }) } }))
+import { diagnose, holdGroup, SHOWN_PER_KIND } from '../doctor'
 import { DOMAINS, STEWARD } from '../stewards'
 
 const goal = { contract: { goal: 'g1' } }
@@ -30,7 +33,7 @@ const project = (rows: ReturnType<typeof t>[]) => async (sql: { strings: string[
     const b = t.basis as Record<string, unknown>
     return { id: t.id, title: t.title, state: t.state, createdAt: new Date(0), blockedOn: b.blockedOn,
       waitsOn: (b.waits as { on?: unknown } | undefined)?.on, hasWaits: !!b.waits, hasHold: !!b.hold,
-      hasReleases: Array.isArray(b.releases) && b.releases.length > 0, contract: b.contract }
+      hasReleases: Array.isArray(b.releases) && b.releases.length > 0, resultStart: t.result.slice(0, 40), contract: b.contract }
   })
 }
 const rows = [t('h1', 'held'), t('h2', 'held', { ...goal, blockedOn: ['d1'] }), t('d1', 'done'), t('ok', 'done', goal, 'x\nLeft over: none (all live)')]
@@ -99,5 +102,30 @@ describe('graph_doctor', () => {
     expect(r.faults.filter(f => f.kind === 'ready-without-goal')).toHaveLength(SHOWN_PER_KIND)
     expect(r.faults.map(f => f.kind)).toEqual(expect.arrayContaining(['hold-unexplained', 'closed-without-leftovers']))
     expect(r.more).toBe(25)
+  })
+
+  // 2026-12-30: a ticket stayed held on orientation-quest-walk-q-4 three days after he answered it, and nothing said so.
+  it('says a hold is over when the question it waits on was answered, and only when asked to read answers', async () => {
+    const held = [t('n1', 'held', { ...goal, waits: { on: ['row:said-no'] } }), t('n2', 'held', { ...goal, waits: { on: ['row:still-open'] } }),
+      t('n3', 'held', { ...goal, waits: { on: ['row:said-no', 'row:still-open'] } })]
+    const edges = [['said-no', 'n1'], ['still-open', 'n2'], ['said-no', 'n3'], ['still-open', 'n3']].map(([r, id]) => ({ fromNode: `row:${r}`, toNode: `ticket:${id}` }))
+    const store = { $queryRaw: project(held), boardEdge: { findMany: async () => edges }, workTicket: { findMany: async () => [] } } as never
+    const gone = (r: Awaited<ReturnType<typeof diagnose>>) => r.faults.filter(f => f.kind === 'blocker-gone').map(f => [f.node, f.detail])
+    asked.length = 0
+    expect(gone(await diagnose(store))).toEqual([])
+    expect(asked).toEqual([])
+    expect(gone(await diagnose(store, { answers: true }))).toEqual([
+      ['ticket:n1', 'row:said-no is answered ("Not yet. I will say what is wrong.") and the ticket is still held']])
+    expect(asked).toEqual([['said-no', 'still-open']])
+  })
+
+  it('counts the holds that name no cause by how they came to be held', async () => {
+    const held = [t('g1', 'held', goal, 'auto-held: claimed 3 times'), t('g2', 'held', goal, 'admission-hold: no eligible lane'),
+      t('g3', 'held', goal, 'needs a phone'), t('g4', 'held'), t('g5', 'held'), t('g6', 'held', { ...goal, waits: { holdReason: 'owner-choice' } })]
+    const store = { $queryRaw: project(held), boardEdge: { findMany: async () => [] }, workTicket: { findMany: async () => [] } } as never
+    const r = await diagnose(store)
+    expect(r.unexplained).toEqual({ 'claimed-too-often': 1, 'no-lane-lit': 1, 'worker-note': 1, 'nothing-written': 2 })
+    expect(r.counts['hold-unexplained']).toBe(5)
+    expect(holdGroup('  ')).toBe('nothing-written')
   })
 })

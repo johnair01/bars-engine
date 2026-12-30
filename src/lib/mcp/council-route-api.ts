@@ -352,7 +352,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     try {
       const { diagnose } = await import('@/lib/board/doctor')
       const pile = await listOpen(500)
-      const report = await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined, cards: pile.questions.map((q) => q.id) })
+      const report = await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined, cards: pile.questions.map((q) => q.id), answers: true })
       return ok({ board: 'council', ...report })
     } catch (e) { return bad(errText(e)) }
   }
