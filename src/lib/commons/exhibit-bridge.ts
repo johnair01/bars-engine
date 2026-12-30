@@ -6,9 +6,9 @@
  *   exhibit -> host   { channel: 'bars-exhibit', v: 1, id, do: 'proof' | 'item' | 'inventory' | 'walk' | 'walk-read', ...fields }
  *   host -> exhibit   { channel: 'bars-host', v: 1, id, ok, result?, error? }
  */
-export const EXHIBIT_SLUGS = ['iching-cosmic-way', 'first-hour-walk-001'] as const
+export const EXHIBIT_SLUGS = ['iching-cosmic-way', 'first-hour-walk-001', 'first-hour-commons-001'] as const
 /** Exhibits a guest may open: their walk waits on this device until they sign in (ExhibitHost). */
-export const GUEST_SLUGS: readonly string[] = ['first-hour-walk-001']
+export const GUEST_SLUGS: readonly string[] = ['first-hour-walk-001', 'first-hour-commons-001']
 export type ExhibitSlug = (typeof EXHIBIT_SLUGS)[number]
 export const isExhibitSlug = (s: string): s is ExhibitSlug => (EXHIBIT_SLUGS as readonly string[]).includes(s)
 

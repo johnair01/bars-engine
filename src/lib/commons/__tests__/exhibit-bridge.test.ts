@@ -23,6 +23,7 @@ describe('exhibit bridge messages', () => {
   it('hosts only listed exhibits', () => {
     expect(isExhibitSlug('iching-cosmic-way')).toBe(true)
     expect(isExhibitSlug('first-hour-walk-001')).toBe(true)
+    expect(isExhibitSlug('first-hour-commons-001')).toBe(true)
     expect(isExhibitSlug('../admin')).toBe(false)
   })
 })
