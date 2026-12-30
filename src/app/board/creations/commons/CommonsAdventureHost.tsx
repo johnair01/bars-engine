@@ -1,11 +1,9 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { allowedCommonsRequest, commonsReport } from '@/lib/live/commons-account-bridge'
+import { allowedCommonsRequest, commonsReport, commonsScene } from '@/lib/live/commons-account-bridge'
 
-const scene = '/live/commons-shared-foundation-001/candidate/first-adventure.html?native=1'
-
-export default function CommonsAdventureHost({ playtest = false }: { playtest?: boolean }) {
+export default function CommonsAdventureHost({ playtest = false, workbench = false }: { playtest?: boolean; workbench?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null)
   useEffect(() => {
     const receive = async (event: MessageEvent) => {
@@ -39,6 +37,6 @@ export default function CommonsAdventureHost({ playtest = false }: { playtest?: 
   }, [])
   // @ui-bible ui-aesthetic-sheet003-material-b — keep the game above the site navigation.
   return <main style={{ position: 'fixed', inset: 0, zIndex: 51, background: 'var(--ui-lacquer, #1d2422)' }}>
-    <iframe ref={frame} src={playtest ? `${scene}&playtest=1` : scene} title="Your Commons adventure" style={{ width: '100%', height: '100%', border: 0 }} />
+    <iframe ref={frame} src={commonsScene({ playtest, workbench })} title="Your Commons adventure" style={{ width: '100%', height: '100%', border: 0 }} />
   </main>
 }

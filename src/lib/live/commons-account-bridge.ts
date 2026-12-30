@@ -1,3 +1,9 @@
+/** The Commons scene the signed-in host opens. `?workbench=1` opens the one whose exhibits work as benches. */
+export function commonsScene({ playtest = false, workbench = false }: { playtest?: boolean; workbench?: boolean } = {}) {
+  const page = workbench ? 'workbench-commons.html' : 'first-adventure.html'
+  return `/live/commons-shared-foundation-001/candidate/${page}?native=1${playtest ? '&playtest=1' : ''}`
+}
+
 /** The sandboxed Commons scene may ask its signed-in host for only these actions. */
 export function allowedCommonsRequest(method: unknown, path: unknown): path is string {
   if (typeof method !== 'string' || typeof path !== 'string') return false
