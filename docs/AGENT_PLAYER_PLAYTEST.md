@@ -5,9 +5,10 @@ the same native receipt. A Board write can describe a defect or authorize repair
 
 ## Check out an actor
 
-1. In an isolated test environment, create one disposable account with `POST /api/wa/test-accounts` and the existing
-   WorkAdventure Admin API credential. Production use requires explicit test scope and normal test data containment.
-   Keep the returned password and one-use `signInUrl` out of logs and Board records.
+1. Check out one disposable account through the Board owner's full-scope OAuth `checkout_test_player` tool, or in a
+   named test environment through `POST /api/wa/test-accounts` with the existing WorkAdventure Admin API credential.
+   The Council tool returns no password. Production use requires explicit test scope and normal test data containment.
+   Keep the one-use `signInUrl` and any password out of logs and Board records.
 2. In a fresh browser context, visit that `signInUrl` once. It expires after five minutes and signs the test player in
    for two hours. The sign-in route rotates the password, so the link cannot be replayed.
 3. From **that browser context**, open `GET /api/wa/test-accounts/checkout`. Require `ok: true` and retain its
