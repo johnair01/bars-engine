@@ -1,6 +1,11 @@
 /** Navigation only. This signal does not confer a plot, movement receipt, or write authority. */
 export const ownedHomesteadPath = '/board/homestead'
 
+export function commonsAdventureScenePath(playtest = false): string {
+  const scene = '/live/commons-shared-foundation-001/candidate/first-adventure.html?native=1'
+  return playtest ? `${scene}&playtest=1` : scene
+}
+
 export function isHomesteadPortalRequest(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false
   const request = value as Record<string, unknown>

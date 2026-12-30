@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { NEXT_MOVE_TOOL, RECONCILE_TERMINAL_TOOL } from '@/lib/mcp/loop-tools'
 import { DOMAINS, FACES, MoveRecordSchema } from '@/lib/board/move-rules'
 import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
+import { readOldForm, staleLine, STALE_LIST_RECOVERY, type PublishedTypes } from '@/lib/mcp/stale-args'
 
 /** Keep the transport shape for required receipts. A description alone is not a callable argument in every MCP client.
  * The rule module remains the validator; these compact shapes let clients submit what next_move requires.
@@ -135,4 +136,44 @@ export function withMoveBarTools<T extends ToolMeta>(tools: T[]): ToolMeta[] {
     }
     return tool
   })
+}
+
+/** The stale-list recovery lives in one place (stale-args.ts); log_move holds its published fields to it strictly. */
+export { STALE_LIST_RECOVERY } from '@/lib/mcp/stale-args'
+
+/** The JSON type log_move publishes for each move-record field. */
+const PUBLISHED_TYPE: PublishedTypes = Object.fromEntries(
+  Object.entries(RECORD_PROPS).map(([k, v]) => [k, (v as { type?: string }).type]))
+
+export type StaleArgs =
+  | { ok: true; args: Record<string, unknown>; readAsJson: string[] }
+  | { ok: false; error: string }
+
+/**
+ * log_move, called directly or through tools/call: a move-record field sent as JSON text is read as that JSON, and text
+ * that is not the published shape is refused before anything is written, since a move record is checked whole.
+ */
+export function unstaleMoveArgs(args: Record<string, unknown>, version: string): StaleArgs {
+  const old = readOldForm(args, PUBLISHED_TYPE)
+  if (old.unread.length) return { ok: false, error: `log_move: ${staleLine(old.unread, version)} Nothing was written.` }
+  return { ok: true, args: old.args, readAsJson: old.readAsJson }
+}
+
+/** Fields whose names also read as plain words in refusals, so naming them is no sign of a stale list. */
+const COMMON_WORDS = new Set(['frame', 'parentFrame'])
+
+/**
+ * A refusal that names a move-record field the call did not send gets one line on recovery: a chat that cannot send the
+ * field may hold an older tool list. The line is added once, only to refusals, and ahead of the rolls a refused Open Up
+ * reports, so that part still ends the text.
+ */
+export function withStaleHint(text: string, version: string, sent: Iterable<string> = []): string {
+  if (text.includes(STALE_LIST_RECOVERY)) return text
+  const given = new Set(sent)
+  const named = Object.keys(PUBLISHED_TYPE).filter(f => !COMMON_WORDS.has(f) && !given.has(f) && new RegExp(`\\b${f}\\b`).test(text))
+  if (!named.length) return text
+  const fields = named.length === 1 ? `${named[0]} field` : `${named.slice(0, -1).join(', ')} or ${named.at(-1)} field`
+  const hint = ` | If this chat's tool list has no ${fields}, it is older than the server's (version ${version}). ${STALE_LIST_RECOVERY}`
+  const rolls = text.indexOf(' | rolled: ')
+  return rolls < 0 ? text + hint : text.slice(0, rolls) + hint + text.slice(rolls)
 }

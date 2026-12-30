@@ -1,7 +1,7 @@
-import type { PrismaClient } from '@prisma/client'
+import { Prisma, type PrismaClient } from '@prisma/client'
 import { laneState } from './queue'
 import { tallyShadow } from './shadow'
-import { LANES, LANE_WORKERS, CAP_LIVE_MS, CALRUNIAN_LANE, FREEBB_LANE, DECK_CEILING, isLane, laneKind, type LaneKind } from './lanes'
+import { LANES, LANE_WORKERS, CAP_LIVE_MS, CALRUNIAN_LANE, FREEBB_LANE, DECK_CEILING, isLane, isInteractiveLane, laneKind, type LaneKind } from './lanes'
 
 /**
  * Worker Health 001: read-only, capacity-aware lane preflight (ticket cmxauvc6d02wpi0pd9pps0cci). It extends the lane
@@ -22,7 +22,7 @@ export type Rejection =
   | 'disk-full' | 'inodes-full' | 'memory-low' | 'provider-exhausted'
   | 'occupied' | 'queue-over-ceiling'
   | 'capacity-unreported' | 'capacity-partial'
-  | 'attended-pull-only'
+  | 'attended-pull-only' | 'interactive-pull-only'
 
 export interface HostReport {
   diskFreeBytes?: number
@@ -80,7 +80,9 @@ export interface Eligibility {
 
 export interface LaneHealth {
   lane: string
-  kind: LaneKind
+  kind: LaneKind | 'interactive'
+  /** Interactive claims require the native work-loop's own authenticated identity; this report grants nothing. */
+  requiresOwnIdentity: boolean
   /** True for an attended lane: it is always open and no heartbeat is required. */
   alwaysOpen: boolean
   verdict: Verdict
@@ -151,7 +153,7 @@ const CLAIM_BLOCKING: readonly Rejection[] = [
  * attended lane is pull-only (a person starts its work by hand), so new work is never routed to it, but that never
  * stops a signed-in session claiming the work already in it.
  */
-const ROUTE_BLOCKING: readonly Rejection[] = [...CLAIM_BLOCKING, 'queue-over-ceiling', 'capacity-unreported', 'attended-pull-only']
+const ROUTE_BLOCKING: readonly Rejection[] = [...CLAIM_BLOCKING, 'queue-over-ceiling', 'capacity-unreported', 'attended-pull-only', 'interactive-pull-only']
 
 function eligibilityOf(reasons: Rejection[]): { routing: Eligibility; claiming: Eligibility } {
   const claiming = reasons.filter(r => CLAIM_BLOCKING.includes(r))
@@ -174,8 +176,11 @@ function verdictOf(lit: boolean, reasons: Rejection[]): Verdict {
  * inside their lease do not read as hands at work.
  */
 export function assessLane(i: LaneInput, now: Date, t: Thresholds = DEFAULT_THRESHOLDS): LaneHealth {
-  const kind = i.kind ?? laneKind(i.lane)
+  // Interactive identity is canonical by lane name, not caller-supplied kind or unattended heartbeat.
+  const interactive = isInteractiveLane(i.lane)
+  const kind = interactive ? 'interactive' : i.kind ?? laneKind(i.lane)
   const attended = kind === 'attended'
+  const pullOnly = attended || interactive
   const host = parseHost(i.beatNote)
   const beat = beatAge(i.beatAt, now, t)
   const capacity = capacityOf(host)
@@ -187,7 +192,7 @@ export function assessLane(i: LaneInput, now: Date, t: Thresholds = DEFAULT_THRE
   // are not blockers. It reports its real occupancy and state, and its claims are limited only by slots and occupancy.
   const lit = attended ? true : i.lit
   if (!lit) reasons.push('lane-dark')
-  if (!attended) {
+  if (!pullOnly) {
     if (beat.reason) reasons.push(beat.reason)
     reasons.push(...capacity.reasons)
   }
@@ -200,14 +205,16 @@ export function assessLane(i: LaneInput, now: Date, t: Thresholds = DEFAULT_THRE
   if (liveClaims >= t.workers) reasons.push('occupied')
   if (deck + claimedTickets >= t.ceiling) reasons.push('queue-over-ceiling')
   if (attended) reasons.push('attended-pull-only')
+  if (interactive) reasons.push('interactive-pull-only')
   return {
     lane: i.lane,
     kind,
+    requiresOwnIdentity: interactive,
     alwaysOpen: attended,
-    verdict: verdictOf(lit, reasons),
+    verdict: interactive && !host && lit && reasons.every(r => r === 'interactive-pull-only' || r === 'queue-over-ceiling') ? 'unmeasured' : verdictOf(lit, reasons),
     reasons,
     capacity: capacity.state,
-    beatAgeMs: attended ? null : beat.ageMs,
+    beatAgeMs: pullOnly ? null : beat.ageMs,
     host,
     occupancy: { liveClaims, claimedTickets, workers: t.workers },
     queueDepth: deck + claimedTickets,
@@ -295,10 +302,16 @@ export function preflight(need: TicketNeed, health: LaneHealth[]): Preflight {
   const remediation = remediationOf(need.attempts)
   const pool = [...new Set(Array.isArray(need.equivalent) ? need.equivalent.filter((l): l is string => typeof l === 'string') : [])]
   const alternatives: Alternative[] = pool
-    .filter(l => l !== lane && isLane(l) && !NEVER_OFFERED.includes(l))
+    .filter(l => l !== lane && isLane(l) && !NEVER_OFFERED.includes(l) && !isInteractiveLane(l))
     .filter(l => by(l)?.eligibility.routing.allowed === true)
     .map(l => ({ lane: l, equivalence: 'caller-asserted', authorization: 'unverified' }))
   const equivalence = { source: 'caller-asserted', verified: false } as const
+  // A viable attended/interactive pull is not a reason to steer away. Claim admission still requires
+  // the native work-loop's identity, slots, lease/fence, and ticket checks; no authority is granted here.
+  if (here && (here.kind === 'interactive' || here.kind === 'attended') && claiming.allowed) {
+    return { lane, ok: false, action: 'hold', routing, claiming, alternatives: [], equivalence, remediation,
+      note: `Lane ${lane} is pull-only; claiming may be attempted through the authenticated work loop. No automatic dispatch or operation authorization. Nothing moved.` }
+  }
   if (routing.allowed && here) {
     return {
       lane, ok: true, action: 'dispatch', routing, claiming, alternatives: [], equivalence, remediation,
@@ -361,6 +374,43 @@ export function bounceCounts(rows: { id: string; lane: string; basis: unknown }[
   return [...by.values()].sort((a, b) => a.lane.localeCompare(b.lane))
 }
 
+/** Read only the JSON fields bounceCounts consumes. Keep each response bounded independently of the
+ * ticket history size; no need to send answers, amendments, contracts or artifact data to the reader. */
+export const BOUNCE_PAGE_SIZE = 128
+export async function readBounceCounts(db: PrismaClient, since: Date): Promise<BounceCount[]> {
+  const counts = new Map<string, BounceCount>()
+  let after: string | null = null
+  for (;;) {
+    const cursor = after === null ? Prisma.empty : Prisma.sql`AND id > ${after}`
+    const page: { id: string; lane: string; basis: unknown }[] = await db.$queryRaw(Prisma.sql`
+      SELECT id, lane, jsonb_build_object(
+        'releases', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+          'kind', entry->'kind', 'at', entry->'at', 'from', entry->'from') ORDER BY ord)
+          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(basis->'releases') = 'array'
+            THEN basis->'releases' ELSE '[]'::jsonb END) WITH ORDINALITY AS release(entry, ord)
+          WHERE jsonb_typeof(entry) IN ('object', 'array')), '[]'::jsonb),
+        'shadow', CASE WHEN COALESCE(basis->'shadow', 'null'::jsonb) IN ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb)
+          THEN NULL ELSE jsonb_build_object('context', jsonb_build_object(
+            'at', basis->'shadow'->'context'->'at', 'ok', basis->'shadow'->'context'->'ok')) END
+      ) AS basis
+      FROM work_tickets
+      WHERE lane IN (${Prisma.join([...LANES])}) AND (updated_at >= ${since} OR attempts >= 1)
+        ${cursor}
+      ORDER BY id LIMIT ${BOUNCE_PAGE_SIZE}`)
+    for (const b of bounceCounts(page, since)) {
+      const old = counts.get(b.lane)
+      if (!old) counts.set(b.lane, b)
+      else {
+        old.steer += b.steer; old.split += b.split; old.hold += b.hold
+        old.noContext += b.noContext; old.repeated.push(...b.repeated)
+      }
+    }
+    if (page.length < BOUNCE_PAGE_SIZE) break
+    after = page[page.length - 1].id
+  }
+  return [...counts.values()].sort((a, b) => a.lane.localeCompare(b.lane))
+}
+
 export async function workerHealth(db: PrismaClient, now = new Date(), t: Thresholds = DEFAULT_THRESHOLDS) {
   const rows = await laneState(db, LANES, now)
   const live = await db.workTicket.groupBy({
@@ -376,10 +426,7 @@ export async function workerHealth(db: PrismaClient, now = new Date(), t: Thresh
   })
   const liveBy = new Map(live.map(r => [r.lane, r._count._all] as const))
   const since = new Date(now.getTime() - 86_400_000)
-  // Tickets touched in the last day, plus any that carry a release log: a repeat count needs the old ones too.
-  const tickets = await db.workTicket.findMany({
-    where: { lane: { in: [...LANES] }, OR: [{ updatedAt: { gte: since } }, { attempts: { gte: 1 } }] },
-    select: { id: true, lane: true, basis: true },
-  })
-  return { at: now.toISOString(), lanes: rows.map(l => assessLane({ ...l, live: liveBy.get(l.lane) ?? 0 }, now, t)), bounces: { since: since.toISOString(), lanes: bounceCounts(tickets, since) } }
+  // Preserve old repeat counts without selecting any ticket's full basis payload.
+  const bounces = await readBounceCounts(db, since)
+  return { at: now.toISOString(), lanes: rows.map(l => assessLane({ ...l, live: liveBy.get(l.lane) ?? 0 }, now, t)), bounces: { since: since.toISOString(), lanes: bounces } }
 }

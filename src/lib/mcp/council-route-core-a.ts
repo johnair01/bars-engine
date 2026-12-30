@@ -32,7 +32,8 @@ import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, STEWARD_TOOLS, toolAllowedFor, verifyAccessToken, type Grant } from '@/lib/mcp-oauth'
+import { stewardWorldsFor } from '@/lib/live/world-stewards'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
 import { LANE_SLOT_RULE, laneForWorkToken } from '@/lib/work/lanes'
 import { memberRows, memberRowsOf, rowsShow } from '@/lib/board/member-scope'
@@ -174,14 +175,17 @@ TOOLS.push(...CHATGPT_LANE_TOOLS.map((t) => JSON.parse(toGemini(JSON.stringify(t
 export type Principal =
   | { via: 'council-token' }
   | { via: 'lane-token'; lane: string }
-  | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ; access: 'admin' | 'member'; memberRole?: string; memberLanes?: string[]; memberPermissions?: string[]; memberCampaigns?: string[] }
+  | { via: 'oauth'; playerId: string; clientId: string; scope: Grant; access: 'admin' | 'member' | 'newcomer'; memberRole?: string; memberLanes?: string[]; memberPermissions?: string[]; memberCampaigns?: string[]; stewardWorlds?: string[] }
 
-/** The council token and a `council` grant read and write; a `council:read` grant reads only. */
+/** The council token and a `council` grant read and write; a `council:read` grant reads only; a `newcomer` grant reaches NEWCOMER_TOOLS only. */
 export const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : who.via === 'lane-token' ? SCOPE_READ : SCOPE)
 export const LOOP_TOOL_NAMES = new Set<string>(LOOP_TOOLS.map((t) => t.name))
 /** A lane token reads the board and calls the four work loop tools for its own lane; it never writes anything else. */
 export const toolAllowedForWho = (who: Principal, tool: string): boolean => {
   if (who.via === 'lane-token') return READ_ONLY_TOOLS.includes(tool) || LOOP_TOOL_NAMES.has(tool)
+  // A world steward (newcomer or member) also reaches the live-store tools; stewardRefusal holds them to the world.
+  if (isWorldSteward(who) && STEWARD_TOOLS.includes(tool)) return true
+  if (who.via === 'oauth' && who.scope === SCOPE_NEWCOMER) return toolAllowedFor(SCOPE_NEWCOMER, tool)
   if (who.via === 'oauth' && who.access === 'member') return memberToolAllowed(tool, who.memberRole)
   return toolAllowedFor(scopeOf(who), tool)
 }
@@ -214,13 +218,21 @@ export async function authenticate(req: NextRequest): Promise<Principal | NextRe
   if (given && oauthConfigured()) {
     const who = verifyAccessToken(given)
     if (who) {
+      // A `newcomer` token (NPG-3) needs no invite: the gate keeps it to NEWCOMER_TOOLS, never the board.
+      // A world steward grant adds the live-store tools for that world only (world-stewards.ts).
+      if (who.scope === SCOPE_NEWCOMER) {
+        const stewardWorlds = await stewardWorldsFor(who.playerId)
+        return { via: 'oauth', ...who, access: 'newcomer', ...(stewardWorlds.length ? { stewardWorlds } : {}) }
+      }
       const access = await resolveCouncilAccess(who.playerId)
       if (!access) return notInvited()
+      const stewardWorlds = access.kind === 'member' ? await stewardWorldsFor(who.playerId) : []
       return {
         via: 'oauth',
         ...who,
         access: access.kind === 'member' ? 'member' : 'admin',
         ...(access.kind === 'member' ? { memberRole: access.role, memberLanes: access.lanes, memberPermissions: access.permissions, memberCampaigns: access.campaigns } : {}),
+        ...(stewardWorlds.length ? { stewardWorlds } : {}),
       }
     }
   }
@@ -235,7 +247,12 @@ export const memberScopeOf = (who: Principal): CouncilMemberScope => ({
   permissions: who.via === 'oauth' && Array.isArray(who.memberPermissions) ? who.memberPermissions : [],
   campaigns: who.via === 'oauth' && Array.isArray(who.memberCampaigns) ? who.memberCampaigns : [],
 })
-export const extensionAllowed = (who: Principal) => !isMember(who)
+/** A newcomer or invited member named in a world-stewards grant (src/lib/live/world-stewards.ts). An admin needs none. */
+export const isWorldSteward = (who: Principal): boolean =>
+  who.via === 'oauth' && who.access !== 'admin' && Array.isArray(who.stewardWorlds) && who.stewardWorlds.length > 0
+export const stewardWorldsOf = (who: Principal): string[] => (who.via === 'oauth' && Array.isArray(who.stewardWorlds) ? who.stewardWorlds : [])
+export const isNewcomerGrant = (who: Principal) => who.via === 'oauth' && who.scope === SCOPE_NEWCOMER
+export const extensionAllowed = (who: Principal) => !isMember(who) && !isNewcomerGrant(who)
 
 /** Private references and owner-only foundry files are outside the invited-member read path. */
 export function privateReferenceRefused(tool: string, args: Record<string, unknown>): boolean {

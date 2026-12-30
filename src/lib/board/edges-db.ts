@@ -2,7 +2,7 @@
  * @file The `board_edges` table: read a node's neighbours, walk a goal's
  * frontier, and backfill from what the store already holds. The rules live in edges.ts.
  */
-import type { Prisma, PrismaClient } from '@prisma/client'
+import { Prisma, type PrismaClient } from '@prisma/client'
 import { db as defaultDb } from '@/lib/db'
 import { EDGE_KINDS, edgesOfRow, frontier, nodeId, type Edge, type OpenState } from './edges'
 import { readAnswers } from './mcp-reads'
@@ -84,6 +84,24 @@ function ticketMilestone(t: { basis?: unknown; brief?: string | null }): string 
   return text && text.trim() ? text.trim() : null
 }
 
+/** Read only milestone fields for ranked tickets. The brief is a legacy fallback, not ranking input.
+ * Keep its read bounded even if a caller requests more than the tool's usual 40 lines. Never fetch basis history. */
+async function rankedTicketMilestones(db: Db, ids: string[]) {
+  const milestones = new Map<string, string | null>()
+  const pageSize = 16
+  for (let i = 0; i < ids.length; i += pageSize) {
+    const page = ids.slice(i, i + pageSize)
+    const rows = await db.$queryRaw<{ id: string; basis: unknown; brief: string }[]>`
+      SELECT id, jsonb_build_object(
+        'milestone', basis->'milestone',
+        'contract', jsonb_build_object('milestone', basis->'contract'->'milestone')
+      ) AS basis, brief
+      FROM work_tickets WHERE id IN (${Prisma.join(page)})`
+    for (const row of rows) milestones.set(`ticket:${row.id}`, ticketMilestone(row))
+  }
+  return milestones
+}
+
 /**
  * A goal's frontier, at most `limit` lines: what serves the goal or blocks something that does, still open, ranked by
  * what each one unblocks. Rows are open while unanswered; tickets while ready, claimed or held.
@@ -99,7 +117,7 @@ export async function goalFrontier(goal: string, limit = 15, db: Db = defaultDb)
   const tickets = [...nodes].filter(n => n.startsWith('ticket:')).map(n => n.slice(7))
   const [answers, ticketRows] = await Promise.all([
     rows.length ? readAnswers(rows) : Promise.resolve([]),
-    tickets.length ? db.workTicket.findMany({ where: { id: { in: tickets } }, select: { id: true, state: true, title: true, basis: true, brief: true } }) : Promise.resolve([]),
+    tickets.length ? db.workTicket.findMany({ where: { id: { in: tickets } }, select: { id: true, state: true, title: true } }) : Promise.resolve([]),
   ])
   const state = new Map<string, OpenState>()
   for (const a of answers) state.set(`row:${a.id}`, a.state === 'answered' ? false : a.state === 'open' ? true : null)
@@ -110,7 +128,7 @@ export async function goalFrontier(goal: string, limit = 15, db: Db = defaultDb)
   for (const n of nodes) if (n.startsWith('record:')) state.set(n, snap.open(n))
   const ranked = frontier(servedNodes, edges, n => (state.has(n) ? state.get(n)! : null)).slice(0, limit)
   const titleOf = new Map(ticketRows.map(t => [`ticket:${t.id}`, t.title]))
-  const milestoneOf = new Map(ticketRows.map(t => [`ticket:${t.id}`, ticketMilestone(t)]))
+  const milestoneOf = await rankedTicketMilestones(db, ranked.filter(r => r.node.startsWith('ticket:')).map(r => r.node.slice(7)))
   const lines: FrontierLine[] = []
   for (const r of ranked) {
     let title = titleOf.get(r.node) ?? snap.titles.get(r.node) ?? ''

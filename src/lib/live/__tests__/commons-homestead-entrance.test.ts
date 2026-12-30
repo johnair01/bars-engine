@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'vitest'
-import { isHomesteadPortalEvent, isHomesteadPortalRequest, ownedHomesteadPath } from '../commons-homestead-entrance'
+import { commonsAdventureScenePath, isHomesteadPortalEvent, isHomesteadPortalRequest, ownedHomesteadPath } from '../commons-homestead-entrance'
 
 const request = { kind: 'commons-homestead-enter-v1', portal: 'homestead-portal' }
 test('navigation request is exact, cannot select URL or plot', () => {
@@ -23,4 +23,18 @@ test('opaque sandbox is accepted only from the exact native frame, foreign frame
   assert.equal(valid({ ...event, source: {} as Window }), false)
   assert.equal(valid(event, scene.replace('?native=1', '')), false)
   assert.equal(valid(event, scene, null), false)
+})
+
+test('the native playtest frame navigates only for its exact fixed scene', () => {
+  const source = {} as Window
+  const origin = 'https://candidate.example'
+  const normal = commonsAdventureScenePath()
+  const playtest = commonsAdventureScenePath(true)
+  assert.equal(normal, '/live/commons-shared-foundation-001/candidate/first-adventure.html?native=1')
+  assert.equal(playtest, normal + '&playtest=1')
+  const event = { source, origin: 'null', data: request }
+  assert.equal(isHomesteadPortalEvent(event, source, origin, playtest, playtest), true)
+  assert.equal(isHomesteadPortalEvent(event, source, origin, playtest, normal), false)
+  assert.equal(isHomesteadPortalEvent(event, source, origin, normal, playtest), false)
+  assert.equal(isHomesteadPortalEvent(event, source, origin, playtest + '&target=evil', playtest), false)
 })

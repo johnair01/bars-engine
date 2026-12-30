@@ -32,10 +32,13 @@ import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { memberToolAllowed, oauthConfigured, publicOrigin, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, STEWARD_TOOLS, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { cancelInvite, createInvite, inviteView, stewardRefusal, stewardWorld, worldGrantView } from '@/lib/live/world-stewards'
 import { privatePlayAuthConfigured } from '@/lib/cultivation/chat/auth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, PLAY_TOOL_NAMES, ROW_DATA, STRAND } from '@/lib/mcp/council-tools'
-import { toolsFor } from '@/lib/mcp/tool-catalog'
+import { publishedTypesOf, serverVersion, toolsFor } from '@/lib/mcp/tool-catalog'
+import { readOldForm, withOldFormNote } from '@/lib/mcp/stale-args'
+import { callOrientationStatus, callOrientationWalk } from '@/lib/orientation/checks'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
 import { hexagramPool, type PoolDb } from '@/lib/oracle-bridge/pool'
@@ -122,7 +125,6 @@ import {
   Principal,
   RpcId,
   SERVER_NAME,
-  SERVER_VERSION,
   SKILLS_EXT,
   ToolContent,
   ToolResult,
@@ -147,6 +149,9 @@ import {
   isDesignLook,
   isLaneReceipt,
   isMember,
+  isNewcomerGrant,
+  isWorldSteward,
+  stewardWorldsOf,
   listPicturesTool,
   listResearchImages,
   listTickets,
@@ -279,10 +284,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'claude_context') return claudeContextTool(args, who)
   if (name === 'ticket_check') return ticketCheck(args, who)
   if (name === 'inheritance_check') {
-    const t = typeof args.ticketId === 'string' ? await db.workTicket.findUnique({ where: { id: args.ticketId }, select: { basis: true } }) : null
+    const t = typeof args.ticketId === 'string' ? await db.workTicket.findUnique({ where: { id: args.ticketId }, select: { basis: true, brief: true } }) : null
     if (typeof args.ticketId === 'string' && !t) return bad(`No ticket ${args.ticketId}`)
     const { inheritanceCheck } = await import('@/lib/work/inheritance-boundary')
-    const r = await inheritanceCheck(args, t?.basis ?? null)
+    const r = await inheritanceCheck(args, t?.basis ?? null, undefined, t?.brief)
     return 'error' in r ? bad(String(r.error)) : ok(r)
   }
   if (name === 'read_ticket') return readTicket(args, who)
@@ -504,7 +509,31 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   }
   if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
-  if (name === 'put_live_files') return putLiveFiles(args)
+  if (name === 'put_live_files') return isWorldSteward(who) && who.via === 'oauth'
+    ? putLiveFiles({ ...args, by: `steward:${who.playerId}` }, { steward: true })
+    : putLiveFiles(args)
+  if (name === 'steward_world') {
+    // Only the owner's connection reaches this tool (toolAllowedForWho: not on any read, member, newcomer or lane list).
+    const grantedBy = who.via === 'oauth' ? `player:${who.playerId}` : who.via
+    const exists = async (world: string) => Object.keys((await listLiveFiles(world)).files ?? {}).length > 0
+    const world = typeof args.world === 'string' ? args.world.trim() : ''
+    if (args.invite === true) {
+      const r = await createInvite(args, grantedBy, exists)
+      if (!r.ok) return bad(r.error)
+      return ok({ board: 'council', world, link: `${publicOrigin()}/steward/claim/${world}?t=${r.token}`, invite: r.invite,
+        note: 'This link is shown once. The first person who signs in through it becomes the steward of this world, then it stops working.' })
+    }
+    if (typeof args.cancel === 'string' && args.cancel.trim()) {
+      const r = await cancelInvite(world, args.cancel.trim(), grantedBy)
+      return r.ok ? ok({ board: 'council', world, invite: r.invite }) : bad(r.error)
+    }
+    if (args.player === undefined && args.email === undefined) return ok({ board: 'council', ...(await worldGrantView(world)) })
+    const r = await stewardWorld(args, grantedBy, exists)
+    if (!r.ok) return bad(r.error)
+    return ok({ board: 'council', world: r.doc.world, changed: r.changed, stewards: r.doc.stewards, invites: (r.doc.invites ?? []).map(inviteView),
+      reaches: 'list_live_files, read_live_file, put_live_files, revert_live_file and remove_live_file, for paths under '
+        + `${r.doc.world}/ only, on the steward's own newcomer or member connection. Nothing else opens.` })
+  }
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
   if (name === 'post_feedback') return postFeedbackTool(args, who, isMember(who) && who.via === 'oauth' ? who.playerId : undefined)
@@ -513,9 +542,14 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {
     const game = typeof args.game === 'string' && args.game.trim() ? args.game.trim() : undefined
-    try { return ok(await listLiveFiles(game)) } catch (e) { return bad(errText(e)) }
+    try {
+      const listed = await listLiveFiles(game)
+      // A steward sees their own world's files, not the names of every other world.
+      if (isWorldSteward(who)) { const { games: _all, ...own } = listed as { games?: unknown } & Record<string, unknown>; return ok(own) }
+      return ok(listed)
+    } catch (e) { return bad(errText(e)) }
   }
-  if (name === 'revert_live_file') return revertLiveFileTool(args)
+  if (name === 'revert_live_file') return revertLiveFileTool(isWorldSteward(who) && who.via === 'oauth' ? { ...args, by: `steward:${who.playerId}` } : args)
   if (name === 'remove_live_file') return removeLiveFileTool(args)
   if (name === 'put_kit_files') return putKitFiles(args)
   if (name === 'read_kit_file') return readKitFileTool(args)
@@ -525,11 +559,13 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   }
   if (name === 'revert_kit_file') return revertKitFileTool(args)
   if (name === 'remove_kit_file') return removeKitFileTool(args)
+  if (name === 'orientation_status') return callOrientationStatus(args, who)
+  if (name === 'orientation_walk') return callOrientationWalk(args, who)
   if (name === 'whoami') {
     return ok({
       board: 'council',
       server: SERVER_NAME,
-      version: SERVER_VERSION,
+      version: serverVersion(),
       endpoint: '/api/mcp',
       store: 'bars-engine',
       signedInVia: who.via,
@@ -654,7 +690,7 @@ async function postRpc(req: NextRequest) {
       return rpcResult(id, {
         supportedVersions: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
         capabilities: CAPABILITIES,
-        _meta: { 'io.modelcontextprotocol/serverInfo': { name: SERVER_NAME, title: 'Council Board', version: SERVER_VERSION } },
+        _meta: { 'io.modelcontextprotocol/serverInfo': { name: SERVER_NAME, title: 'Council Board', version: serverVersion() } },
         instructions: INSTRUCTIONS,
         ...CACHE,
       })
@@ -664,7 +700,7 @@ async function postRpc(req: NextRequest) {
       return rpcResult(id, {
         protocolVersion,
         capabilities: CAPABILITIES,
-        serverInfo: { name: SERVER_NAME, title: 'Council Board', version: SERVER_VERSION },
+        serverInfo: { name: SERVER_NAME, title: 'Council Board', version: serverVersion() },
         instructions: INSTRUCTIONS,
       })
     }
@@ -678,16 +714,21 @@ async function postRpc(req: NextRequest) {
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
-      const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+      const sent = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
         ? (params.arguments as Record<string, unknown>)
         : {}
       if (!name) return rpcError(id, -32602, 'tools/call needs the tool name', missing)
       // Enforced before any handler runs, the look card's included: a read-only grant reaches the read tools only.
       const resolvedName = LEGACY_TOOL_NAMES[name] ?? name
+      // A chat holding an older tool list may send an array or object field as text: read it here, for every tool.
+      const old = readOldForm(sent, publishedTypesOf(resolvedName))
+      const args = old.args
       if (!toolAllowedForWho(who, resolvedName))
         return NextResponse.json(
           { jsonrpc: '2.0', id, error: { code: -32003, message: who.via === 'lane-token'
             ? `${name} is not open to a lane token; a lane token calls the work loop tools for its own lane and read tools only`
+            : isNewcomerGrant(who)
+              ? `${name} is not open to a newcomer connection (scope ${SCOPE_NEWCOMER}); it reaches whoami and create_custom_bar, and reading the board opens after orientation`
             : isMember(who)
               ? `${name} is not open to your Council role`
               : `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
@@ -697,17 +738,24 @@ async function postRpc(req: NextRequest) {
         return rpcError(id, -32003, 'Private references and owner-only files are not available to invited members.', 403)
       const outside = await memberScopeRefusal(resolvedName, args, who)
       if (outside) return rpcResult(id, { ...bad(outside) })
-      const gate = await workLoopGate({ name: resolvedName, args, db, actor: who.via === 'lane-token' ? `lane:${who.lane}` : who.via })
-      if (gate) return rpcResult(id, { content: gate.content, isError: gate.isError })
+      // A world steward's live-store call stays inside the world they steward, and is not Wendell's ticketed work, so
+      // the work loop gate does not read it (world-stewards.ts).
+      const stewardCall = isWorldSteward(who) && STEWARD_TOOLS.includes(resolvedName)
+      if (stewardCall) {
+        const why = stewardRefusal(resolvedName, args, stewardWorldsOf(who))
+        if (why) return rpcResult(id, { ...bad(why) })
+      }
+      const gate = stewardCall ? null : await workLoopGate({ name: resolvedName, args, db, actor: who.via === 'lane-token' ? `lane:${who.lane}` : who.via })
+      if (gate) return rpcResult(id, withOldFormNote({ content: gate.content, isError: gate.isError }, old, serverVersion()))
       const look = await lookTool(name, args, params, who)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)
-      return rpcResult(id, {
+      return rpcResult(id, withOldFormNote({
         content: result.content,
         isError: result.isError,
         ...(result.structuredContent ? { structuredContent: result.structuredContent } : {}),
         ...(result._meta ? { _meta: result._meta } : {}),
-      })
+      }, old, serverVersion()))
     }
     default:
       return rpcError(id, -32601, `Method not found: ${method || '(none)'}`, modern ? 404 : 200)

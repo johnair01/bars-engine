@@ -8,6 +8,7 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 import { kindBars, parseExplicitLanes, ticketKind } from './lanes'
 import { pushTicket } from './queue'
 import { validateManifest } from './manifest'
+import { declaresUI } from './inheritance-requirements'
 import { cleanContract } from './contract'
 import { goalOwners } from '@/lib/board/context-reconcile-db'
 import { checkGoal, goalOptions, goalRefusal, type GoalRemedy } from './alignment-gate'
@@ -55,7 +56,7 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>, owners 
   const contract = cleanContract({ repo: a.repo, files: a.files, done: a.done, goal: a.goal })
   // An artifact type pins what its profile requires (inheritance-requirements.ts) beside any manifest: the gate then holds
   // chatgpt_complete and close_ticket to it. Loaded only when asked, so a plain ticket touches no store.
-  if (a.artifactType !== undefined) {
+  if (a.artifactType !== undefined || declaresUI(a.brief, a.done)) {
     const { pinForTicket } = await import('./inheritance-boundary')
     const p = await pinForTicket({ ...a, goal: a.goal })
     if (!p.ok) return { ok: false, error: p.error }

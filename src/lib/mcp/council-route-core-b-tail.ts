@@ -203,12 +203,17 @@ export async function postTicketTool(args: Record<string, unknown>, who: Princip
   } catch (e) { return bad(errText(e)) }
 }
 
-export async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> {
+/**
+ * opts.steward: the caller is a world steward and every path is already held to their world (world-stewards.ts). Their
+ * plantings are not Wendell's ticketed work and their words are not his house voice, so the ticket lock and the voice
+ * gate do not read them. The inheritance gate still does.
+ */
+export async function putLiveFiles(args: Record<string, unknown>, opts: { steward?: boolean } = {}): Promise<ToolResult> {
   const files = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
   if (files.length === 0) return bad('put_live_files needs files: [{path, text} or {path, base64}]')
   const by = byOf(args)
   const { ticketLock } = await import('@/lib/live/ticket-lock')
-  const lock = await ticketLock('put_live_files',
+  const lock = opts.steward ? { ok: true as const, ticket: undefined } : await ticketLock('put_live_files',
     files.map((raw) => { const p = ((raw ?? {}) as Record<string, unknown>).path; return typeof p === 'string' ? p.trim() : '' }),
     args.ticket, (id) => db.workTicket.findUnique({ where: { id }, select: { id: true, state: true } }))
   if (!lock.ok) return bad(lock.error)
@@ -217,12 +222,15 @@ export async function putLiveFiles(args: Record<string, unknown>): Promise<ToolR
   const { gatePublication } = await import('@/lib/work/inheritance-boundary')
   const gate = await gatePublication(files.map((raw) => {
     const f = (raw ?? {}) as Record<string, unknown>
-    return { path: typeof f.path === 'string' ? f.path.trim() : '', ...(typeof f.text === 'string' ? { text: f.text } : {}) }
+    const path = typeof f.path === 'string' ? f.path.trim() : ''
+    const text = typeof f.text === 'string' ? f.text : typeof f.base64 === 'string' && /[.]html?$/i.test(path)
+      ? Buffer.from(f.base64, 'base64').toString('utf8') : undefined
+    return { path, text }
   }), args.inheritance as never)
   if (!gate.ok) return bad(gate.error)
   // The voice gate (live/copy-gate.ts, voice-gate-coverage-1): a page whose player copy hits the scan is refused whole.
   const { copyGate } = await import('@/lib/live/copy-gate')
-  const voice = copyGate(files.map((raw) => {
+  const voice = opts.steward ? null : copyGate(files.map((raw) => {
     const f = (raw ?? {}) as Record<string, unknown>
     return { path: typeof f.path === 'string' ? f.path.trim() : '', ...(typeof f.text === 'string' ? { text: f.text } : {}) }
   }))
