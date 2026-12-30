@@ -1089,6 +1089,24 @@ export const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: 'test_player',
+    description: 'Owner only: a test player with no password. spawn; call: a tool as it (newcomer grant); link: one-use browser sign-in; list.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['list', 'spawn', 'call', 'link'] },
+        player: { type: 'string', description: 'The test player, as spawn answered.' },
+        name: { type: 'string', description: 'spawn: a name to show in the game.' },
+        tool: { type: 'string', description: 'call: the board tool, e.g. orientation_status.' },
+        args: { type: 'object', description: 'call: that tool\'s arguments.' },
+        minutes: { type: 'number', description: 'link: minutes it stays open (5 to 1440, default 60).' },
+        landing: { type: 'string', description: 'link: a path on this site (default /board/creations/commons).' },
+      },
+      required: ['action'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
     name: 'read_live_file',
     title: 'Read a live game file',
     description: 'Read one live game file as it is served now: text for text files, base64 otherwise, with its sha.',

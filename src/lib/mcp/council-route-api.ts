@@ -34,6 +34,7 @@ import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, publicOrigin, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, STEWARD_TOOLS, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { cancelInvite, createInvite, inviteView, stewardRefusal, stewardWorld, worldGrantView } from '@/lib/live/world-stewards'
+import { testPlayerTool } from '@/lib/mcp/test-player-tool'
 import { privatePlayAuthConfigured } from '@/lib/cultivation/chat/auth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, PLAY_TOOL_NAMES, ROW_DATA, STRAND } from '@/lib/mcp/council-tools'
 import { publishedTypesOf, serverVersion, toolsFor } from '@/lib/mcp/tool-catalog'
@@ -534,6 +535,20 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return ok({ board: 'council', world: r.doc.world, changed: r.changed, stewards: r.doc.stewards, invites: (r.doc.invites ?? []).map(inviteView),
       reaches: 'list_live_files, read_live_file, put_live_files, revert_live_file and remove_live_file, for paths under '
         + `${r.doc.world}/ only, on the steward's own newcomer or member connection. Nothing else opens.` })
+  }
+  if (name === 'test_player') {
+    // Only the owner's connection reaches this tool (toolAllowedForWho: not on any read, member, newcomer or lane list).
+    // A call as a test player meets what its own newcomer connection would: the steward hold, then the work gate.
+    return testPlayerTool(args, who, async (tool, toolArgs, as) => {
+      if (isWorldSteward(as) && STEWARD_TOOLS.includes(tool)) {
+        const why = stewardRefusal(tool, toolArgs, stewardWorldsOf(as))
+        if (why) return bad(why)
+      } else {
+        const gate = await workLoopGate({ name: tool, args: toolArgs, db, actor: as.via })
+        if (gate) return { content: gate.content, isError: gate.isError }
+      }
+      return callTool(tool, toolArgs, as)
+    })
   }
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
