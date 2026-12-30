@@ -3,16 +3,17 @@ import { unmergedRefusal } from './merged-gate'
 import { linkBlockers, type HoldCause } from './waits-on'
 import type { Prisma } from '@prisma/client'
 import { CALRUNIAN_LANE, CHATGPT_LANE, isLane, LANES } from './lanes'
-import { writeTicketEdges } from '@/lib/board/edges-write'
 import { EXECUTION_LANE } from './execution-fence'
 import { wakeClaudeAfter } from './claude-wake'
 import { advanceQuest, breakdownTicket, classifyBounce } from './bounce'
-import { conceptGate, IMAGE_LANES, isImageLane, needsImage, NEEDS_IMAGE, releaseDependents, splitForConcept } from './concept-art'
+import { conceptGate, IMAGE_LANES, isImageLane, needsImage, NEEDS_IMAGE, obligationOf, releaseDependents, splitForConcept } from './concept-art'
 import { continueAfterReceipt } from './continuation'
 import { vestOnCompletion, ticketEvent } from '@/lib/board/vesting'
 import { MAX_ATTEMPTS, invalidLaneBoundary, notFoundBoundary, recoveryRecord, ticketBoundary, withRecovery,
   type BoundaryCause, type RecoveryRecord, type TicketBoundary } from './recovery'
-import { dryLanes, type Db } from './queue-shared'
+import { bareTicket, dryLanes, evidenceOf, qualificationRefusal, qualificationSnapshot, verdictOn, type Db, type Obligation } from './queue-shared'
+import { writeEdges, writeTicketEdges } from '@/lib/board/edges-write'
+import { readQualification, receiptKey, settleQualification } from '../../../scripts/box/capability-routing.mjs'
 
 type BoundaryFailure = { ok: false; status: number; error: string; cause: BoundaryCause; boundary: TicketBoundary }
 const refuse = (status: number, boundary: TicketBoundary, error = boundary.reason): BoundaryFailure =>
@@ -35,6 +36,8 @@ export async function unholdTicket(db: Db, id: string, by = 'council', now = new
   if (dry.has(t.lane))
     return refuse(409, ticketBoundary(t, { now, dry, targetLane: t.lane }),
       `The ${t.lane} lane's lamp is out: light it, or steer this ticket to a lit lane, before lifting the hold.`)
+  const unproven = await qualificationRefusal(db, t, t.lane, now)
+  if (unproven) return refuse(409, ticketBoundary(t, { now, dry, targetLane: t.lane }), unproven)
   // The recovery is an explicit authorized move: keep the prior hold, attempts and fence in basis.recoveries.
   const recovery: RecoveryRecord = recoveryRecord(t, 'unhold', by, now, t.lane)
   const basis = withRecovery(t.basis, recovery)
@@ -96,6 +99,8 @@ export async function retryTicket(db: Db, id: string, aar: string, by: string, n
   if (t.state !== 'failed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not failed` }
   if ((await dryLanes(db)).has(t.lane))
     return { ok: false as const, status: 409, error: `The ${t.lane} lane's lamp is out: a retry would rest in a lane no claim can reach. Light it, or steer the ticket first.` }
+  const unproven = await qualificationRefusal(db, t, t.lane, now)
+  if (unproven) return { ok: false as const, status: 409, error: unproven }
   const basis = (t.basis ?? {}) as Record<string, unknown>
   const attempts = Array.isArray(basis.attempts) ? (basis.attempts as unknown[]) : []
   // attemptsBefore lets the loop reconcile a lapsed claim whose fence this reset moved (loop.ts authorizedResetAfter).
@@ -162,6 +167,8 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   if (to !== 'hold' && dry.has(to))
     return refuse(409, ticketBoundary(t, { now, dry, targetLane: to }),
       `The ${to} lane's lamp is out, so the ticket would wait there with nothing said. Steer it to a lit lane, or hold it.`)
+  const unproven = to === 'hold' ? null : await qualificationRefusal(db, t, to, now)
+  if (unproven) return refuse(409, ticketBoundary(t, { now, dry, targetLane: to }), unproven)
   const steered = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane, fromState: t.state },
     ...(isImageLane(to) && needsImage(t.title, t.brief, t.basis) ? { needs: [NEEDS_IMAGE] } : {}) }
   // Lifting an auto-held ticket into a lane is the authorized recovery the hold told the caller to use. Reset the retry
@@ -205,4 +212,68 @@ export async function claimRefusal(db: Db, lane: string, id: string, now = new D
     return refuse(409, boundary)
   }
   return refuse(409, base)
+}
+
+type LoopRow = { id: string; sessionId: string; claimId: string; ticketId: string; evidence: unknown; createdAt: Date }
+export type QualificationReturn = { ticket: string; origin: string; state: string; reasons: string[]; written: boolean }
+/**
+ * Carry each finished qualification back to the ticket that asked for it. The run is read from a receipt written under a
+ * live claim and fence, the yes from another chat's receipt, and both are checked again now. A pass or a fail is written
+ * once to the origin's basis with the move the engine names next; an unverified run writes nothing and stays to be
+ * reconciled. The origin's state, lane, claim, attempts and hold are never touched.
+ */
+export async function returnQualifications(db: Db, now = new Date(), env: Record<string, string | undefined> = process.env): Promise<QualificationReturn[]> {
+  const open = await db.workTicket.findMany({
+    where: { sourceKey: { startsWith: 'qualify:' }, state: { in: ['claimed', 'done'] }, updatedAt: { gt: new Date(now.getTime() - 7 * 86_400_000) } },
+    orderBy: { updatedAt: 'desc' }, take: 50 })
+  const out: QualificationReturn[] = []
+  for (const t of open) {
+    const rows = await db.workLoopReceipt.findMany({ where: { ticketId: t.id, kind: 'move' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 20 }) as LoopRow[]
+    const run = rows.find(r => evidenceOf(r, 'qualification'))
+    if (!run) continue
+    const say = (origin: string, state: string, reasons: string[], written = false) => { out.push({ ticket: t.id, origin, state, reasons, written }) }
+    let origin = ''
+    try {
+      const o = readQualification('Obligation', obligationOf(t.basis, t.brief)) as Obligation
+      origin = bareTicket(o.origin.ticket_ref)
+      const receipt = readQualification('ExecutionReceipt', evidenceOf(run, 'qualification')) as { route_id: string }
+      const receipt_key = receiptKey(receipt) as string
+      const claim = await db.workLoopClaim.findUnique({ where: { id: run.claimId } })
+      const newest = await db.workLoopClaim.findFirst({ where: { ticketId: t.id }, orderBy: { fencingToken: 'desc' } })
+      const begin = await db.workLoopReceipt.findFirst({ where: { claimId: run.claimId, kind: 'begin' } })
+      if (!claim || !begin) { say(origin, 'unverified', ['no-claim-behind-the-run']); continue }
+      const { key, snapshot, gaps } = await qualificationSnapshot(db, o, { now, asOf: claim.claimedAt, env })
+      const route = snapshot.routes.find(r => r.lane === claim.lane)
+      if (!route) { say(origin, 'unverified', gaps); continue }
+      const verdict = await verdictOn(db, run, receipt_key)
+      if (!verdict) { say(origin, 'unverified', ['awaiting-independent-verdict']); continue }
+      const until = claim.endedAt ?? claim.leaseUntil
+      const start = { request_key: key, route_id: route.route_id, instrument_id: route.instrument_id, principal: route.principal, grant_ref: route.grant_ref, kind: route.kind,
+        started_at: claim.claimedAt.toISOString(), start_receipt_ref: `loop-receipt:${begin.id}`, claim_id: claim.id, fencing_token: claim.fencingToken }
+      const verification = { request_key: key, receipt_key, verifier: verdict.by, evidence_readback_ref: verdict.ref, authority_readback_ref: `loop-receipt:${verdict.id}`,
+        checked_at: verdict.at.toISOString(), expires_at: new Date(verdict.at.getTime() + 86_400_000).toISOString(), evidence_verified: true, grant_not_revoked: true,
+        // The run was written while its claim was live, and nobody has claimed the ticket since.
+        start_fence_or_job_verified: claim.ticketId === t.id && newest?.id === claim.id && run.createdAt >= claim.claimedAt && run.createdAt <= until,
+        persisted_receipt_ref: `loop-receipt:${run.id}`, origin_link_ref: `ticket:${t.id}`, verified_origin: o.origin }
+      const settled = settleQualification({ obligation: o, snapshot, route, start, receipt, verification, at: now.toISOString() }) as
+        { state: string; reasons: string[]; continuation: string; persisted_receipt_ref: string | null }
+      if (settled.state === 'unverified') { say(origin, settled.state, settled.reasons); continue }
+      const home = await db.workTicket.findUniqueOrThrow({ where: { id: origin } })
+      const basis = (home.basis ?? {}) as Record<string, unknown>
+      const past = Array.isArray(basis.qualificationReturns) ? basis.qualificationReturns as { receipt_key?: string }[] : []
+      if (past.some(p => p.receipt_key === receipt_key)) { say(origin, settled.state, settled.reasons); continue }
+      const { readLedgerWitnesses } = await import('@/lib/board/move-log')
+      const { nextMove } = await import('@/lib/board/move-rules')
+      const frame = o.origin.native_offer_ref.split('#')[1]
+      const next = nextMove((await readLedgerWitnesses(db as never, origin)).map(w => w.record), frame)
+      const entry = { request_key: key, receipt_key, from: `ticket:${t.id}`, state: settled.state, reasons: settled.reasons, continuation: settled.continuation,
+        receipt: settled.persisted_receipt_ref, at: now.toISOString(), nextMove: { frame, next: next.next } }
+      // Written against the row that was read: two passes at once, or a claim in between, leave one return.
+      const saved = await db.workTicket.updateMany({ where: { id: origin, updatedAt: home.updatedAt },
+        data: { basis: { ...basis, qualificationReturns: [...past, entry] } as Prisma.InputJsonValue } })
+      if (saved.count) await writeEdges(db, [{ from: `ticket:${t.id}`, to: `ticket:${origin}`, kind: 'cites' }], 'qualification')
+      say(origin, settled.state, settled.reasons, saved.count === 1)
+    } catch (e) { say(origin, 'unverified', [(e as Error).message]) }
+  }
+  return out
 }

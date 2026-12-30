@@ -134,3 +134,49 @@ describe('inheritance boundaries', () => {
     expect('refusal' in r && r.refusal).toMatch(/\[source\] pin: mismatched-manifest/)
   })
 })
+
+describe('player surfaces without an original ticket pin', () => {
+  beforeEach(() => {
+    for (const id of ['pydantic-design-contracts-wake-001', 'global-user-ui-bible-v0-1',
+      'global-user-ui-bible-sheet-003-author-harvest-001', 'global-user-ui-bible-living-grammar-010-mobile-author-refine-001'])
+      mem.records[id] = 'current contract: ' + id
+  })
+  const player = { path: 'new-name/bench.html', text: '<button>Keep</button><script src="game.js"></script>' }
+  it('resolves the failed Commons amendment, source ticket and game by their own signals', async () => {
+    for (const result of [
+      await B.inheritanceCheck({ ticketId: 'cmy99rtac04kn2jy81z9g9y63' },
+        { contract: { done: 'From inside the signed-in Commons, approach and use the approved models through the inherited UI.' } }),
+      await B.inheritanceCheck({ ticketId: 'cmy99nivd04em2jy8nvfi2nsy' }, {}, undefined,
+        'Source BAR example, play https://bars-engine.vercel.app/live/living-bibliography-001/tool-shed.html#0, shared trial'),
+      await B.inheritanceCheck({ game: 'living-bibliography-001' }, null),
+      await B.inheritanceCheck({ game: 'new-name', produced: [player] }, null),
+    ]) {
+      expect(result).toMatchObject({ governed: true, pin: { requirements: ['ui-surface-design-contract', 'ui-bible'] } })
+    }
+    expect(await B.pinForTicket({ brief: 'Verify inheritance_check artifactType ui-surface.' }))
+      .toMatchObject({ ok: true, inheritance: { pin: { profiles: ['ui-surface-contract-v1'] } } })
+  })
+  it('detects renamed player HTML and reserves gate receipts', async () => {
+    expect((await B.gatePublication([player], undefined)).ok).toBe(false)
+    expect((await B.gatePublication([{ path: 'fresh/game.HTM', text: '<canvas></canvas>' }], undefined)).ok).toBe(false)
+    expect((await B.gatePublication([{ path: 'new-name/inheritance-receipt.json', text: '{}' }], undefined)).ok).toBe(false)
+    put(player.path, player.text)
+    put('other-name/index.html', player.text)
+    expect(await B.inheritanceCheck({game: 'other-name'}, null)).toMatchObject({governed: true})
+    expect(await B.lookRefusal({ q: '/live/new-name/bench.html#0' })).toMatch(/no admissible/)
+  })
+  it('permits exploration while preventing candidate qualification', async () => {
+    const path = 'new-name/candidate/bench.html'
+    expect(await B.gatePublication([{ ...player, path }], undefined)).toEqual({ok:true, receipts:[]})
+    expect(await B.lookRefusal({ q: '/live/' + path })).toMatch(/exploratory/)
+    const check = await B.inheritanceCheck({produced:[{...player, path}]}, null)
+    expect(check).toMatchObject({governed: true, receipt:{admissible:false}})
+    expect('receipt' in check && check.receipt?.missing.some(m => m.reason === 'candidate page is exploratory')).toBe(true)
+  })
+  it('does not infer UI from status reports, docs, non-HTML files or existing infrastructure', async () => {
+    const files = [{ path: 'docs/index.html', text: '<p>Controls</p><!-- <canvas> -->' },
+      { path: 'raw/spec.json', text: '<canvas>' }, { path: 'misc/tool.js', text: 'document.createElement("button")' }]
+    expect(await B.gatePublication(files, undefined)).toEqual({ok:true, receipts:[]})
+    expect(await B.inheritanceCheck({ produced: files }, {}, undefined, 'Update worker health for the Commons')).toMatchObject({ governed:false })
+  })
+})

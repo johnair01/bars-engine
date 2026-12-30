@@ -1,0 +1,212 @@
+{
+  "at": "2026-12-27T20:27:10.817Z",
+  "task": {
+    "id": "interactive-claim-fixture",
+    "state": "claimed",
+    "lane": "chatgpt"
+  },
+  "claim": {
+    "ticketId": "interactive-claim-fixture",
+    "lane": "chatgpt",
+    "leaseUntil": "2026-12-27T20:56:26.216Z",
+    "authenticated": true,
+    "sameSession": true
+  },
+  "lanes": [
+    {
+      "lane": "claude",
+      "kind": "unattended",
+      "available": true,
+      "requiresOwnIdentity": false
+    },
+    {
+      "lane": "freebuff",
+      "kind": "attended",
+      "available": true,
+      "requiresOwnIdentity": false
+    },
+    {
+      "lane": "deepai",
+      "kind": "unattended",
+      "available": false,
+      "requiresOwnIdentity": false
+    },
+    {
+      "lane": "zo",
+      "kind": "unattended",
+      "available": true,
+      "requiresOwnIdentity": false
+    },
+    {
+      "lane": "calrunian",
+      "kind": "unattended",
+      "available": true,
+      "requiresOwnIdentity": false
+    },
+    {
+      "lane": "chatgpt",
+      "kind": "interactive",
+      "available": true,
+      "requiresOwnIdentity": true
+    },
+    {
+      "lane": "claude-team",
+      "kind": "interactive",
+      "available": true,
+      "requiresOwnIdentity": true
+    },
+    {
+      "lane": "gemini",
+      "kind": "interactive",
+      "available": true,
+      "requiresOwnIdentity": true
+    }
+  ],
+  "health": [
+    {
+      "lane": "claude",
+      "eligibility": {
+        "routing": {
+          "allowed": false,
+          "reasons": [
+            "heartbeat-missing",
+            "capacity-unreported"
+          ]
+        },
+        "claiming": {
+          "allowed": false,
+          "reasons": [
+            "heartbeat-missing"
+          ]
+        }
+      }
+    },
+    {
+      "lane": "freebuff",
+      "eligibility": {
+        "routing": {
+          "allowed": false,
+          "reasons": [
+            "attended-pull-only"
+          ]
+        },
+        "claiming": {
+          "allowed": true,
+          "reasons": []
+        }
+      }
+    },
+    {
+      "lane": "deepai",
+      "eligibility": {
+        "routing": {
+          "allowed": false,
+          "reasons": [
+            "lane-dark",
+            "heartbeat-missing",
+            "capacity-unreported"
+          ]
+        },
+        "claiming": {
+          "allowed": false,
+          "reasons": [
+            "lane-dark",
+            "heartbeat-missing"
+          ]
+        }
+      }
+    },
+    {
+      "lane": "zo",
+      "eligibility": {
+        "routing": {
+          "allowed": false,
+          "reasons": [
+            "capacity-unreported"
+          ]
+        },
+        "claiming": {
+          "allowed": true,
+          "reasons": []
+        }
+      }
+    },
+    {
+      "lane": "calrunian",
+      "eligibility": {
+        "routing": {
+          "allowed": false,
+          "reasons": [
+            "heartbeat-missing",
+            "capacity-unreported"
+          ]
+        },
+        "claiming": {
+          "allowed": false,
+          "reasons": [
+            "heartbeat-missing"
+          ]
+        }
+      }
+    },
+    {
+      "lane": "chatgpt",
+      "eligibility": {
+        "routing": {
+          "allowed": false,
+          "reasons": [
+            "heartbeat-missing",
+            "capacity-unreported",
+            "queue-over-ceiling"
+          ]
+        },
+        "claiming": {
+          "allowed": false,
+          "reasons": [
+            "heartbeat-missing"
+          ]
+        }
+      }
+    },
+    {
+      "lane": "claude-team",
+      "eligibility": {
+        "routing": {
+          "allowed": false,
+          "reasons": [
+            "heartbeat-missing",
+            "capacity-unreported"
+          ]
+        },
+        "claiming": {
+          "allowed": false,
+          "reasons": [
+            "heartbeat-missing"
+          ]
+        }
+      }
+    },
+    {
+      "lane": "gemini",
+      "eligibility": {
+        "routing": {
+          "allowed": false,
+          "reasons": [
+            "heartbeat-missing",
+            "capacity-unreported"
+          ]
+        },
+        "claiming": {
+          "allowed": false,
+          "reasons": [
+            "heartbeat-missing"
+          ]
+        }
+      }
+    }
+  ],
+  "refs": {
+    "availabilityAt": "2026-12-27T20:27:10.817Z",
+    "healthAt": "2026-12-27T20:27:05.164Z"
+  }
+}

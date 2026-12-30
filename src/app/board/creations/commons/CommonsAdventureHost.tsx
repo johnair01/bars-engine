@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { allowedCommonsRequest } from '@/lib/live/commons-account-bridge'
+import { allowedCommonsRequest, commonsReport } from '@/lib/live/commons-account-bridge'
 
 // @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001
 // The pinned scene lets the character inspect and carry the same owned BAR separately.
@@ -21,7 +21,17 @@ export default function CommonsAdventureHost({ playtest = false }: { playtest?: 
       if (typeof requestId !== 'string' || requestId.length > 100) return
       const source = frame.current.contentWindow
       let status = 400, reply: unknown = { error: 'Unsupported Commons action' }
-      if (allowedCommonsRequest(method, path, body)) {
+      if (method === 'POST' && path === '/api/feedback/note') {
+        const report = commonsReport(body, window.location.origin)
+        if (report && window.confirm('Send this observation to the Council for repair?\n\n' + report.note)) {
+          try {
+            const res = await fetch('/api/feedback/note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(report) })
+            const result = await res.json()
+            status = res.status
+            reply = result.ok ? { ok: true, ticket: { id: result.ticket.id, state: result.ticket.state } } : { error: result.error }
+          } catch { status = 503; reply = { error: 'Check this object for a receipt before retrying.' } }
+        } else { reply = { error: report ? 'Your draft stays here.' : 'Check the object and note.' } }
+      } else if (allowedCommonsRequest(method, path, body)) {
         try {
           const photoId = typeof path === 'string' && path.startsWith('/api/assets/private-photo?id=') ? path.split('=')[1] : null
           if (photoId && !photoIds.has(photoId)) {
@@ -52,7 +62,8 @@ export default function CommonsAdventureHost({ playtest = false }: { playtest?: 
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
   }, [])
-  return <main style={{ position: 'fixed', inset: 0, background: '#1d2422' }}>
+  // @ui-bible ui-aesthetic-sheet003-material-b — keep the game above the site navigation.
+  return <main style={{ position: 'fixed', inset: 0, zIndex: 51, background: 'var(--ui-lacquer, #1d2422)' }}>
     <iframe ref={frame} src={playtest ? `${scene}&playtest=1` : scene} title="Your Commons adventure" style={{ width: '100%', height: '100%', border: 0 }} />
   </main>
 }
