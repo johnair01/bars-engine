@@ -193,7 +193,28 @@ export function forPlayer(doc: WorldDoc) {
   }
 }
 
-export type Seed = { id: string; parcelId: string; captureId: string; label: string; at: string }
+/** A satchel seed. `parcelId` names the parcel it was opened from, or is null for a seed stowed straight in the satchel. */
+export type Seed = { id: string; parcelId: string | null; captureId: string; label: string; at: string }
+
+/** The most seeds one satchel pouch holds; a stow past it is refused, never dropped. */
+export const MAX_SEEDS = 24
+
+/**
+ * Stow a seed straight in the satchel, with no parcel (Wendell, 2026-12-30: "These seeds would go in satchels").
+ * One seed per `captureId`: a repeat changes nothing and answers the seed already there, so a replay never makes a second.
+ */
+export function stowSeed(seeds: Seed[], input: { captureId?: unknown; label?: unknown }, now: string):
+  { ok: boolean; changed: boolean; seeds: Seed[]; seed?: Seed; why?: string } {
+  const captureId = typeof input.captureId === 'string' ? input.captureId.trim() : ''
+  if (!/^[A-Za-z0-9_.:-]{1,75}$/.test(captureId)) return { ok: false, changed: false, seeds, why: 'a satchel seed needs captureId: the id of the BAR it grows from' }
+  const label = clean(input.label, SIGN_MAX)
+  if (!label) return { ok: false, changed: false, seeds, why: 'a seed needs its label in text' }
+  const held = seeds.find(s => s.captureId === captureId)
+  if (held) return { ok: true, changed: false, seeds, seed: held }
+  if (seeds.length >= MAX_SEEDS) return { ok: false, changed: false, seeds, why: 'This satchel already holds the most seeds it can' }
+  const seed: Seed = { id: `seed-${captureId}`, parcelId: null, captureId, label, at: now }
+  return { ok: true, changed: true, seeds: [...seeds, seed], seed }
+}
 export const asSeeds = (raw: unknown): Seed[] => (Array.isArray(raw) ? raw.filter(s => s && typeof s === 'object' && typeof (s as Seed).id === 'string') : []) as Seed[]
 
 /**

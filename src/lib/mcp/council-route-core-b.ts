@@ -434,11 +434,13 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   let barEdge: ReturnType<typeof barMintedEdge> | null = null
   let barOwnerId: string | null = null
   let barIsShowUp = false
+  let barTitle = ''
   if (built.bar) {
-    const bar = await store.customBar.findUnique({ where: { id: built.bar }, select: { id: true, creatorId: true, moveType: true } })
+    const bar = await store.customBar.findUnique({ where: { id: built.bar }, select: { id: true, creatorId: true, moveType: true, title: true } })
     if (!bar) return bad(`log_move: ${built.bar} is not a BAR the store holds`)
     barOwnerId = bar.creatorId
     barIsShowUp = bar.moveType === 'showUp'
+    barTitle = bar.title ?? ''
     const vib = await store.vibulon.findFirst({ where: { originSource: COLORLESS_ORIGIN_SOURCE, originId: built.bar },
       orderBy: { createdAt: 'asc' }, select: { id: true, createdAt: true } })
     if (vib) barEdge = barMintedEdge(built.bar, vib.id)
@@ -498,6 +500,13 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     try { await markMoveLogged(store, built.ticket, built.move) }
     catch (e) { edgeErrors.push(`the move is logged, but the ticket was not marked as worked: ${e instanceof Error ? e.message : String(e)}`) }
   }
+  // Seed craft is part of Open Up: the settled move leaves its seed in the BAR owner's satchel, one per BAR (ticket
+  // cmyafgp700acg2jy8b25r6dvl; Wendell, 2026-12-30: "every open up as part of seed craft as being an actual game asset in inventory").
+  let seed: Record<string, unknown> | undefined
+  if (head && !result.refused.length && built.move === 'openUp' && built.bar && barOwnerId) {
+    try { seed = await openUpSeed(barOwnerId, built.bar, barTitle) }
+    catch (e) { edgeErrors.push(`the Open Up is logged, but its seed is not in the satchel: ${e instanceof Error ? e.message : String(e)}`) }
+  }
   let fruitSource: string | undefined
   if (carriedSeedPick && commonsOwner && built.bar) {
     if (!head || result.refused.length) throw new Error('The seed move was not read back.')
@@ -525,7 +534,7 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   const closingRead = result.refused.length ? null : answer.move === 'showUp' && live
     ? await askClosingRead(store, answer.ticket, String(args.result ?? ''), source, undefined, about)
     : await askMoveCharge(store, answer.ticket, about, String(args.result ?? ''), source)
-  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(closingRead ? { closingRead } : {}), ...(barEdge ? { barEdge } : {}), ...(fruitSource ? { fruitSource } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
+  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(closingRead ? { closingRead } : {}), ...(barEdge ? { barEdge } : {}), ...(fruitSource ? { fruitSource } : {}), ...(seed ? { seed } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
 export async function listTickets(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
@@ -622,7 +631,19 @@ export async function amendTool(args: Record<string, unknown>, who: Principal): 
     contract: r.contract, lacks: r.lacks, line: r.line, amendments: r.amendments })
 }
 
-export async function farmWorldTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+/** Put an Open Up's seed in its owner's satchel and say where it sits. One seed per BAR; a planted BAR gets no second seed. */
+export async function openUpSeed(ownerPlayerId: string, barId: string, title: string): Promise<Record<string, unknown>> {
+  const { ensureHome } = await import('@/lib/between/store')
+  const { stowSeedAct } = await import('@/lib/between/farm-world-store')
+  const { home } = await ensureHome(ownerPlayerId)
+  if (!home) throw new Error(`no homeroom for player ${ownerPlayerId}`)
+  const s = await stowSeedAct(fn => db.$transaction(tx => fn(tx)), home.id, ownerPlayerId,
+    { captureId: barId, label: title.trim() || 'Open Up seed' }, new Date().toISOString())
+  if (!s.ok) throw new Error(s.why)
+  return { bar: barId, owner: ownerPlayerId, where: s.where, added: s.changed, ...(s.seed ? { id: s.seed.id, label: s.seed.label } : {}), ...(s.where === 'plot' ? { slot: s.slot } : {}) }
+}
+
+export async function farmWorldTool(name: string, args: Record<string, unknown>, who?: Principal): Promise<ToolResult> {
   const playerId = typeof args.playerId === 'string' ? args.playerId.trim() : ''
   if (!playerId) return bad(`${name} needs playerId`)
   // The farm lives in bars-engine's Between tables; load them only when a farm tool is called.
@@ -633,6 +654,26 @@ export async function farmWorldTool(name: string, args: Record<string, unknown>)
   const now = new Date().toISOString()
   const lane = typeof args.lane === 'string' ? args.lane : 'agent'
   if (name === 'farm_world_change') {
+    // Planting is the player's own act: only that player's own sign-in may plant from their satchel through the board.
+    if (args.kind === 'plant') {
+      if (!who || who.via !== 'oauth' || who.playerId !== playerId) return bad('farm_world_change: only the player, signed in as themselves, plants from their own satchel')
+      const seedId = typeof args.seedId === 'string' ? args.seedId : ''
+      if (!seedId || !Number.isInteger(args.slot)) return bad('farm_world_change: plant needs seedId and slot')
+      const { plantSatchelSeed } = await import('@/lib/between/farm-world-store')
+      const p = await plantSatchelSeed(fn => db.$transaction(tx => fn(tx)), home.id, playerId, seedId, args.slot as number, now, now.slice(0, 10))
+      if (!p.ok) return bad(p.why)
+      return ok({ tier: 'data', applied: true, where: 'plot', slot: p.slot, bar: p.barId, plantedAt: p.plantedAt, note: 'The seed left the satchel and is planted in that plot.' })
+    }
+    // A seed goes straight in the satchel; no parcel is sent (Wendell, 2026-12-30: "These seeds would go in satchels").
+    if (args.kind === 'seed' || args.kind === 'sign') {
+      const { stowSeedAct } = await import('@/lib/between/farm-world-store')
+      const s = await stowSeedAct(fn => db.$transaction(tx => fn(tx)), home.id, playerId, { captureId: args.captureId, label: args.text }, now)
+      if (!s.ok) return bad(s.why)
+      return ok({ tier: 'data', applied: s.changed, where: s.where, ...(s.seed ? { seed: s.seed } : {}), ...(s.where === 'plot' ? { slot: s.slot } : {}),
+        note: s.where === 'plot' ? 'That BAR is already planted on the farm; no second seed was made.'
+          : s.changed ? 'The seed is in the player\'s satchel at the next load. They carry it to a plot and plant it.'
+          : 'That seed is already in the satchel; nothing was added.' })
+    }
     const r = await agentChange(db, home.id, playerId, args, now)
     if (r.tier === 'data') return ok({ tier: 'data', applied: true, ...(r.parcel !== undefined ? { parcel: r.parcel, note: 'A sealed parcel is on the player\'s shelf at the next load. They open it, then plant it.' } : { change: r.change, note: 'It shows on the player\'s next load.' }) })
     if (r.tier === 'rule') return ok({ tier: 'rule', applied: false, notYet: r.notYet, why: r.why,
