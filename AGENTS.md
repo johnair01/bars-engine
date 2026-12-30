@@ -17,7 +17,7 @@
   evidence. A loading/blank frame is an observation, not a stable failure until the scene reaches ready/error or a
   bounded timeout is recorded. Run `node scripts/check-player-playtest-evidence.mjs <attempt.json>` before saying a
   playtest qualified. If a step is unavailable, stop the play claim at that exact step and mark the blocker.
-- Release the account through the test-account DELETE route after retaining evidence; if live references prevent
+- Release the account through the owner-scoped `release_test_player` tool or test-account DELETE route after retaining evidence; if live references prevent
   deletion, record that result and leave the account for the bounded sweeper. Never delete a real player. See
   `docs/AGENT_PLAYER_PLAYTEST.md` for the checkout and release sequence.
 
