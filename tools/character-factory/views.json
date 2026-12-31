@@ -9,4 +9,11 @@
   {"name": "full-figured",  "side": "front", "body": "full-figured", "box": [330, 570, 432, 806], "chin": 610, "floor": 803, "yaw": 20},
   {"name": "mature",        "side": "front", "body": "mature",       "box": [441, 578, 515, 806], "chin": 617, "floor": 803, "yaw": 20},
   {"name": "broad",         "side": "front", "body": "broad",        "box": [518, 560, 638, 806], "chin": 592, "floor": 803, "yaw": 20}
+ ],
+ "outfit": "A2 Training Wrap",
+ "references": [
+  {"name": "Round 5A: Foundational Wardrobe", "file": "05a.png", "id": "foundry-file-b91f3fb9078d66431358531db19afc224b48ea4a361394f89d14cd8e75ca2b51", "sha256": "0fe54dabb3ea3d59bf8b7355afaf49fa08afb7ce24624e543557c89a8f1f7297", "use": "This governs the outfit and the six bodies. Use panel \"A2 – Training Wrap\" (top row), panel \"Same outfits · Different bodies\" (six bodies, each in the wrap), the A2 figure in \"Back views\", and \"Detail studies\" (sash knot, jade pendant). Keep its colors and its \"Material key\" (linen, woven cotton, leather bracer)."},
+  {"name": "Visual DNA Round 4", "file": "04.png", "id": "foundry-file-44ace591690d8fd5b7769d09db901b4cb413fa8f7714fae3cb7474523f819706", "sha256": "eb4ab88369f10936752f5f6fdafe1384dbfa795040a76253ec44de28cd5991fa", "use": "This governs the surface. Use treatment \"A. Carved Paint\" (\"Our leading direction\"), figure \"1. Training Wrap (A2)\", and the \"Footwear\" detail study."},
+  {"name": "Round 5B: The Six Elders", "file": "05b.png", "id": "foundry-file-7710b7997adc9be830f6e39d7e47c566373353435afa79a27ca742c49d262d3b", "sha256": "5e3bab5286871a950c591c07abeaf313776bfd762860c403bb60993e0c62c7e6", "use": "This is a layout example only. The panel \"Shared Elder Lineage\" shows one body turned from front to back. Do not copy its robe."},
+  {"name": "Round 10B: The Painted Face", "file": "10b.png", "id": "foundry-image-calrunia-character-v1-1-10b", "sha256": "00aa7e372627478275d5c045c50f4268a2d56a586509ce5f5aad3253458752d8", "use": "This guides faces and skin only. It is provisional canon (Bible v1.1), pending Council review."}
  ]}

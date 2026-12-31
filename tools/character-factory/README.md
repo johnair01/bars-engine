@@ -41,7 +41,7 @@ It is stricter than `judge.py`, which now only drives the re-dye loop. Check the
 show how the drawing and our render were read, and a wrong reading there makes a wrong score.
 The drawn male figures wear our female head and frame, which costs points that no cloth change can win back.
 
-`art-request.md` lists the sides nobody drew and the figures too small to judge detail.
+`art-request.md` lists the sides nobody drew and the figures too small to judge detail. It cites the store pictures listed in `views.json`, by id and sha256, and says what each one governs.
 
 ## What it does not do yet
 - Only one outfit family: wrap tunic, sash with two tails, trousers, shin wraps, boots, sleeves, bracers. A trace must

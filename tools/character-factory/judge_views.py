@@ -112,9 +112,19 @@ def art_request(V, out):
         small = [f'{s} ({h} px)' for s, h in have.items() if h < V['min_height_px']]
         if missing: lines.append(f"- {body}: no {', '.join(missing)} view.")
         if small: lines.append(f"- {body}: too small to judge detail: {', '.join(small)}.")
-    lines += ['', f"Please draw a turnaround per body: front, three-quarter, side and back, at least {V['min_height_px']} pixels",
-              'from chin to floor, arms held slightly out, plain background, even light.',
-              'Add close views of the collar, the sash knot and the shin wraps, from front and back.']
+    refs = V.get('references', [])
+    if refs:
+        lines += ['', '## Store references', '',
+                  'Open each picture with `read_picture` on the Council Board and check its sha256.',
+                  'If you cannot open one, say so and stop. Do not draw from memory.', '']
+        for r in refs:
+            lines += [f"- **{r['name']}** ({r['file']})", f"  - id: `{r['id']}`", f"  - sha256: `{r['sha256']}`", f"  - {r['use']}"]
+    lines += ['', '## What to draw', '',
+              f"Draw one turnaround per body, all wearing the {V.get('outfit', 'same outfit')}: front, three-quarter, side and back.",
+              f"Make each figure at least {V['min_height_px']} pixels from chin to floor. A 1536×1024 image per body does this.",
+              'Every figure is an adult and fully dressed. Keep each body and face as the reference draws it.',
+              'Stand straight with arms held slightly out. Use a plain background and even light, with no labels over the figure.',
+              'Also draw one sheet of close views: collar, sash knot and shin wraps, each from front and back.']
     open(f'{out}/art-request.md', 'w').write('\n'.join(lines) + '\n')
 
 if __name__ == '__main__':
