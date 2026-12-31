@@ -9,6 +9,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { parseExhibitRequest } from '@/lib/commons/exhibit-bridge'
 
+/** An exhibit whose page ships with this repo; every other one is a live page. */
+const PAGE: Record<string, string | undefined> = { 'character-creator-room-001': '/foundry/creator-room/index.html' }
 type Held = { bars: unknown[]; items: unknown[]; vibeulons: number }
 /** A guest's walk waits here, on the host page (the exhibit iframe has no storage of its own), until they sign in. */
 const PENDING = 'bars-pending-walk'
@@ -84,7 +86,7 @@ export default function ExhibitHost({ slug, signedIn, query = '' }: { slug: stri
       <iframe
         ref={frame}
         title="Exhibit"
-        src={`/live/${slug}/index.html${query}`}
+        src={`${PAGE[slug] ?? `/live/${slug}/index.html`}${query}`}
         sandbox="allow-scripts allow-popups allow-forms allow-top-navigation-by-user-activation"
         style={{ flex: 1, width: '100%', border: 0 }}
       />
