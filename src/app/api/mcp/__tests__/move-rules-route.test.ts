@@ -345,6 +345,50 @@ describe('log_move roll: true (the native EA d20 roll)', () => {
     expect(await next()).toMatchObject({ next: 'cleanUp' })
   })
 
+  it('replays delegated dice with sourced human logic, reservations and choice without simulating those answers', async () => {
+    const said = { by: 'person', source: 'retained interview chat' }
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const first = await logMoveTool({ ...AGENT, unpacking: base([{ feeling: 'unknown yet', logic: 'x', simulated: true }]) }, WHO)
+    expect(first.isError).toBe(true)
+    const rolled = JSON.parse(text(first).split(' | rolled: ')[1])
+    const ids = rolled.receipts.map((r: { receiptId: string }) => r.receiptId)
+    const q5 = [{ feeling: rolled.q2, logic: 'Human desired logic', simulated: false },
+      { feeling: rolled.q4, logic: 'Human present logic', simulated: false }]
+    const q6 = { answer: 'Human reservation', simulated: false }
+    const answeredBy = { q1: said, q3: said, q5: said, q6: said }
+    const mixed = { ...AGENT, answeredBy, chosenBy: said, unpacking: { ...base(q5), q6 } }
+
+    // Neither missing provenance nor relabeling simulation as a human response can settle the frame.
+    const missingSource = await logMoveTool({ ...mixed, answeredBy: { ...answeredBy, q5: { by: 'person' }, q6: { by: 'person' } }, dry: true }, WHO)
+    expect(missingSource.isError).toBe(true)
+    expect(text(missingSource)).toContain('answeredBy.q5 says a person gave it: name where')
+    expect(text(missingSource)).toContain('answeredBy.q6 says a person gave it: name where')
+    const spoofed = await logMoveTool({ ...mixed, unpacking: { ...base(q5.map(e => ({ ...e, simulated: true }))),
+      q6: { ...q6, simulated: true } }, dry: true }, WHO)
+    expect(spoofed.isError).toBe(true)
+    expect(text(spoofed)).toContain('answeredBy.q5 says person, and every q5 answer is marked simulated')
+    expect(text(spoofed)).toContain('answeredBy.q6 says person, and q6 is marked simulated')
+    expect(moveSaves()).toHaveLength(1)
+
+    const dry = await logMoveTool({ ...mixed, dry: true }, WHO)
+    expect(dry.isError, text(dry)).toBe(false)
+    expect(body(dry).rolled).toMatchObject({ replayed: true, receipts: rolled.receipts })
+    const live = await logMoveTool({ ...mixed, dry: false }, WHO)
+    expect(live.isError, text(live)).toBe(false)
+    const open = moveSaves().find(s => s.docId.includes('-openup-'))!
+    expect(open.data.provenance.rollReceipts).toEqual(ids)
+    expect(open.data.provenance.record).toMatchObject({ chosenBy: said, answeredBy: {
+      ...answeredBy, q2: { by: 'roll' }, q4: { by: 'roll' },
+    }, unpacking: { q2: [{ feeling: rolled.q2, origin: 'rolled' }], q4: [{ feeling: rolled.q4, origin: 'rolled' }], q5, q6 } })
+    expect(open.data.provenance.record.simulated).toBeUndefined()
+    expect(rollSaves()).toHaveLength(2)
+    expect(state.vibulons).toHaveLength(0)
+    const nextMove = await next()
+    expect(nextMove.next).toBe('cleanUp')
+    expect(nextMove.simulated).toBeUndefined()
+    expect(nextMove.audit).toBeUndefined()
+  })
+
   it('refuses a roll outside Open Up, beside rolls of the caller\'s own, on a missing ticket, and for a locked player', async () => {
     expect(text(await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'r', cites: [TICKET], roll: true }, WHO))).toContain('roll belongs to an Open Up')
     expect(text(await logMoveTool({ ...AGENT, rolls: OPEN.rolls }, WHO))).toContain('send no rolls of your own')
