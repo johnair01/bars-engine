@@ -15,7 +15,8 @@ describe('Commons native BAR satchel read', () => {
     expect(findMany).not.toHaveBeenCalled()
   })
 
-  it.each(['insight', 'quest', 'vibe', 'story', 'bar', 'promise_move', 'event_invite'])('reads the owner’s active %s BARs and preserves identity and type', async (type) => {
+  // Observed native writer tags, sampled as otherwise eligible sources; never a production allowlist.
+  it.each(['insight', 'quest', 'vibe', 'story', 'bar', 'promise_move', 'event_invite', 'charge_capture', 'appreciation', 'campaign_kernel', 'claim', 'doc', 'image', 'move', 'outer_news', 'select', 'self_report', 'text', 'textarea', 'tutorial'])('reads the owner’s active %s BARs and preserves identity and type', async (type) => {
     getCurrentPlayer.mockResolvedValue({ id: 'player-a' })
     findMany.mockResolvedValue([{
       id: 'cmy35xo8z0s8i9o99w5ngrn1t', title: 'Original', description: 'Seed', type,

@@ -28,7 +28,7 @@ vi.mock('@/lib/economy/bar-mint', () => ({
   },
 }))
 
-type Row = { id: string; creatorId: string; rootId: string; type: string; visibility: string; inputs: string; lensGoalId?: string | null; campaignRef?: string | null; status?: string; archivedAt?: Date | null; gardenId?: string | null; claimedById?: string | null; isSystem?: boolean; mergedIntoId?: string | null; questSource?: string | null }
+type Row = { id: string; creatorId: string; rootId: string | null; type: string; visibility: string; inputs: string; lensGoalId?: string | null; campaignRef?: string | null; status?: string; archivedAt?: Date | null; gardenId?: string | null; claimedById?: string | null; isSystem?: boolean; mergedIntoId?: string | null; questSource?: string | null }
 const rows = new Map<string, Row>()
 let soil = { data: newFarm(), updatedAt: new Date(0) }
 const soilHome = 'home-a'
@@ -163,8 +163,8 @@ describe('native private BAR persistence and settlement', () => {
     rows.set(id, source)
     expect(await readOrdinarySource(db, 'a', game)).toEqual(source)
     expect(await readOrdinarySource(db, 'b', game)).toBeNull()
-    for (const bad of [{status:'draft'}, {visibility:'public'}, {archivedAt:new Date(1)},
-      {gardenId:'personal:b'}, {claimedById:'b'}, {isSystem:true}, {mergedIntoId:'merged'}, {inputs:'{}'}]) {
+    for (const bad of [{status:'draft'}, {status:'seed',type:'bar_seed'}, {visibility:'public'}, {archivedAt:new Date(1)},
+      {gardenId:'personal:b'}, {claimedById:'b'}, {isSystem:true}, {mergedIntoId:'merged'}, {inputs:'{}'}, {inputs:'not-json'}, {inputs:'42'}, {inputs:'null'}, {inputs:'{"__barsPrivateCultivationV1":false}'}]) {
       rows.set(id, {...source, ...bad})
       expect(await readOrdinarySource(db, 'a', game)).toBeNull()
     }
@@ -172,13 +172,17 @@ describe('native private BAR persistence and settlement', () => {
     expect(await readOrdinarySource(db, 'a', game)).toBeNull()
   })
 
-  it.each(['insight','quest','vibe','story','bar','promise_move','event_invite'])('cultivates original %s sources in place at full Vault, preserving visibility, attachments and identity', async (type) => {
+  // Observed native writer tags, sampled as otherwise eligible sources; never a production allowlist.
+  it.each(['insight','quest','vibe','story','bar','promise_move','event_invite','charge_capture','appreciation','campaign_kernel','claim','doc','image','move','outer_news','select','self_report','text','textarea','tutorial'])('cultivates original %s sources in place at full Vault, preserving visibility, attachments and identity', async (type) => {
     // Synthetic rows with the two observed source shapes; no production data or actual Homestead soil.
     const a = 'c' + 'a'.repeat(24), b = 'c' + 'b'.repeat(24)
     const shared = { creatorId: 'a', type, status: 'active', archivedAt: null, gardenId: null, claimedById: null, isSystem: false, mergedIntoId: null, questSource: null, lensGoalId: null }
-    const attachments = JSON.stringify([{ type: 'text', label: 'Retained attachment' }])
-    rows.set(a, { ...shared, id: a, rootId: a, visibility: 'campaign', campaignRef: 'seedcraft-campaign-001', inputs: attachments })
-    rows.set(b, { ...shared, id: b, rootId: b, visibility: 'private', campaignRef: null, inputs: attachments })
+    const attachments = JSON.stringify(type === 'charge_capture'
+      // Actual createChargeBar record shape, not an invented array conversion.
+      ? { emotion_channel: 'sadness', intensity: 2, satisfaction: null, context_note: 'Retained private context', sceneType: 'transcend', personal_move: 'cleanUp' }
+      : [{ type: 'text', label: 'Retained attachment' }])
+    rows.set(a, { ...shared, id: a, rootId: type === 'charge_capture' ? null : a, visibility: 'campaign', campaignRef: 'seedcraft-campaign-001', inputs: attachments })
+    rows.set(b, { ...shared, id: b, rootId: type === 'charge_capture' ? null : b, visibility: 'private', campaignRef: null, inputs: attachments })
     state.fullVault = true
     const generic = await playReadStored(db, 'a', 'new-draft')
     expect((await playSayStored(db, 'a', 'new-draft', 'plant', generic.digest)).refused).toContain('Vault is full')
@@ -211,7 +215,15 @@ describe('native private BAR persistence and settlement', () => {
       expect(current.text).toContain('Water this BAR (1 mana)')
       expect((await playSayStored(db, 'a', game, 'new_bar', current.digest)).refused).toBeTruthy()
       expect(rows.get(id)).toMatchObject({ ...original, inputs: expect.any(String), gardenId: 'personal:a' })
-      expect(JSON.parse(rows.get(id)!.inputs)[0]).toEqual(JSON.parse(attachments)[0])
+      const storedInputs = JSON.parse(rows.get(id)!.inputs)
+      const beforeInputs = JSON.parse(attachments)
+      if (Array.isArray(beforeInputs)) expect(storedInputs[0]).toEqual(beforeInputs[0])
+      else {
+        const { __barsPrivateCultivationV1: envelope, ...sourceFields } = storedInputs
+        expect(sourceFields).toEqual(beforeInputs)
+        expect(envelope).toMatchObject({ kind: 'private-cultivation-v1', ciphertext: expect.any(String) })
+        expect(decodeNativePayload('a', id, rows.get(id)!.inputs).sourceCustody?.type).toBe('charge_capture')
+      }
       expect(rows.get(id)!.inputs).not.toContain('test cultivation')
       expect(() => decodeNativePayload('b', id, rows.get(id)!.inputs)).toThrow()
     }

@@ -8,7 +8,7 @@
  * previous round's unchanged revision.
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
-import type { PrismaClient } from '@prisma/client'
+import type { Prisma, PrismaClient } from '@prisma/client'
 import { mintBarVibulon } from '@/lib/economy/bar-mint'
 import { COMMONS_SEED_ID, COMMONS_SEED_QUEST, ownedCommonsSeedId } from '@/lib/live/commons-first-adventure-seed'
 export { COMMONS_SEED_ID, COMMONS_SEED_QUEST, ownedCommonsSeedId } from '@/lib/live/commons-first-adventure-seed'
@@ -19,6 +19,9 @@ import { plant, settle } from '@/lib/between/farm'
 import { sourceParcelState, plantSeedAct } from '@/lib/between/farm-world-store'
 
 const FORMAT = 'private-cultivation-v1'
+// Existing BAR writers use both attachment arrays and structured JSON records.
+// Preserve record readers' original field names and keep cultivation in one reserved encrypted envelope.
+const RECORD_ENVELOPE = '__barsPrivateCultivationV1'
 const TITLE = 'Private cultivation BAR'
 const DESCRIPTION = 'Owner-private cultivation record.'
 export const BIRTH_MINT_SOURCE = 'bar_mint'
@@ -81,11 +84,11 @@ export function encodeNativePayload(playerId: string, id: string, payload: Nativ
 }
 export function decodeNativePayload(playerId: string, id: string, inputs: string): NativePayload {
   try {
-    const boxes = JSON.parse(inputs)
-    if (!Array.isArray(boxes)) throw new Error()
-    const native = boxes.filter(x => x?.kind === FORMAT)
+    const original = parseSourceInputs(inputs)
+    if (!original) throw new Error()
+    const native = sourceEnvelopes(original)
     if (native.length !== 1) throw new Error()
-    const box = native[0]
+    const box = native[0] as { iv: string; tag: string; ciphertext: string }
     const decipher = createDecipheriv('aes-256-gcm', secret(), Buffer.from(box.iv, 'base64'))
     decipher.setAAD(aad(playerId, id))
     decipher.setAuthTag(Buffer.from(box.tag, 'base64'))
@@ -117,15 +120,39 @@ export function validReading(input: unknown): Reading | null {
 }
 
 const select = { id: true, creatorId: true, type: true, visibility: true, inputs: true, rootId: true, status: true, questSource: true, gardenId: true, campaignRef: true, lensGoalId: true, archivedAt: true, claimedById: true, isSystem: true, mergedIntoId: true } as const
-/** Existing source uses one encrypted envelope alongside its retained original inputs. */
-function inputArray(raw: string): unknown[] | null {
-  try { const parsed = JSON.parse(raw); return Array.isArray(parsed) ? parsed : null } catch { return null }
-}
+type SourceInputs = unknown[] | Record<string, unknown>
 const isEnvelope = (value: unknown) => (value as { kind?: string } | null)?.kind === FORMAT
+
+/** Only real JSON containers are legitimate source inputs; malformed or reserved-key collisions fail closed. */
+function parseSourceInputs(raw: string): SourceInputs | null {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (Array.isArray(parsed)) return parsed
+    if (!parsed || typeof parsed !== 'object' || Object.keys(parsed).length === 0) return null
+    const record = parsed as Record<string, unknown>
+    if (Object.hasOwn(record, RECORD_ENVELOPE) && !isEnvelope(record[RECORD_ENVELOPE])) return null
+    return record
+  } catch { return null }
+}
+
+function sourceEnvelopes(input: SourceInputs): unknown[] {
+  return Array.isArray(input)
+    ? input.filter(isEnvelope)
+    : Object.hasOwn(input, RECORD_ENVELOPE) ? [input[RECORD_ENVELOPE]] : []
+}
+
+function hasSourceEnvelope(raw: string): boolean {
+  const input = parseSourceInputs(raw)
+  return !!input && sourceEnvelopes(input).length > 0
+}
+
 function writeEnvelope(playerId: string, id: string, payload: NativePayload, previous: string): string {
-  const old = inputArray(previous)
+  const old = parseSourceInputs(previous)
   if (!old) throw new Error('Original BAR inputs need recovery.')
-  return JSON.stringify([...old.filter(x => !isEnvelope(x)), ...JSON.parse(encodeNativePayload(playerId, id, payload))])
+  const [envelope] = JSON.parse(encodeNativePayload(playerId, id, payload))
+  return JSON.stringify(Array.isArray(old)
+    ? [...old.filter(x => !isEnvelope(x)), envelope]
+    : { ...old, [RECORD_ENVELOPE]: envelope })
 }
 export const sourceCustodyOf = (row: Row): SourceCustody => ({
   type: row.type, visibility: row.visibility, rootId: row.rootId, questSource: row.questSource,
@@ -141,7 +168,7 @@ export async function readOrdinarySource(db: Pick<Db, 'customBar'>, playerId: st
   const row = await db.customBar.findUnique({ where: { id }, select })
   if (!row || row.creatorId !== playerId || !['private', 'campaign'].includes(row.visibility)
       || row.status !== 'active' || row.archivedAt !== null || row.isSystem || row.mergedIntoId !== null || row.claimedById !== null
-      || (row.gardenId !== null && row.gardenId !== 'personal:' + playerId) || !inputArray(row.inputs)) return null
+      || (row.gardenId !== null && row.gardenId !== 'personal:' + playerId) || !parseSourceInputs(row.inputs)) return null
   return row
 }
 function ordinaryFence(payload: NativePayload, playerId: string) {
@@ -168,7 +195,7 @@ export async function readNativeRound(db: Pick<Db, 'customBar'>, playerId: strin
   if (isOrdinarySourceGame(game)) {
     if (round !== 1) return null
     const row = await readOrdinarySource(db, playerId, game)
-    if (!row || !inputArray(row.inputs)?.some(isEnvelope)) return null
+    if (!row || !hasSourceEnvelope(row.inputs)) return null
     return { id: row.id, revision: row.inputs, payload: unwrap(row, playerId, game) }
   }
   if (COMMONS_SEED_ID.test(game) && (round !== 1 || ownedCommonsSeedId(playerId) !== game)) return null
@@ -212,7 +239,7 @@ function validate(payload: NativePayload): void {
   if (payload.campaignId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,79}$/.test(payload.campaignId)) throw new Error('Invalid campaign id.')
 }
 /** Unique native BAR insert and existing birth mint participate in one transaction. */
-export async function createNativeRound(db: Db, playerId: string, payload: NativePayload, expectedPreviousRevision?: string, expectedSoilRevision?: string): Promise<boolean> {
+export async function createNativeRound(db: Db, playerId: string, payload: NativePayload, expectedPreviousRevision?: string, expectedSoilRevision?: string, sceneCommit?: (tx: Prisma.TransactionClient) => Promise<boolean>): Promise<boolean> {
   validate(payload)
   const id = nativeBarId(playerId, payload.game, payload.round)
   const rootId = nativeBarId(playerId, payload.game, 1)
@@ -220,7 +247,7 @@ export async function createNativeRound(db: Db, playerId: string, payload: Nativ
   try { return await db.$transaction(async tx => {
     if (isOrdinarySourceGame(payload.game)) {
       const source = await readOrdinarySource(tx, playerId, payload.game)
-      if (!source || source.gardenId !== null || inputArray(source.inputs)?.some(isEnvelope) || ordinarySourceRevision(source) !== expectedPreviousRevision || !equalCustody(payload.sourceCustody, sourceCustodyOf(source))) return false
+      if (!source || source.gardenId !== null || hasSourceEnvelope(source.inputs) || ordinarySourceRevision(source) !== expectedPreviousRevision || !equalCustody(payload.sourceCustody, sourceCustodyOf(source))) return false
       if (payload.campaignId !== (source.campaignRef ?? undefined) || payload.goalId !== (source.lensGoalId ?? undefined)) return false
       const plot = payload.sourcePlot!
       const soil = await readOwnedSavedSoil(tx, playerId)
@@ -232,12 +259,13 @@ export async function createNativeRound(db: Db, playerId: string, payload: Nativ
       if (soil.farm.harvests.some(h => h.fromBarId === id)) return false
       const placement = plant(settle(soil.farm, today), plot.slot, id, 'Cultivate this BAR', plot.plantedAt, today)
       if (!placement.ok) return false
+      if (sceneCommit && !await sceneCommit(tx)) return false
       const planted = await tx.customBar.updateMany({
         where: { id, creatorId: playerId, ...sourceCustodyOf(source), archivedAt: null, status: 'active', gardenId: null, isSystem: false, mergedIntoId: null, inputs: source.inputs },
         data: { inputs: writeEnvelope(playerId, id, payload, source.inputs), gardenId: 'personal:' + playerId },
       })
       // A lost soil CAS rolls back the original BAR write as well.
-      if (planted.count !== 1) return false
+      if (planted.count !== 1) { if (sceneCommit) throw new SoilChanged(); return false }
       if (!await saveOwnedSoilIfCurrent(tx, playerId, soil, placement.farm)) throw new SoilChanged()
       if (parcel.mode === 'carried') {
         const consumed = await plantSeedAct(fn => fn(tx), soil.homeId, playerId, parcel.seedId,

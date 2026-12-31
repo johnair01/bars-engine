@@ -14,7 +14,9 @@ import { readOwnedSavedSoil, saveOwnedSoilIfCurrent, type OwnedPlotStore } from 
 import { SLOTS, TILL_COST, settle, till, water, pick, credit, WATER_COST } from '@/lib/between/farm'
 import { markCoins, withCoinIds } from '@/lib/economy/coin-marks'
 import { sourceParcelState, parcelAct } from '@/lib/between/farm-world-store'
+import { consumeScenePlacement, type ScenePlacementIntent } from '@/lib/homestead/scene-authority'
 
+class SceneSoilChanged extends Error {}
 type Db = Pick<PrismaClient, '$transaction' | 'customBar'> & Partial<Pick<PrismaClient, 'lensGoal' | 'instance' | 'betweenPrivate' | 'betweenGarden'>>
 
 export interface PlayContext {
@@ -24,6 +26,8 @@ export interface PlayContext {
   goalId?: string
   campaignId?: string
   sourceSeedId?: string
+  /** Only the server scene receiver supplies this; no generic say handler accepts it. */
+  scenePlacement?: ScenePlacementIntent
 }
 
 /** The native BARs are the sole durable history. Reconstruct the pure chat renderer from them. */
@@ -284,13 +288,14 @@ export async function playSayStored(db: Db, playerId: string, game: string, say:
     if (held.parcel?.mode === 'unavailable') return withBar(refuse(held.record, 'Recover your parcel custody first.'), held)
     // The account scene's numeric offer is a Between slot, not a witnessed Homestead bed.
     // Guard before parsing *any* spelling (including numeric replies) or opening a write transaction.
-    if (ctx.by === 'homestead-account')
+    if (ctx.by === 'homestead-account' || (ctx.by === 'homestead-scene' && !ctx.scenePlacement))
       return withBar(refuse(held.record, HOMESTEAD_PLACEMENT_REFUSAL), held)
     // Same owner-scoped soil action and CAS as the existing farm receiver. No auto-till or auto-plant.
     const tillPick = /^(?:till|1):\s*([1-9][0-9]*)$/.exec(say.trim())
     if (tillPick && held.availableSlots.length === 0 && held.soil && held.source) {
       if (!withBar(playRead(held.record), held).moves.some(m => m.id === 'till')) return withBar(refuse(held.record, 'Till is not offered in this context.'), held)
       const slot = Number(tillPick[1]) - 1
+      if (ctx.scenePlacement && (ctx.scenePlacement.act !== 'till' || ctx.scenePlacement.slot !== slot || ctx.scenePlacement.digest !== digest)) return withBar(refuse(held.record, HOMESTEAD_PLACEMENT_REFUSAL), held)
       if (!Number.isSafeInteger(slot) || slot < 0 || slot >= SLOTS || held.soil.farm.slots[String(slot)])
         return withBar(refuse(held.record, 'Choose an empty plot on your own soil.'), held)
       if ((ctx.campaignId !== undefined && ctx.campaignId !== held.source.campaignRef) ||
@@ -316,10 +321,15 @@ export async function playSayStored(db: Db, playerId: string, game: string, say:
           if (projected.mana !== held.quoteFarm?.mana) return false
           const result = till(projected, slot, now)
           if (!result.ok) { reason = result.why; return false }
-          return saveOwnedSoilIfCurrent(tx, playerId, current, result.farm)
+          if (ctx.scenePlacement && !await consumeScenePlacement(tx, playerId, ctx.scenePlacement, {
+            home: current.homeId, barId: source.id, sourceRevision, soilRevision: current.revision.toISOString(), slot, act:'till',
+          })) return false
+          const changed = await saveOwnedSoilIfCurrent(tx, playerId, current, result.farm)
+          if (!changed && ctx.scenePlacement) throw new SceneSoilChanged()
+          return changed
         }, { isolationLevel: 'Serializable' })
       } catch (error) {
-        if ((error as { code?: string }).code !== 'P2034') throw error
+        if (!(error instanceof SceneSoilChanged) && (error as { code?: string }).code !== 'P2034') throw error
       }
       held = await loadPlay(db, playerId, game)
       return withBar(saved ? playRead(held.record) : refuse(held.record, reason ?? 'Your soil changed. Read it again.'), held)
@@ -327,6 +337,7 @@ export async function playSayStored(db: Db, playerId: string, game: string, say:
     const pick = /^(?:plant:([0-9]+)|([1-9][0-9]*))$/.exec(say.trim())
     const slot = pick?.[1] !== undefined ? Number(pick[1]) : pick?.[2] ? held.availableSlots[Number(pick[2]) - 1] : undefined
     if (slot === undefined || !held.soil || !held.availableSlots.includes(slot)) return withBar(refuse(held.record, 'Choose a tilled plot from the offered list; no automatic planting.'), held)
+    if (ctx.scenePlacement && (ctx.scenePlacement.act !== 'plant' || ctx.scenePlacement.slot !== slot || ctx.scenePlacement.digest !== digest)) return withBar(refuse(held.record, HOMESTEAD_PLACEMENT_REFUSAL), held)
     sourcePlot = { homeId: held.soil.homeId, slot, plantedAt: new Date().toISOString() }
     say = 'plant'
   }
@@ -374,7 +385,10 @@ export async function playSayStored(db: Db, playerId: string, game: string, say:
     ...(held.ordinary && held.source ? { sourceCustody: currentPayload?.sourceCustody ?? sourceCustodyOf(held.source) } : {}),
   }
   const saved = isNewRound
-    ? await createNativeRound(db, playerId, payload, held.ordinary && held.source ? ordinarySourceRevision(held.source) : held.current?.revision, held.soil?.revision.toISOString())
+    ? await createNativeRound(db, playerId, payload, held.ordinary && held.source ? ordinarySourceRevision(held.source) : held.current?.revision, held.soil?.revision.toISOString(),
+      ctx.scenePlacement && held.source && held.soil && sourcePlot ? tx => consumeScenePlacement(tx, playerId, ctx.scenePlacement!, {
+        home: held.soil!.homeId, barId: held.source!.id, sourceRevision: ordinarySourceRevision(held.source!), soilRevision: held.soil!.revision.toISOString(), slot: sourcePlot!.slot, act:'plant',
+      }) : undefined)
     : await tendNativeRound(db, playerId, game, round, held.current!.revision, payload)
   held = await loadPlay(db, playerId, game)
   if (!saved) return withBar(refuse(held.record, 'This BAR changed since you last saw it. Here is where it stands now.'), held)

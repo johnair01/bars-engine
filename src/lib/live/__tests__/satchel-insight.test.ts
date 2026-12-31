@@ -39,7 +39,8 @@ describe('private BAR satchel permission', () => {
     expect(grant.upsert.mock.calls[0][0].create).toEqual({ ...key, includePrivatePhotos: false })
     expect(grant.upsert.mock.calls[0][0].update).toEqual({})
   })
-  it.each(['insight', 'quest', 'vibe', 'story', 'bar', 'promise_move', 'event_invite'])('grants and accepts the exact %s source read-only, without changing type or owner', async (type) => {
+  // Observed native writer tags, sampled as otherwise eligible sources; never a production allowlist.
+  it.each(['insight', 'quest', 'vibe', 'story', 'bar', 'promise_move', 'event_invite', 'charge_capture', 'appreciation', 'campaign_kernel', 'claim', 'doc', 'image', 'move', 'outer_news', 'select', 'self_report', 'text', 'textarea', 'tutorial'])('grants and accepts the exact %s source read-only, without changing type or owner', async (type) => {
     const source = { ...original, type }
     const revision = satchelCard(source).revision
     bar.findFirst.mockResolvedValue(source)

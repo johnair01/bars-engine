@@ -1,6 +1,6 @@
 /** The Commons scene the signed-in host opens. `?workbench=1` opens the one whose exhibits work as benches. */
 export function commonsScene({ playtest = false, workbench = false }: { playtest?: boolean; workbench?: boolean } = {}) {
-  const page = workbench ? 'workbench-commons.html' : 'first-adventure-owned-bars.html'
+  const page = workbench ? 'workbench-commons.html' : 'first-adventure-owned-bars-boot-portal.html'
   return `/live/commons-shared-foundation-001/candidate/${page}?native=1${playtest ? '&playtest=1' : ''}`
 }
 

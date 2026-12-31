@@ -1,3 +1,4 @@
+import { sceneDriver } from '@/lib/homestead/__tests__/scene-play'
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import type { PlayAnswer } from '@/lib/cultivation/chat/play'
@@ -60,10 +61,12 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
         return (await (await (kind === 'commons' ? playRoute.POST(req) : homeRoute.POST(req))).json()).play as PlayAnswer
       }
       const first = (await (await get()).json()).play
-      let play = kind === 'commons' ? await say(first.digest, 'plant', campaign) : await say(first.digest, 'till: 4')
+      const physical=sceneDriver(homeRoute.POST,homeURL)
+      let play = kind === 'commons' ? await say(first.digest, 'plant', campaign) : (await physical(seedId,first.digest,'till',3))[0] as PlayAnswer
       if (kind === 'homestead') {
-        expect(play.moves.map(m => m.id)).toEqual(['plant:3', 'inspect'])
-        play = await say(play.digest, '1')
+        expect(play.moves.map(m=>m.id)).toEqual(['inspect'])
+        expect((play as unknown as {placementCandidates:{id:string}[]}).placementCandidates.map(m=>m.id)).toEqual(['plant:3'])
+        play = (await physical(seedId,play.digest,'plant',3))[0] as PlayAnswer
       }
       expect(play.refused).toBeUndefined()
       const show = { move: 'showUp', result: 'Local route made and used the seed', bar: seedId, frame, builds: ['bar:' + seedId], shows: [kind === 'commons' ? base + '/play?seedId=' + seedId : homeURL + '?barId=' + seedId], reached: 'picked', skipped: [{ move: 'cleanUp', reason: 'No block in qualification fixture' }, { move: 'growUp', reason: 'No new capability required in qualification fixture' }] }
