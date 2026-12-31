@@ -58,6 +58,26 @@ describe('move rules: the packet fixtures', () => {
 })
 
 describe('move rules: the rest', () => {
+  it('keeps sourced human q5 and q6 answers distinct from delegated rolls in an agent-logged Open Up', () => {
+    const fixture = fixtures.find(([name]) => name.startsWith('07-'))![1]
+    const parsed = parseMoveRecord(fixture.record)
+    if (!parsed.ok) throw new Error(parsed.reasons.join('; '))
+    const said = { by: 'person' as const, source: 'retained chat' }
+    const u = parsed.record.unpacking!
+    const human = { ...parsed.record, unpacking: {
+      ...u, q5: u.q5.map(q => ({ ...q, simulated: false })), q6: { ...u.q6, simulated: false },
+    }, answeredBy: { ...parsed.record.answeredBy, q5: said, q6: said } }
+    const ctx = { actor: 'agent' as const }
+    const record = withReceipt(human, ctx)
+    expect(checkMove(ledgerOf(fixture.ledger), record, ctx)).toEqual({ ok: true })
+    expect(record.simulated).toBeUndefined()
+    expect(record.answeredBy).toMatchObject({ q2: { by: 'roll' }, q4: { by: 'roll' }, q5: said, q6: said })
+    const bad = withReceipt({ ...human, answeredBy: { ...human.answeredBy, q5: { by: 'person' }, q6: { by: 'person' } } }, ctx)
+    const refusal = checkMove(ledgerOf(fixture.ledger), bad, ctx)
+    expect(refusal.ok).toBe(false)
+    if (!refusal.ok) expect(refusal.reasons.join(' | ')).toContain("an agent's q6 carries simulated: true")
+  })
+
   it('reads every spelling of a move (case 15)', () => {
     for (const s of ['wake_up', 'Wake Up', 'wake-up', 'wakeUp', 'WAKEUP']) expect(moveKey(s)).toBe('wakeUp')
     expect(moveKey('sleep')).toBeNull()

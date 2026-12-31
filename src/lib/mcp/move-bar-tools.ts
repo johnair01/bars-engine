@@ -29,9 +29,9 @@ const SHORT_FORM: Record<string, Record<string, unknown>> = {
   rolls: { type: 'array' },
   cites: { type: 'array', description: 'Wake Up source ids.' },
   skipped: { type: 'array', description: 'Passed stages: {move, reason}.' },
-  exemptions: { type: 'array', description: 'Early exemptions: {move, reason}.' },
+  exemptions: { type: 'array', description: 'Early: {move, reason}.' },
   frame: { type: 'string', description: 'root or bar:<id>.' },
-  parentFrame: { type: 'string', description: 'Parent of a new frame.' },
+  parentFrame: { type: 'string', description: 'New frame parent.' },
   reached: { type: 'string', enum: ['planted', 'watered', 'ripened', 'picked'] },
   shows: { type: 'array', description: 'Show Up evidence.' },
   proposedVibeulons: { type: 'array' },
@@ -42,8 +42,8 @@ const SHORT_FORM: Record<string, Record<string, unknown>> = {
     option: { type: 'string' }, state: { type: 'string', enum: ['offered', 'chosen', 'folded', 'parked'] }, why: { type: 'string' },
   }, required: ['option', 'state', 'why'] } },
   chosenBy: gave,
-  // log_move derives q2/q4 from rolls and q5/q6 from simulated marks. An agent must name q1 and q3.
-  answeredBy: { type: 'object', properties: { q1: gave, q3: gave } },
+  // q2/q4 follow the rolls. q5/q6 may be agent-simulated or unmodified answers relayed with a person's source.
+  answeredBy: { type: 'object', properties: { q1: gave, q3: gave, q5: gave, q6: gave } },
   socratic: { type: 'array' },
   feedings: { type: 'array', items: { type: 'object', properties: {
     face: { type: 'string', enum: [...FACES] }, compost: { type: 'string' }, capability: { type: 'string' }, seen: { type: 'string' },
@@ -69,7 +69,7 @@ export const LOG_MOVE_RULES_NOTE = ' See next_move; interview or rolled unpackin
 /** The native EA d20 roll (agent-first-ea-d20-native-roll-author-ruling-001): no separate tool, a field of log_move. */
 export const LOG_MOVE_ROLL_PROPERTY = {
   type: 'boolean',
-  description: 'Open Up: server rolls desired/present and fills q2/q4, even dry. Replay reuses receipts; no mint.',
+  description: 'Open Up: server rolls and fills q2/q4 even dry; replay reuses receipts; no mint.',
 }
 
 export type ToolMeta = {
@@ -80,10 +80,27 @@ export type ToolMeta = {
 
 export const LOG_MOVE_BAR_PROPERTY = {
   type: 'string',
-  description: 'BAR id; links move, BAR and minted vibeulon.',
+  description: 'BAR id: links move, BAR and minted vibeulon.',
 }
 
 export const MINTED_KIND_DOC = 'minted (BAR to the colorless vibeulon it minted), '
+
+// Keep the callable schema, including each provenance field, within the catalog budget.
+// Only trim hints repeated by the field name or next_move; the rule schema remains authoritative.
+const COMPACT_HINTS: Record<string, string | null> = {
+  ticket: null, result: 'Finding or action.', agent: 'Defaults to claude.', dry: 'False writes.',
+  newFact: 'Repeated Wake Up: new fact.', block: null, card: 'EA move ID, e.g. fire_earth.',
+  chargeBar: 'Open charge BAR.', builds: 'Show Up: artifact or action.', stillOpen: null,
+  buildStarted: 'ISO start; flags late Wake/Open Up.',
+}
+function compactHints(properties: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(properties).map(([field, value]) => {
+    if (!Object.hasOwn(COMPACT_HINTS, field) || !value || typeof value !== 'object') return [field, value]
+    const hint = COMPACT_HINTS[field]
+    const shape = Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'description'))
+    return [field, hint === null ? shape : { ...shape, description: hint }]
+  }))
+}
 
 export function withMoveBarTools<T extends ToolMeta>(tools: T[]): ToolMeta[] {
   // NPG-15: next_move joins the list here (dispatched by loop-tools.ts), beside the work-loop tools it does not belong to:
@@ -96,7 +113,7 @@ export function withMoveBarTools<T extends ToolMeta>(tools: T[]): ToolMeta[] {
       return {
         ...tool,
         description: (tool.description ?? '') + LOG_MOVE_RULES_NOTE,
-        inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, bar: LOG_MOVE_BAR_PROPERTY, roll: LOG_MOVE_ROLL_PROPERTY, ...RECORD_PROPS } },
+        inputSchema: { ...tool.inputSchema, properties: compactHints({ ...tool.inputSchema.properties, bar: LOG_MOVE_BAR_PROPERTY, roll: LOG_MOVE_ROLL_PROPERTY, ...RECORD_PROPS }) },
       }
     }
     if (tool.name === 'graph_neighbors' && typeof tool.description === 'string'

@@ -98,8 +98,7 @@ describe('the catalog stays known and small', () => {
     for (const field of ['plot', 'chosenBy', 'answeredBy']) expect(fields[field].properties, field).toBeDefined()
     for (const field of ['options', 'feedings']) expect(fields[field].items, field).toBeDefined()
     expect(fields.plot.properties).toHaveProperty('campaign')
-    expect(fields.answeredBy.properties).toHaveProperty('q1')
-    expect(fields.answeredBy.properties).toHaveProperty('q3')
+    for (const q of ['q1', 'q3', 'q5', 'q6']) expect(fields.answeredBy.properties).toHaveProperty(q)
   })
 
   // The list leaves out a hint that restates the protocol default, and never a hint that changes what a client does.

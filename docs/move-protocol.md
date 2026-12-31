@@ -99,8 +99,10 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
   allowed. The order is kept within each frame.
 - An agent's `q2` and `q4` are always `origin: "rolled"`, from two rolls of the Emotional Alchemy d20 in `rolls`
   (`[desired, present]`, Wendell on `ou-roll-to-vectors-1`): q2 is the desired roll's destination word, q4 the
-  dissatisfied state of the present roll's source channel (`chargesFromRolls`). Its `q5` answers and `q6` carry
-  `simulated: true`. `reported` charges are a person's own. A rolled Open Up may carry `proposedVibeulons` for the board
+  dissatisfied state of the present roll's source channel (`chargesFromRolls`). Agent-authored `q5` answers and `q6`
+  carry `simulated: true`. A person's own logic or reservations may be relayed unmodified with `answeredBy.q5` or
+  `answeredBy.q6` naming `by: "person"` and a nonempty `source`, without setting `simulated: true`. This does not change
+  the origin of either rolled charge. `reported` charges are a person's own. A rolled Open Up may carry `proposedVibeulons` for the board
   owner; nothing is minted from a roll.
 - `create_custom_bar` takes an optional `ticket`. With `moveType` and `ticket`, a move BAR out of order is refused before
   it is written; its content is checked when `log_move` records it.
@@ -132,8 +134,9 @@ the compost that that face takes in and outputs capabilities"*. `log_move` refus
 - **Open Up** makes space for the seed. `plot: { domain, campaign }` says where: one of the four allyship domains, and a
   ticket, record, BAR or goal the board holds. `options: [{ option, state, why }]` lists each option as its own entry,
   `offered`, `chosen`, `folded` or `parked`; a chosen one needs `chosenBy`. `answeredBy` says who gave each of the six
-  answers: `person`, `record` (the code or the store), `roll` or `agent`. An agent names q1 and q3 and the server fills in the
-  rest. An agent that logs a person's answer says where they gave it (`source`). `socratic` and `stillOpen` are optional.
+  answers: `person`, `record` (the code or the store), `roll` or `agent`. An agent names q1 and q3, plus q5 and/or q6 if
+  relaying a person's answers; the server fills in the rest. An agent that logs a person's answer says where they gave it
+  (`source`). `socratic` and `stillOpen` are optional.
   When no person gave an answer or made the choice, the record is stored `simulated`, and `next_move` says so.
 - **Grow Up** feeds a weed to a face. `feedings: [{ face, compost, capability, seen? }]` names the Game Master face, the
   Clean Up record or BAR it was fed, and what can be done now that could not before. A build is not asked for. `seen`, how it

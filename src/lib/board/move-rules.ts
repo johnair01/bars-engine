@@ -223,7 +223,7 @@ export const MoveRecordSchema = z.object({
 })
 export type MoveRecord = z.infer<typeof MoveRecordSchema>
 
-/** Who is moving. An agent's q2 and q4 are always rolled, and its q5 and q6 are simulated. */
+/** Who logs the move. An agent's q2 and q4 are always rolled; only its own q5 and q6 answers are simulated. */
 export interface MoveContext { actor: 'agent' | 'person'; interviewVerified?: boolean }
 
 export const NextMoveSchema = z.object({
@@ -316,8 +316,14 @@ function unpackingErrors(record: MoveRecord, ctx: MoveContext): string[] {
   const rolled = charges.some(c => c.origin === 'rolled')
   if (ctx.actor === 'agent') {
     for (const c of charges) if (c.origin !== 'rolled') errors.push(`an agent's ${c.q} is rolled, never ${c.origin} (${c.feeling})`)
-    if (u.q5.some(e => e.simulated !== true)) errors.push('an agent\'s q5 answers carry simulated: true')
-    if (u.q6.simulated !== true) errors.push('an agent\'s q6 carries simulated: true')
+    // The agent may relay a person's actual logic or reservations without claiming that he felt the dice.
+    // A real answer must identify its human source; an inferred/agent-generated answer still carries simulation.
+    const sourcedPerson = (q: 'q5' | 'q6') => {
+      const gave = record.answeredBy?.[q]
+      return gave?.by === 'person' && !!gave.source
+    }
+    if (!sourcedPerson('q5') && u.q5.some(e => e.simulated !== true)) errors.push('an agent\'s q5 answers carry simulated: true')
+    if (!sourcedPerson('q6') && u.q6.simulated !== true) errors.push('an agent\'s q6 carries simulated: true')
   }
   if (rolled || ctx.actor === 'agent') {
     const re = rollErrors(record.rolls)
