@@ -42,8 +42,8 @@ const SHORT_FORM: Record<string, Record<string, unknown>> = {
     option: { type: 'string' }, state: { type: 'string', enum: ['offered', 'chosen', 'folded', 'parked'] }, why: { type: 'string' },
   }, required: ['option', 'state', 'why'] } },
   chosenBy: gave,
-  // log_move derives q2/q4 from rolls and q5/q6 from simulated marks. An agent must name q1 and q3.
-  answeredBy: { type: 'object', properties: { q1: gave, q3: gave } },
+  // q2/q4 follow the rolls. q5/q6 may be agent-simulated or unmodified answers relayed with a person's source.
+  answeredBy: { type: 'object', properties: { q1: gave, q3: gave, q5: gave, q6: gave } },
   socratic: { type: 'array' },
   feedings: { type: 'array', items: { type: 'object', properties: {
     face: { type: 'string', enum: [...FACES] }, compost: { type: 'string' }, capability: { type: 'string' }, seen: { type: 'string' },
