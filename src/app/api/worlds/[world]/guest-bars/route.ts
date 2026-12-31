@@ -11,11 +11,12 @@
  * @example POST /api/worlds/pragya-seed-001/guest-bars { "bar": { "kind": "pin", "from": { "name": "Mira" }, "words": "...", "at": { "x": 2, "z": -3 } } }
  * @agentDiscoverable false
  *
+ * Held rooms (hold: true) list only what a reviewer showed: ./review/route.ts.
  * Answers: GET 200 { open, bars, next } (?before=<next> for the next page) | 400 bad room; POST 200 { saved, id, bar, keep, account } | 400 not a BAR | 403 room closed
  * | 413 too large | 415 not JSON | 429 room full, room busy or too many this hour | 503 store not reachable or no salt set.
  */
 import { addressOf, senderOf, addRoomBar, listRoomBars } from '@/lib/live/room-guest-bars-store'
-import { KEEP_NOTE, MAX_BODY_BYTES, WORLD_RE, byteLength } from '@/lib/live/room-guest-bars'
+import { HELD_NOTE, KEEP_NOTE, MAX_BODY_BYTES, WORLD_RE, byteLength } from '@/lib/live/room-guest-bars'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -59,7 +60,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ world: 
   try {
     const r = await addRoomBar(world, body.bar, senderOf(addressOf(req.headers)))
     if (!r.ok) return json({ error: r.error }, r.status)
-    return json({ saved: true, id: r.id, bar: r.bar, keep: KEEP_NOTE, account: `${origin()}/signup` })
+    return json({ saved: true, id: r.id, bar: r.bar, held: r.held, keep: r.held ? HELD_NOTE : KEEP_NOTE, account: `${origin()}/signup` })
   } catch {
     return json({ error: 'The room\'s BARs are not reachable right now' }, 503)
   }

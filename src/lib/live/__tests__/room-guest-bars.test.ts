@@ -51,7 +51,7 @@ describe('the room decides', () => {
     expect(roomConfigFrom('{"open":"yes"}').open).toBe(false)
   })
   it('opens with a capped size', () => {
-    expect(roomConfigFrom('{"open":true}')).toEqual({ open: true, max: ROOM_MAX_DEFAULT })
+    expect(roomConfigFrom('{"open":true}')).toEqual({ open: true, max: ROOM_MAX_DEFAULT, hold: false, reviewKeySha256: null })
     expect(roomConfigFrom('{"open":true,"max":999999}').max).toBe(ROOM_MAX_CEILING)
   })
   it('reads the steward\'s take-downs', () => {
@@ -87,5 +87,13 @@ describe('room-owned guest BARs: the security review (PR 1716)', () => {
   it('measures size in bytes, not characters', () => {
     const r = cleanRoomBar({ kind: 'note', from: { name: 'Sam' }, words: '😀'.repeat(600) }, W)
     expect(r.ok).toBe(true) // 600 characters cap at about 2.4 KB, under the 8 KB room
+  })
+})
+
+describe('room-owned guest BARs: held for review', () => {
+  it('reads hold and the review key hash, and ignores a bad hash', () => {
+    const k = 'a'.repeat(64)
+    expect(roomConfigFrom(`{"open":true,"hold":true,"reviewKeySha256":"${k}"}`)).toMatchObject({ hold: true, reviewKeySha256: k })
+    expect(roomConfigFrom('{"open":true,"hold":true,"reviewKeySha256":"short"}').reviewKeySha256).toBeNull()
   })
 })

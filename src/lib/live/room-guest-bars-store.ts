@@ -4,11 +4,11 @@ import 'server-only'
  * `room-guest-bars`, one document per BAR. A take-down is the steward's live file and frees its place under the room's
  * cap; nothing here deletes. The sender's hash sits in `source`, never in what a page is sent.
  */
-import { createHash, createHmac, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { db } from '@/lib/db'
 import { readLiveFile } from '@/lib/live/store'
 import {
-  ROOM_BAR_BOARD, ROOM_BAR_COLLECTION, ROOM_PAGE, ROOM_PER_MINUTE, PER_SENDER_HOUR, cleanRoomBar, docIdFor, hiddenFrom, roomBarId, roomConfigFrom,
+  ROOM_BAR_BOARD, ROOM_BAR_COLLECTION, ROOM_BAR_ID_RE, ROOM_PAGE, ROOM_PER_MINUTE, PER_SENDER_HOUR, cleanRoomBar, docIdFor, hiddenFrom, roomBarId, roomConfigFrom,
   type RoomBar, type RoomConfig,
 } from '@/lib/live/room-guest-bars'
 
@@ -48,7 +48,8 @@ export function senderOf(address: string): string | null {
   return s ? createHash('sha256').update(`${s}:${address}`).digest('hex').slice(0, 32) : null
 }
 
-type Stored = { id: string; bar: RoomBar; at: string }
+/** `state` is the reviewer's: shown (passes a held room), hidden (taken down). None means not looked at yet. */
+type Stored = { id: string; bar: RoomBar; at: string; state?: 'shown' | 'hidden' }
 const where = (world: string) => ({ board: ROOM_BAR_BOARD, collection: ROOM_BAR_COLLECTION, docId: { startsWith: `${world}--` } })
 const sourceFor = (sender: string) => `room-guest-bar:${sender}`
 
@@ -65,12 +66,13 @@ export async function listRoomBars(world: string, before?: bigint): Promise<{ op
   })
   const bars = rows
     .map((r) => r.data as unknown as Stored)
-    .filter((s) => s && typeof s.id === 'string' && s.bar && s.bar.world === world && !hidden.has(s.id))
+    .filter((s) => s && typeof s.id === 'string' && s.bar && s.bar.world === world && !hidden.has(s.id) && s.state !== 'hidden')
+    .filter((s) => !config.hold || s.state === 'shown')
     .map((s) => ({ ...s.bar, id: s.id, left: s.at }))
   return { open: config.open, bars, next: rows.length === ROOM_PAGE ? String(rows[rows.length - 1].seq) : null }
 }
 
-export type AddResult = { ok: true; id: string; bar: RoomBar } | { ok: false; status: number; error: string }
+export type AddResult = { ok: true; id: string; bar: RoomBar; held: boolean } | { ok: false; status: number; error: string }
 
 export async function addRoomBar(world: string, raw: unknown, sender: string | null, now = new Date()): Promise<AddResult> {
   if (!sender) return { ok: false, status: 503, error: 'This room is not set up to take guest BARs yet' }
@@ -84,7 +86,10 @@ export async function addRoomBar(world: string, raw: unknown, sender: string | n
   // One room writes one at a time, so the counts below can't be raced past.
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`room-guest-bars:${world}`}))`
-    const kept = await tx.boardSave.count({ where: { ...where(world), ...(hiddenDocs.length ? { NOT: { docId: { in: hiddenDocs } } } : {}) } })
+    const kept = await tx.boardSave.count({ where: { ...where(world), NOT: [
+      ...(hiddenDocs.length ? [{ docId: { in: hiddenDocs } }] : []),
+      { data: { path: ['state'], equals: 'hidden' } },
+    ] } })
     if (kept >= config.max) return { ok: false as const, status: 429, error: 'This room is full' }
     const minute = await tx.boardSave.count({ where: { ...where(world), receivedAt: { gt: new Date(now.getTime() - 60_000) } } })
     if (minute >= ROOM_PER_MINUTE) return { ok: false as const, status: 429, error: 'This room is busy. Try again in a minute' }
@@ -94,6 +99,43 @@ export async function addRoomBar(world: string, raw: unknown, sender: string | n
       board: ROOM_BAR_BOARD, collection: ROOM_BAR_COLLECTION, docId: docIdFor(world, id), data: doc as object,
       source: sourceFor(sender), receivedAt: now, recordedAt: now, record: 'room-owned guest BAR; not canon, not an answer',
     } })
-    return { ok: true as const, id, bar: cleaned.bar }
+    return { ok: true as const, id, bar: cleaned.bar, held: config.hold }
   })
+}
+
+/** True when `key` is the room's review key. */
+export function reviewerOf(config: RoomConfig, key: string | null): boolean {
+  if (!key || !config.reviewKeySha256 || key.length < 32 || key.length > 128) return false
+  const a = createHash('sha256').update(key).digest(), b = Buffer.from(config.reviewKeySha256, 'hex')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+/** For the reviewer: one page of every BAR in the room with its state, newest first. */
+export async function reviewRoomBars(world: string, before?: bigint) {
+  const hidden = await roomHidden(world)
+  // read-shape: bounded by one page of one room, ROOM_PAGE (100) rows at most
+  const rows = await db.boardSave.findMany({
+    where: { ...where(world), ...(before ? { seq: { lt: before } } : {}) },
+    orderBy: { seq: 'desc' },
+    take: ROOM_PAGE,
+    select: { data: true, seq: true },
+  })
+  const bars = rows.map((r) => r.data as unknown as Stored)
+    .filter((s) => s && typeof s.id === 'string' && s.bar && s.bar.world === world)
+    .map((s) => ({ ...s.bar, id: s.id, left: s.at, state: hidden.has(s.id) ? 'hidden' as const : s.state ?? 'new' as const }))
+  return { bars, next: rows.length === ROOM_PAGE ? String(rows[rows.length - 1].seq) : null }
+}
+
+/** The reviewer shows or hides BARs by id. Answers how many changed. */
+export async function setRoomBarState(world: string, ids: string[], state: 'shown' | 'hidden'): Promise<number> {
+  let n = 0
+  for (const id of ids.slice(0, 100)) {
+    if (!ROOM_BAR_ID_RE.test(id)) continue
+    // read-shape: bounded by one key, the BAR's own document
+    const row = await db.boardSave.findFirst({ where: { board: ROOM_BAR_BOARD, collection: ROOM_BAR_COLLECTION, docId: docIdFor(world, id) }, select: { id: true, data: true } })
+    if (!row) continue
+    await db.boardSave.update({ where: { id: row.id }, data: { data: { ...(row.data as object), state } } })
+    n++
+  }
+  return n
 }

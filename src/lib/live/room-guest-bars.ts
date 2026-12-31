@@ -137,15 +137,21 @@ export function cleanRoomBar(raw: unknown, world: string): { ok: true; bar: Room
   return { ok: true, bar }
 }
 
-export type RoomConfig = { open: boolean; max: number }
+/**
+ * `hold: true` keeps each new BAR from other guests until a reviewer shows it. A reviewer proves the review key, whose
+ * sha256 sits in the config as `reviewKeySha256` (the file is public, the key is not; at least 32 hex characters).
+ */
+export type RoomConfig = { open: boolean; max: number; hold: boolean; reviewKeySha256: string | null }
 /** The room's own switch, <world>/guest-bars.json. A room with no file, or a file that does not parse, is closed. */
 export function roomConfigFrom(text: string | null): RoomConfig {
-  if (!text) return { open: false, max: 0 }
+  const closed: RoomConfig = { open: false, max: 0, hold: false, reviewKeySha256: null }
+  if (!text) return closed
   try {
     const j = JSON.parse(text) as Record<string, unknown>
     const max = Number.isInteger(j.max) && (j.max as number) > 0 ? Math.min(j.max as number, ROOM_MAX_CEILING) : ROOM_MAX_DEFAULT
-    return { open: j.open === true, max }
-  } catch { return { open: false, max: 0 } }
+    const k = typeof j.reviewKeySha256 === 'string' && /^[0-9a-f]{64}$/.test(j.reviewKeySha256) ? j.reviewKeySha256 : null
+    return { open: j.open === true, max, hold: j.hold === true, reviewKeySha256: k }
+  } catch { return closed }
 }
 
 /** The steward's take-downs, <world>/guest-bars-hidden.json. */
@@ -168,6 +174,9 @@ export const docIdFor = (world: string, id: string) => `${world}--${id}`
 
 /** What a guest is told after leaving a BAR (also returned by the route, so every page says the same thing). */
 export const KEEP_NOTE = 'It stays in this world with your name on it, and the world owns it. The world\'s steward, its creator and anyone with the link to the world can see it, and the steward can take it down. Make a bars-engine account to keep a copy of your BARs.'
+
+/** What a guest is told when the room holds BARs for review first. */
+export const HELD_NOTE = 'It\'s in this world with your name on it, and the world owns it. Other guests see it once Pragya or Wendell has looked at it. The world\'s steward, its creator and anyone with the link to the world can then see it. Make a bars-engine account to keep a copy of your BARs.'
 
 /**
  * The board name these documents live under. Not `council` or `nonprofit`: those boards are pulled into the council's
