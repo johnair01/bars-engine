@@ -52,6 +52,7 @@ describe('board MCP read_answers and list_open', () => {
     process.env.BARS_PUBLIC_URL = ORIGIN // the token names this audience; a local run sets NEXT_PUBLIC_APP_URL to localhost
     dbm.player.findUnique.mockResolvedValue({ id: 'p-member', roles: [] })
     dbm.campaign.findMany.mockResolvedValue([])
+    dbm.boardEdge.findMany.mockResolvedValue([])
     dbm.councilMember.findUnique.mockResolvedValue({
       playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: [],
     })
@@ -86,24 +87,43 @@ describe('board MCP read_answers and list_open', () => {
   it('list_open lists unanswered questions, open battle turns and ready tickets per lane with brief and owner', async () => {
     const h = (o: Record<string, unknown>) => ({ kind: null, q: null, name: null, choice: null, choices: null, steer: null,
       deferred: null, rounds: null, saved_at: null, received_at: new Date('2026-11-13T10:00:00Z'), ...o })
-    dbm.$queryRaw.mockResolvedValue([
+    const heads = [
       h({ collection: 'rows', doc_id: 'q-done', kind: 'questions', q: 'a' }),
       h({ collection: 'questions', doc_id: 'q-done', choice: 'A' }),
       h({ collection: 'rows', doc_id: 'q-open', kind: 'questions', q: 'Which look?' }),
       h({ collection: 'rows', doc_id: 'b1', kind: 'battles', name: 'Scene', rounds: [
         { n: 1, questions: ['q-done'] }, { n: 2, questions: ['q-open', 'q-done'] }] }),
-    ])
-    dbm.workTicket.findMany.mockResolvedValue([
-      { sourceKey: 'k1', title: 'T1', brief: 'x'.repeat(700), lane: 'claude', lanes: ['claude', 'freebuff'], createdAt: new Date('2026-11-13T09:00:00Z') },
-      { sourceKey: 'k2', title: 'T2', brief: 'short', lane: 'freebuff', lanes: ['freebuff'], createdAt: new Date('2026-11-13T09:30:00Z') },
-    ])
+    ]
+    type TicketSql = { strings: readonly string[]; values: unknown[] }
+    const ticketQueries: TicketSql[] = []
+    const tickets = [
+      { id: 't1', sourceKey: 'k1', title: 'T1', brief: 'x'.repeat(601), lane: 'claude', lanes: ['claude', 'freebuff'], createdAt: new Date('2026-11-13T09:00:00Z') },
+      { id: 't2', sourceKey: 'k2', title: 'T2', brief: 'short', lane: 'freebuff', lanes: ['freebuff'], createdAt: new Date('2026-11-13T09:30:00Z') },
+    ]
+    // The board heads still use tagged SQL; ticketPages passes a composed Prisma.Sql.
+    dbm.$queryRaw.mockImplementation(async (query: TemplateStringsArray | TicketSql) => {
+      if ('strings' in query) {
+        ticketQueries.push(query)
+        return tickets
+      }
+      return query.join('').includes("collection = 'records'") ? [] : heads
+    })
     const { data } = await payload(await call('list_open', {}))
     expect(data.questions.map((q: { id: string }) => q.id)).toEqual(['q-open'])
     expect(data.battleTurns).toEqual([{ battle: 'b1', name: 'Scene', round: 2, open: ['q-open'] }])
-    expect(data.readyTickets.claude.tickets[0]).toMatchObject({ owner: 'claude', title: 'T1' })
-    expect(data.readyTickets.claude.tickets[0].brief.length).toBeLessThan(700)
+    expect(data.readyTickets.claude.count).toBe(1)
+    expect(data.readyTickets.claude.tickets[0]).toMatchObject({ owner: 'claude', title: 'T1', brief: 'x'.repeat(600) + '…', lanes: ['claude', 'freebuff'] })
     expect(data.readyTickets.freebuff.count).toBe(1)
-    expect(dbm.workTicket.findMany.mock.calls[0][0].where).toEqual({ lane: { not: 'box-execution' }, state: 'ready' })
+    expect(data.readyTickets.freebuff.tickets[0]).toMatchObject({ owner: 'freebuff', title: 'T2' })
+    expect(data.failed).toBeUndefined()
+    expect(dbm.workTicket.findMany).not.toHaveBeenCalled()
+    expect(ticketQueries).toHaveLength(1)
+    const sql = ticketQueries[0].strings.join('?')
+    expect(sql).toContain('left(brief, 601) AS brief')
+    expect(sql).toContain("FROM work_tickets WHERE (lane <> 'box-execution' AND state = 'ready')")
+    expect(sql).toContain('ORDER BY created_at, id LIMIT ?')
+    expect(sql).not.toContain('basis')
+    expect(ticketQueries[0].values.at(-1)).toBe(500)
   })
 
   it('find_records searches the records collection by default and read_rows offers near ids on a miss', async () => {

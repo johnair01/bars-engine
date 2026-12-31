@@ -21,6 +21,9 @@ const ROWS: Record<string, Record<string, unknown>> = {
 const ticket = (id: string, goal: string) => ({ id, sourceKey: id, title: id === 't-mine' ? 'Mine' : 'SECRET ticket', brief: 'b', basis: { contract: { goal } },
   lane: 'claude', lanes: ['claude'], state: 'ready', claimedBy: null, attempts: 0, result: null, doneAt: null, leaseUntil: null, createdAt: new Date('2026-12-01') })
 const TICKETS = [ticket('t-mine', 'courage'), ticket('t-his', 'other')]
+type TicketSql = { strings: readonly string[]; values: unknown[] }
+const ticketQueries = vi.hoisted(() => [] as TicketSql[])
+let ticketPageRows = TICKETS
 
 vi.mock('@/lib/db', () => ({ db: {
   player: { findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id, roles: where.id === 'p-admin' ? [{ role: { key: 'admin' } }] : [] }) },
@@ -30,8 +33,24 @@ vi.mock('@/lib/db', () => ({ db: {
   boardEdge: { findMany: async ({ where }: { where: { kind?: string; toNode?: { in: string[] } } }) =>
     (where.kind === 'serves' && where.toNode?.in ? EDGES.filter((e) => where.toNode!.in.includes(e.toNode)) : []) },
   workTicket: { findMany: async () => TICKETS, findUnique: async ({ where }: { where: { id: string } }) => TICKETS.find((t) => t.id === where.id) ?? null },
-  $queryRaw: async (parts: TemplateStringsArray) => (parts.join('').includes("collection = 'records'") ? []
-    : Object.entries(ROWS).map(([doc_id, d]) => ({ collection: 'rows', doc_id, kind: d.kind, q: d.q ?? null, name: d.name ?? null, look: 'true', rounds: d.rounds ?? null, received_at: new Date('2026-12-01') }))),
+  $queryRaw: async (query: TemplateStringsArray | TicketSql) => {
+    if ('strings' in query) {
+      ticketQueries.push(query)
+      // Scope filters in listOpen, not the fixture: return both campaigns' tickets.
+      const sql = query.strings.join('?')
+      const includeBasis = sql.includes('lanes, basis')
+      const hasCursor = sql.includes('(created_at, id) >')
+      const afterTime = hasCursor ? (query.values.at(-3) as Date).getTime() : -Infinity
+      const afterId = hasCursor ? String(query.values.at(-2)) : ''
+      const limit = Number(query.values.at(-1))
+      return [...ticketPageRows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+        .filter(t => t.createdAt.getTime() > afterTime || (t.createdAt.getTime() === afterTime && t.id > afterId))
+        .slice(0, limit)
+        .map(({ id, sourceKey, title, brief, lane, lanes, createdAt, basis }) => ({ id, sourceKey, title, brief, lane, lanes, createdAt, ...(includeBasis ? { basis } : {}) }))
+    }
+    return query.join('').includes("collection = 'records'") ? []
+      : Object.entries(ROWS).map(([doc_id, d]) => ({ collection: 'rows', doc_id, kind: d.kind, q: d.q ?? null, name: d.name ?? null, look: 'true', rounds: d.rounds ?? null, received_at: new Date('2026-12-01') }))
+  },
 } }))
 vi.mock('@/lib/board/store', () => ({
   latestDoc: async (_b: string, c: string, id: string) => (c === 'rows' ? ROWS[id] ?? null : null),
@@ -74,6 +93,8 @@ beforeEach(() => {
   process.env.MCP_OAUTH_SECRET = 'test-oauth-secret-16-chars'
   process.env.BARS_PUBLIC_URL = ORIGIN
   memberships.rows = []
+  ticketQueries.length = 0
+  ticketPageRows = TICKETS
 })
 
 /** Every member tool that takes a board id or lists board things, asked for the owner's rows in each way it allows. */
@@ -113,6 +134,14 @@ describe('a member of one campaign', () => {
     expect(open.totalQuestions).toBe(1)
     expect(open.battleTurns).toEqual([{ battle: 'b-mine', name: 'Scene', round: 1, open: ['q-mine'] }])
     expect(open.readyTickets.claude.tickets.map((t: { title: string }) => t.title)).toEqual(['Mine'])
+    expect(open.readyTickets.claude.count).toBe(1)
+    expect(open.failed).toBeUndefined()
+    expect(ticketQueries).toHaveLength(1)
+    const sql = ticketQueries[0].strings.join('?')
+    expect(sql).toContain('lanes, basis')
+    expect(sql).toContain("FROM work_tickets WHERE (lane <> 'box-execution' AND state = 'ready')")
+    expect(sql).toContain('ORDER BY created_at, id LIMIT ?')
+    expect(ticketQueries[0].values.at(-1)).toBe(32)
     expect((await call('read_rows', { ids: ['q-mine'] })).data.docs['q-mine'].q).toBe('Which mask?')
     expect((await call('list_pictures')).data.pictures.map((p: { sha: string }) => p.sha)).toEqual([SHA.mine, SHA.path])
     expect((await call('list_tickets')).data.tickets.map((t: { id: string }) => t.id)).toEqual(['t-mine'])
@@ -126,6 +155,20 @@ describe('a member of one campaign', () => {
     expect(look.isError).toBe(false)
     expect(look.all).toContain('Which mask?')
     expect(look.all).not.toContain('SECRET')
+  })
+
+  it('walks past a full page of foreign tickets without counting or showing them', async () => {
+    const foreign = Array.from({ length: 32 }, (_, i) => ticket(`t-foreign-${String(i).padStart(2, '0')}`, 'other'))
+    ticketPageRows = [...foreign, TICKETS[0]]
+    const open = await call('list_open')
+    expect(open.isError).toBe(false)
+    expect(open.data.failed).toBeUndefined()
+    expect(open.data.readyTickets.claude.count).toBe(1)
+    expect(open.data.readyTickets.claude.tickets.map((t: { title: string }) => t.title)).toEqual(['Mine'])
+    expect(open.all).not.toContain('SECRET')
+    expect(ticketQueries).toHaveLength(2)
+    expect(ticketQueries[1].strings.join('?')).toContain('AND (created_at, id) > (?, ?)')
+    expect(ticketQueries[1].values.slice(-3)).toEqual([foreign[31].createdAt, foreign[31].id, 32])
   })
 
   it.each(ASKS)('%s %j answers nothing of the owner\'s', async (tool, args) => {
@@ -146,6 +189,12 @@ it('an admin still reads the whole board', async () => {
   const open = (await call('list_open', {}, 'p-admin')).data
   expect(open.questions.map((x: { id: string }) => x.id).sort()).toEqual(['q-his', 'q-mine', 'q-moved', 'q-private'])
   expect(open.battleTurns).toHaveLength(2)
+  expect(open.readyTickets.claude.tickets.map((t: { title: string }) => t.title)).toEqual(['SECRET ticket', 'Mine'])
+  expect(open.readyTickets.claude.count).toBe(2)
+  expect(open.failed).toBeUndefined()
+  expect(ticketQueries).toHaveLength(1)
+  expect(ticketQueries[0].strings.join('?')).not.toContain('basis')
+  expect(ticketQueries[0].values.at(-1)).toBe(500)
   expect((await call('read_rows', { ids: ['q-his'] }, 'p-admin')).data.docs['q-his'].q).toMatch(/SECRET/)
   expect((await call('list_pictures', {}, 'p-admin')).data.pictures).toHaveLength(3)
   expect((await call('read_picture', { sha: SHA.his }, 'p-admin')).isError).toBe(false)
