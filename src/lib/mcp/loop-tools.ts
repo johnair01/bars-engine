@@ -79,7 +79,7 @@ export const RECONCILE_TERMINAL_TOOL = {
  */
 /** An agent's Open Up as log_move takes it. The list publishes this shape in words only (move-bar-tools.ts), so the chat gets it here. */
 export const OPEN_UP_EXAMPLE = {
-  how: 'Call log_move with dry: true first. It rolls, and names the q2 and q4 feelings under `rolled` even when it refuses the placeholders. Put those two in q5, then call with dry: false. With roll: true, leave q2 and q4 out. The campaign is a ticket, record, BAR or goal the board holds. Where a person answered or chose, say by: person with the source.',
+  how: 'Call log_move with dry: true first. It rolls, and names the q2 and q4 feelings under `rolled` even when it refuses the placeholders. Put those two in q5, then call with dry: false. With roll: true, leave q2 and q4 out. The campaign is a ticket, record, BAR or goal the board holds. Where a person answered or chose, say by: person with the source. For human q5/q6 answers, omit simulated or set it false; the dice remain rolled.',
   args: {
     roll: true,
     unpacking: {
