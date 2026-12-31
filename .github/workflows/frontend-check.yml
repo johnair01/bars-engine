@@ -91,6 +91,10 @@ jobs:
       - name: Newcomer sign-in and orientation
         run: npx vitest run src/lib/orientation src/lib/mcp-oauth src/app/api/mcp/oauth/authorize/__tests__/player-scope.test.ts src/lib/work/__tests__/lines.test.ts src/lib/mcp/__tests__/test-player-checkout.test.ts
 
+      # Native browser claim policy and steward grant/write boundaries must travel together. No database.
+      - name: Steward claim policy and scoped permissions
+        run: npx vitest run --maxWorkers=1 src/lib/live/__tests__/world-stewards.test.ts
+
       # Foundry browser-verify: the manifest rules and the receipt fingerprint, with no browser and no database. The
       # operation itself needs Chromium and a local Postgres, which is the box's job (tools/foundry/ops/README.md).
       - name: Foundry browser-verify operation (pure half)
