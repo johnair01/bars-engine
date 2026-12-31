@@ -73,7 +73,7 @@ describe('two-player creation and sample simulation', () => {
     const recast = { eventId: 'recast-1', bench: 'sigil-foundry' as const, decided: 'It should be warmer', changed: 'Recast in bronze', recipe: bronze }
     expect(await keepAtBench(store, 'b', id, recast)).toMatchObject({ ok: false, status: 404 })
     expect(await keepAtBench(store, 'a', id, { ...recast, recipe: { version: 1 } })).toMatchObject({ ok: false, status: 422 })
-    expect(await keepAtBench(store, 'a', id, recast)).toMatchObject({ ok: true, creation: { id, barId: 'bar-a', recipe: bronze, events: [{ id: 'roll-1' }] } })
+    expect(await keepAtBench(store, 'a', id, recast)).toMatchObject({ ok: true, creation: { id, barId: 'bar-a', recipe: bronze, events: [{ id: 'roll-1' }, { id: 'recast-1', kind: 'bench.keep' }] } })
     expect((await myCreations(store, 'a')).creations).toHaveLength(1)
 
     const second = await keepCreation(store, 'a', { barId: 'bar-a', label: 'Another', recipe: jade })

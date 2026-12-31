@@ -42,7 +42,8 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('One die through 
 
       const mine = await (await one.GET(new Request(base), at(die))).json()
       expect(mine).toMatchObject({ ok: true, creation: { id: die, recipe: recipe('bronze') } })
-      expect(mine.creation.events).toHaveLength(6)
+      const events = mine.creation.events.map((e: { id: string }) => e.id)
+      expect([...events].sort()).toEqual(['made', 'recast', 'roll-0', 'roll-1', 'roll-2', 'roll-3', 'roll-4', 'roll-5', 'set-1'])
       expect(mine.line.map((x: { bench: string; changed: string }) => [x.bench, x.changed])).toEqual([
         ['garden-of-ideas', 'Planted in the Garden of Ideas'], ['sigil-foundry', 'Made a die in jade'],
         ['worldsmith', 'Set down in the Commons'], ['sigil-foundry', 'Recast in bronze']])

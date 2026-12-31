@@ -92,6 +92,8 @@ export async function keepAtBench(db: CreationDb, actor: string, id: string, kep
       rootId, parentId: line.at(-1) ?? rootId, questSource: BENCH_BAR_SOURCE,
       agentMetadata: JSON.stringify({ schema: 'bench-bar-1', creationId: id, bench: kept.bench, decided, changed }) } })
     line.push(barId)
+    // The same event says where the creation stands now, so a page can set it out again. Saved together, or not at all.
+    v.events.push({ id: kept.eventId, kind: 'bench.keep' })
     if (kept.recipe && checked) { v.recipe = kept.recipe; v.recipeSha = checked.recipeSha }
   })
 }
