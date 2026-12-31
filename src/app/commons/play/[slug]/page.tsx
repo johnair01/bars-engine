@@ -11,11 +11,17 @@ import ExhibitHost from './ExhibitHost'
 
 export const dynamic = 'force-dynamic'
 
-export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+/** Only the creator room reads its address: which body to start on, which step, and where to walk out to. */
+const PASSED = ['char', 'step', 'return'] as const
+
+export default async function Page({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { slug } = await params
   if (!isExhibitSlug(slug)) notFound()
   const player = await getCurrentPlayer()
   // A guest may play an exhibit that keeps their progress on this device until they sign in (ExhibitHost).
   if (!player && !GUEST_SLUGS.includes(slug)) redirect(`/login?returnTo=${encodeURIComponent(`/commons/play/${slug}`)}`)
-  return <ExhibitHost slug={slug} signedIn={!!player} />
+  const asked = await searchParams
+  const passed = new URLSearchParams()
+  if (slug === 'character-creator-room-001') for (const k of PASSED) { const v = asked[k]; if (typeof v === 'string' && v.length < 300 && (k !== 'return' || /^\/(?![/\\])/.test(v))) passed.set(k, v) }
+  return <ExhibitHost slug={slug} signedIn={!!player} query={passed.size ? `?${passed}` : ''} />
 }
