@@ -50,7 +50,7 @@ jobs:
           set -o pipefail
           npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script | psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -v ON_ERROR_STOP=1 -q
           psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -v ON_ERROR_STOP=1 -q -f prisma/migrations/20261207130000_board_doc_heads/migration.sql
-          npx vitest run --maxWorkers=1 src/lib/cultivation/chat/__tests__/postgres.test.ts src/lib/cultivation/chat/__tests__/commons-postgres.test.ts src/lib/fruit/__tests__/commons-picked-source-db.test.ts src/lib/work/__tests__/ticket-read-postgres.test.ts
+          npx vitest run --maxWorkers=1 src/lib/cultivation/chat/__tests__/postgres.test.ts src/lib/cultivation/chat/__tests__/commons-postgres.test.ts src/lib/fruit/__tests__/commons-picked-source-db.test.ts src/lib/live/__tests__/player-creations-postgres.test.ts src/lib/work/__tests__/ticket-read-postgres.test.ts
 
       # A ticket worked one move at a time is never held for it, and three claims that log nothing still are (2026-12-30).
       # The claim, the release and the lapsed-lease sweep run their real SQL, each suite in a schema it makes and drops.

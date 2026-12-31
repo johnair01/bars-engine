@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { changeCreation, collectiveCreations, keepCreation, myCreations, readCreation, type CreationStore } from '@/lib/live/player-creations'
+import { changeCreation, collectiveCreations, keepCreation, myCreations, readCreation, reviseCreation, type CreationDb } from '@/lib/live/player-creations'
 
 function simulation() {
   const rows = new Map<string, { id: string; ownerId: string; customBarId: string | null; metadataJson: string | null; type: string }>()
-  const store: CreationStore = {
+  const store: CreationDb = {
+    async $queryRaw() { return [] },
+    async $transaction(work) { return work(store) },
     customBar: { async findUnique({ where }) { return where.id === 'bar-a' ? { id: 'bar-a', creatorId: 'a' } : null } },
     asset: {
       async create({ data }) { if (rows.has(data.id)) throw new Error('duplicate'); const row = { ...data }; rows.set(row.id, row); return row },
@@ -52,5 +54,30 @@ describe('two-player creation and sample simulation', () => {
   it('does not let B attach an object to A’s BAR', async () => {
     expect(await keepCreation(simulation(), 'b', { barId: 'bar-a', label: 'stolen', recipe: { version: 2, shape: 'cube', material: 'wood' } }))
       .toMatchObject({ ok: false, status: 404 })
+  })
+
+  it('stays the same creation when its recipe changes, and lets a new one start from the old recipe', async () => {
+    const store = simulation()
+    const jade = { version: 2, shape: 'd12', material: 'jade' }, bronze = { version: 2, shape: 'd12', material: 'bronze' }
+    const die = await keepCreation(store, 'a', { barId: 'bar-a', label: 'My die', recipe: jade })
+    if (!die.ok) throw new Error('A could not keep the die')
+    const id = die.creation.id
+    await changeCreation(store, 'a', id, { kind: 'act', eventId: 'roll-1' })
+    expect(await reviseCreation(store, 'b', id, bronze)).toMatchObject({ ok: false, status: 404 })
+    expect(await reviseCreation(store, 'a', id, { version: 1 })).toMatchObject({ ok: false, status: 422 })
+    expect(await reviseCreation(store, 'a', id, bronze)).toMatchObject({ ok: true, creation: { id, barId: 'bar-a', recipe: bronze, events: [{ id: 'roll-1' }] } })
+    expect((await myCreations(store, 'a')).creations).toHaveLength(1)
+
+    const second = await keepCreation(store, 'a', { barId: 'bar-a', label: 'Another', recipe: jade })
+    if (!second.ok) throw new Error('A could not start a second die')
+    expect(second.creation.id).not.toBe(id)
+    expect(second.creation).toMatchObject({ recipe: jade, events: [] })
+    expect(await keepCreation(store, 'a', { barId: 'bar-a', label: 'Another', recipe: jade })).toMatchObject({ ok: true, creation: { id: second.creation.id } })
+    expect(await readCreation(store, 'a', id)).toMatchObject({ ok: true, creation: { recipe: bronze } })
+  })
+
+  it('keeps the id of a creation made before it could change', async () => {
+    const kept = await keepCreation(simulation(), 'a', { barId: 'bar-a', label: 'Old die', recipe: { version: 2, shape: 'd20', material: 'bronze', faces: ['Wake Up'] } })
+    expect(kept).toMatchObject({ ok: true, creation: { id: 'creation-1eec9ea4b8c41ddaef4bd73ea00489aa' } })
   })
 })
