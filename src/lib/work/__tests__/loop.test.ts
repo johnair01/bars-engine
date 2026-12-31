@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { PrismaClient } from '@prisma/client'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { advanceLoopWork, authorizedResetAfter, beginLoopWork, resolveNamedWorkActor, finishLoopWork, laneSlotState, LOOP_LEASE_MS, recordLoopWork, releaseLoopWork, type LoopDeps, type LoopWho } from '../loop'
 import { returnLapsed } from '../queue'
 import { retryTicket, steerTicket } from '../queue-recover'
@@ -10,6 +10,9 @@ import { AgentOuroborosInterviewSchema, checkMove, nextMove, type MoveRecord } f
 import { verifyNamedInterviewScope } from '@/lib/mcp/interview-acceptance'
 import { buildMoveLog } from '@/lib/board/move-log'
 import { LOOP_TOOLS } from '@/lib/mcp/loop-tools'
+
+// Node tests exercise the actual server store; Next supplies this marker at runtime.
+vi.mock('server-only', () => ({}))
 
 const NOW = new Date('2026-12-18T12:00:00Z')
 type Row = Record<string, any>
