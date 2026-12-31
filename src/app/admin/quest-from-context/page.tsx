@@ -41,9 +41,9 @@ export default async function AdminQuestFromContextPage() {
     take: 5,
   })
 
-  const slots = await db.gameboardSlot.findMany({
-    where: { questId: { not: null } },
-    include: { quest: { select: { id: true, title: true } } },
+  const parents = await db.customBar.findMany({
+    where: { type: 'quest', status: 'active', visibility: 'public', campaignRef: { not: null } },
+    select: { id: true, title: true, campaignRef: true },
     orderBy: { createdAt: 'desc' },
     take: 20,
   })
@@ -63,12 +63,7 @@ export default async function AdminQuestFromContextPage() {
 
       <QuestFromContextForm
         allyshipDomains={[...ALLYSHIP_DOMAINS]}
-        slots={slots.map((s) => ({
-          id: s.id,
-          questId: s.questId!,
-          title: s.quest?.title ?? `Slot ${s.slotIndex}`,
-          campaignRef: s.campaignRef,
-        }))}
+        parents={parents}
         defaultCampaignRef={instances[0]?.campaignRef ?? 'bruised-banana'}
       />
     </div>

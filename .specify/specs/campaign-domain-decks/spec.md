@@ -1,5 +1,7 @@
 # Spec: Campaign Domain Decks
 
+> **Retired, 2026-12-31.** Wendell: "Game boards are for parties versus worlds." The campaign gameboard's page and code are gone; `/campaign/board` lands on the campaign hub, and campaign quests finish wherever they are played. Kept as history.
+
 ## Purpose
 
 Bridge the gap between content creation (BARs, quests, 321s, AI agents, CYOA) and campaign action. Each allyship domain has a deck of quest cards. The deck is drawn onto the gameboard based on Kotter stage; cards are translated to fit the stage; completed cards stay out until the deck is exhausted, then the deck resets. The campaign itself has WAVE moves (Wake Up, Clean Up, Grow Up, Show Up) that operate at the campaign level.

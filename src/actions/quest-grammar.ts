@@ -849,7 +849,6 @@ export async function publishGameboardAlignedQuestToPlayer(
     })
 
     revalidatePath('/')
-    revalidatePath('/campaign/board')
     return { success: true, adventureId: adventure.id, threadId: thread.id, questId: quest.id }
   } catch (e) {
     console.error('[publishGameboardAlignedQuestToPlayer]', e)
@@ -1387,7 +1386,6 @@ export async function publishChainedInitiationAdventure(
     const passageCount = await db.passage.count({ where: { adventureId: adventure.id } })
     if (!opts?.skipAdminCheck) {
       revalidatePath('/admin/adventures')
-      revalidatePath('/campaign/board')
     }
     return {
       success: true,

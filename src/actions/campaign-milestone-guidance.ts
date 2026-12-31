@@ -21,31 +21,6 @@ import {
   type CampaignMilestoneGuidance,
 } from '@/lib/bruised-banana-milestone'
 
-async function playerHasGameboardParticipation(
-  playerId: string,
-  instanceId: string,
-  campaignRef: string
-): Promise<boolean> {
-  const n = await db.gameboardSlot.count({
-    where: {
-      instanceId,
-      campaignRef,
-      OR: [
-        { stewardId: playerId },
-        { bids: { some: { bidderId: playerId } } },
-        {
-          aidOffers: {
-            some: {
-              OR: [{ offererId: playerId }, { stewardId: playerId }],
-            },
-          },
-        },
-      ],
-    },
-  })
-  return n > 0
-}
-
 /**
  * Returns null when no suitable active instance or on error (fail-soft for dashboard).
  */
@@ -85,18 +60,11 @@ export async function getCampaignMilestoneGuidance(
     const vaultDraftsAtCap = maxDrafts != null && draftCount >= maxDrafts
     const vaultUnplacedAtCap = maxUnplaced != null && unplacedCount >= maxUnplaced
 
-    const hasGameboardParticipation = await playerHasGameboardParticipation(
-      playerId,
-      instance.id,
-      resolvedRef
-    )
-
     const guidedActions = computeGuidedActions({
       campaignRef: resolvedRef,
       onboardingComplete,
       vaultDraftsAtCap,
       vaultUnplacedAtCap,
-      hasGameboardParticipation,
       isEventMode: instance.isEventMode,
     })
 

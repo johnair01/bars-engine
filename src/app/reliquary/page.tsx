@@ -50,7 +50,7 @@ export default async function ReliquaryPage() {
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-8 text-center text-zinc-500">
             <p className="text-sm">No blessed objects yet.</p>
             <p className="text-xs mt-2">
-              Complete Emotional First Aid, the 321 Shadow Process, or quests on the gameboard to earn collectibles.
+              Complete Emotional First Aid, the 321 Shadow Process, or campaign quests to earn collectibles.
             </p>
           </div>
         ) : (

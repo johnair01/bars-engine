@@ -100,17 +100,17 @@ BARs are kernels of potential—seeds that fuel quests and add context to your j
     {
         slug: 'quests-guide',
         title: 'How to Make Quests and Add Subquests',
-        tags: ['quest', 'quests', 'create', 'subquest', 'gameboard', 'campaign'],
+        tags: ['quest', 'quests', 'create', 'subquest', 'campaign'],
         bodyRst: `How to Make Quests and Add Subquests
 ====================================
 
 Quests are the work of the game.
 
-**How to make a quest**: Create from the Create BAR flow—BARs often become quests. Or browse the Market to accept quests. Campaign quests live on the Gameboard—complete them there and draw new ones.
+**How to make a quest**: Create from the Create BAR flow—BARs often become quests. Or browse the Market to accept quests. Find a campaign's quests through its hub.
 
 **Subquests**: Campaign quests can have subquests—smaller steps. When you pick up a campaign quest, you can add subquests to break it down. Personal and public quests can be appended to campaign quests for context.
 
-**Where quests live**: Gameboard (campaign), Dashboard (active), Quest Wallet (/vault), Market (browse).
+**Where quests live**: Campaign hub (campaign), Dashboard (active), Quest Wallet (/vault), Market (browse).
 `,
     },
     {

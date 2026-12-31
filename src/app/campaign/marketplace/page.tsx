@@ -74,12 +74,6 @@ export default async function CampaignMarketplacePage(props: {
               ← Campaign hub (explore)
             </Link>
             <div className="flex flex-wrap gap-3 text-sm">
-              <Link
-                href={`/campaign/board?ref=${encodeURIComponent(campaignRef)}`}
-                className="text-zinc-500 hover:text-purple-400"
-              >
-                Featured field
-              </Link>
               <Link href="/vault" className="text-zinc-500 hover:text-emerald-400">
                 Vault
               </Link>

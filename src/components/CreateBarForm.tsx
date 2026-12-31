@@ -1038,8 +1038,7 @@ export function CreateBarForm({
                         <div className="space-y-3 pt-4 border-t border-zinc-800">
                             <label className="text-xs uppercase text-zinc-500 block">Link to Campaign (Optional)</label>
                             <p className="text-xs text-zinc-600">
-                                Tag this quest with a campaign goal so it can be folded into the campaign and added as a
-                                subquest on the gameboard.
+                                Tag this quest with a campaign goal so it can be folded into the campaign.
                             </p>
                             <div className="space-y-2">
                                 <select

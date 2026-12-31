@@ -161,7 +161,6 @@ export async function generateGrammaticQuestFromReading(
         }
 
         revalidatePath('/iching')
-        revalidatePath('/campaign/board')
 
         return {
             success: true,

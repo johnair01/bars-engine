@@ -17,7 +17,6 @@ import {
     confirmSelection,
 } from '@/lib/game/diagnostic-engine'
 import { normalizeTwineStory } from '@/lib/schemas'
-import { isCampaignQuest } from '@/lib/quest-scope'
 import {
     irToTwee,
     validateIrStory,
@@ -702,14 +701,10 @@ export async function advanceRun(
     const bindingResult = await executeBindingsForPassage(storyId, targetPassageName, run.id, playerId, skipRevalidate || targetPassageName === 'FEEDBACK')
 
     // Check for end state: explicit END_ prefix OR passage has no outgoing links (dead end)
-    // Campaign quests cannot be completed via Twine end passages; they must be completed on the gameboard
     let questCompleted = false
     const isEndPassage = targetPassageName.startsWith('END_') || targetPassage.links.length === 0
     if (questId && isEndPassage) {
-        const isCampaign = await isCampaignQuest(questId)
-        if (!isCampaign) {
-            questCompleted = await autoCompleteQuestFromTwine(questId, run.id, playerId, threadId, targetPassageName)
-        }
+        questCompleted = await autoCompleteQuestFromTwine(questId, run.id, playerId, threadId, targetPassageName)
     }
 
     if (!skipRevalidate) {

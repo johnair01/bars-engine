@@ -120,9 +120,6 @@ export function CampaignHubView({
               aria-label="Campaign shortcuts"
               className="flex flex-wrap justify-end gap-2 max-w-full lg:max-w-[40rem]"
             >
-              <CampaignOutlineNavButton href={`/campaign/board?ref=${encodeURIComponent(campaignRef)}`}>
-                Featured field
-              </CampaignOutlineNavButton>
               <CampaignOutlineNavButton
                 href={`/campaign/marketplace?ref=${encodeURIComponent(campaignRef)}`}
               >

@@ -323,7 +323,6 @@ export async function acceptReading(hexagramId: number, castContext?: IChingCast
 
     revalidatePath('/')
     revalidatePath('/iching')
-    revalidatePath('/campaign/board')
 
     return {
         success: true,

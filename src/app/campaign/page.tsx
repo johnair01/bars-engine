@@ -136,9 +136,6 @@ export default async function CampaignPage(props: {
                 <CampaignOutlineNavButton href={`/campaign/hub?ref=${encodeURIComponent(rawRef)}`}>
                     Portals
                 </CampaignOutlineNavButton>
-                <CampaignOutlineNavButton href={`/campaign/board?ref=${encodeURIComponent(rawRef)}`}>
-                    Featured field
-                </CampaignOutlineNavButton>
                 <CampaignDonateCta campaignRef={campaignRef} />
                 <CampaignOutlineNavButton href="/event">Event page</CampaignOutlineNavButton>
             </div>

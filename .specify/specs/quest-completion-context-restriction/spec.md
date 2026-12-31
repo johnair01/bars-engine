@@ -1,5 +1,7 @@
 # Spec: Quest Completion Context Restriction — Campaign vs Personal vs CYOA
 
+> **Retired, 2026-12-31.** Wendell: "Game boards are for parties versus worlds." The campaign gameboard's page and code are gone; `/campaign/board` lands on the campaign hub, and campaign quests finish wherever they are played. Kept as history.
+
 ## Purpose
 
 Restrict quest completion so that campaign quests can only be completed on the gameboard, personal and public quests remain completable from dashboard and quest wallet, and CYOA map nodes never trigger quest completion. Currently, ending a Twine passage triggers quest completion globally; completion must be limited by quest type and completion context.

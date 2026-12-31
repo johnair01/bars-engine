@@ -53,7 +53,7 @@ export default function BruisedBananaCampaignPage() {
         <p className="text-zinc-300 text-sm leading-relaxed">
           When you&apos;re logged in, the dashboard and campaign hub show{' '}
           <strong className="text-zinc-200">Kotter stage</strong>, fundraising progress (when set), and{' '}
-          <strong className="text-zinc-200">suggested next steps</strong> (onboarding → vault space → gameboard → hub).
+          <strong className="text-zinc-200">suggested next steps</strong> (onboarding → vault space → hub).
           Developer reference: <code className="text-xs text-zinc-500">docs/BRUISED_BANANA_PROGRESS.md</code>.
         </p>
       </section>

@@ -140,7 +140,7 @@ export async function simulateAgentGameLoop(
       playerId,
       pick.questId,
       pick.inputs ?? {},
-      { source: 'gameboard', threadId: pick.threadId }
+      { threadId: pick.threadId }
     )
 
     if (result && 'error' in result) {

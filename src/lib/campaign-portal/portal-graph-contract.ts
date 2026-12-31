@@ -42,7 +42,6 @@ export const SCL_HUB_RETURN_NODE = 'Hub_Return'
 /** After Wake BAR — library + honest residency CTAs (FR-B2, FR-B5). */
 export const SCL_POST_WAKE_CHOICE_TARGETS = [
   'redirect:/library',
-  'redirect:/campaign/board',
   'redirect:/event',
   'redirect:/event/donate/wizard',
   SCL_HUB_RETURN_NODE,
@@ -123,7 +122,6 @@ export function buildFacePickChoices(gatherOrSchoolsTarget: string): PortalChoic
 export function buildPostWakeChoices(): PortalChoice[] {
   return [
     { text: 'Open the quest library', targetId: 'redirect:/library' },
-    { text: 'Featured field (campaign board)', targetId: 'redirect:/campaign/board' },
     { text: 'Residency events', targetId: 'redirect:/event' },
     { text: 'Contribute (donate wizard)', targetId: 'redirect:/event/donate/wizard' },
     { text: 'Continue to hub return', targetId: SCL_HUB_RETURN_NODE },

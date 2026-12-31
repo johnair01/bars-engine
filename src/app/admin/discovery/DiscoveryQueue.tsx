@@ -16,7 +16,7 @@ const MOVE_LABELS: Record<string, string> = {
 const POOL_OPTIONS: { value: QuestPoolType; label: string }[] = [
   { value: 'efa', label: 'EFA (Clean Up)' },
   { value: 'dojo', label: 'Dojo (Grow Up)' },
-  { value: 'gameboard', label: 'Gameboard (Show Up)' },
+  { value: 'gameboard', label: 'Show Up' },
 ]
 
 export function DiscoveryQueue({ quests }: { quests: QuestSummary[] }) {

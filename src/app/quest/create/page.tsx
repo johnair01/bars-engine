@@ -9,23 +9,19 @@ import { redirect } from 'next/navigation'
  * @entity QUEST
  * @description Quest creation wizard - guided quest design with optional GM face moves and Kotter stage context
  * @permissions authenticated, profile_complete
- * @searchParams from:string (optional) - Source: gameboard, 321
- * @searchParams questId:string (optional) - Gameboard quest context
- * @searchParams slotId:string (optional) - Gameboard slot context
+ * @searchParams from:string (optional) - Source: 321
  * @searchParams campaignRef:string (optional) - Campaign reference for Kotter context
  * @searchParams gmFaceMoveId:string (optional) - Pre-selected GM face move
  * @searchParams hexagramId:string (optional) - Pre-selected I Ching hexagram for Kotter stage
- * @relationships creates QUEST, optionally links to gameboard slot, uses campaign Kotter context
+ * @relationships creates QUEST, uses campaign Kotter context
  * @energyCost variable (depends on quest design)
  * @dimensions WHO:playerId+nationId+archetypeId, WHAT:QUEST, WHERE:quest_creation, ENERGY:creative, PERSONAL_THROUGHPUT:create
- * @example /quest/create?from=gameboard&questId=q123&slotId=s456&campaignRef=bruised-banana
+ * @example /quest/create?campaignRef=bruised-banana
  * @agentDiscoverable false
  */
 export default async function CreateQuestPage(props: {
   searchParams: Promise<{
     from?: string
-    questId?: string
-    slotId?: string
     campaignRef?: string
     gmFaceMoveId?: string
     hexagramId?: string
@@ -35,18 +31,9 @@ export default async function CreateQuestPage(props: {
     if (!player) redirect('/login')
 
     const searchParams = await props.searchParams
-    const gameboardContext =
-        searchParams.from === 'gameboard' && searchParams.questId && searchParams.slotId && searchParams.campaignRef
-            ? {
-                questId: searchParams.questId,
-                slotId: searchParams.slotId,
-                campaignRef: searchParams.campaignRef,
-            }
-            : undefined
-
     const wizardSource = searchParams.from === '321' ? ('321' as const) : null
 
-    const campaignRefForKotter = searchParams.campaignRef ?? gameboardContext?.campaignRef
+    const campaignRefForKotter = searchParams.campaignRef
     const campaignKotterContext =
         campaignRefForKotter != null && campaignRefForKotter !== ''
             ? await getGmFaceMoveAvailabilityForCampaign(campaignRefForKotter)
@@ -105,7 +92,6 @@ export default async function CreateQuestPage(props: {
             {/* Main Content */}
             <main className="p-4 sm:p-6 max-w-4xl mx-auto pb-20">
                 <QuestWizard
-                    gameboardContext={gameboardContext}
                     wizardSource={wizardSource}
                     campaignKotterContext={kotterCtx}
                     initialGmFaceMoveId={initialGmFaceMoveId}

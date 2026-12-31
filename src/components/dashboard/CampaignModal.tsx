@@ -68,7 +68,6 @@ export function CampaignModal({
     const hasLiveInstance = activeInstance?.isEventMode
     const campaignRef = activeInstance?.campaignRef ?? DEFAULT_CAMPAIGN_REF
     const hubHref = `/campaign/hub?ref=${encodeURIComponent(campaignRef)}`
-    const gameboardHref = `/campaign/board?ref=${encodeURIComponent(campaignRef)}`
     const marketplaceHref = `/campaign/marketplace?ref=${encodeURIComponent(campaignRef)}`
 
     return (
@@ -200,14 +199,6 @@ export function CampaignModal({
                         <div className="text-zinc-200 font-bold">Campaign hub</div>
                     </Link>
                     <Link
-                        href={gameboardHref}
-                        onClick={onClose}
-                        className="px-4 py-2 bg-zinc-900/50 border border-zinc-700 rounded-lg hover:border-zinc-600 transition"
-                    >
-                        <div className="text-[10px] uppercase tracking-widest text-zinc-500 mb-1">Instance deck</div>
-                        <div className="text-zinc-200 font-bold">Featured field</div>
-                    </Link>
-                    <Link
                         href={marketplaceHref}
                         onClick={onClose}
                         className="px-4 py-2 bg-zinc-900/50 border border-zinc-700 rounded-lg hover:border-teal-900/50 transition"
@@ -223,13 +214,6 @@ export function CampaignModal({
                         className="flex-1 py-2 px-4 bg-purple-600 hover:bg-purple-500 text-white text-center font-medium rounded-lg transition-colors"
                     >
                         Explore hub →
-                    </Link>
-                    <Link
-                        href={gameboardHref}
-                        onClick={onClose}
-                        className="flex-1 py-2 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-center font-medium rounded-lg transition-colors"
-                    >
-                        Featured field →
                     </Link>
                     <Link
                         href={marketplaceHref}

@@ -32,7 +32,7 @@ export default async function HandQuestsRoomPage(props: { searchParams: Promise<
         <div className="min-h-screen text-zinc-200 font-sans p-6 sm:p-12 max-w-4xl mx-auto space-y-8">
             <VaultRoomHeader
                 title="Personal Quests"
-                description="Unplaced quests from your BARs or 321 — place them in a thread or on the campaign gameboard."
+                description="Unplaced quests from your BARs or 321 — place them in a thread."
             />
 
             <VaultFourMovesStrip
@@ -54,7 +54,7 @@ export default async function HandQuestsRoomPage(props: { searchParams: Promise<
                     },
                     showUp: {
                         label: 'Place a quest',
-                        note: 'Pick a quest below and use "Place" to add it to a thread or gameboard.',
+                        note: 'Pick a quest below and use "Place" to add it to a thread.',
                         href: '#quest-list',
                     },
                 }}

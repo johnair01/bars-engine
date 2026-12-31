@@ -675,19 +675,19 @@ async function main() {
         where: { id: 'quests-guide-quest' },
         update: {
             title: 'Quests Guide',
-            description: 'Learn how to make quests and add subquests to campaign quests. The Gameboard is where you complete campaign work. [Read the full guide](/wiki/quests-guide) or [visit the Gameboard](/campaign/board?ref=bruised-banana) to get started.',
+            description: 'Learn how to make quests and add subquests to campaign quests. The campaign hub leads to them. [Read the full guide](/wiki/quests-guide) or [visit the campaign hub](/campaign/hub?ref=bruised-banana) to get started.',
             type: 'onboarding',
             reward: 1,
             moveType: 'showUp',
             status: 'active',
             visibility: 'public',
             isSystem: true,
-            inputs: JSON.stringify([{ key: 'visited', label: "I've visited the Gameboard or read the guide", type: 'text', placeholder: 'Optional', required: false }])
+            inputs: JSON.stringify([{ key: 'visited', label: "I've visited the campaign hub or read the guide", type: 'text', placeholder: 'Optional', required: false }])
         },
         create: {
             id: 'quests-guide-quest',
             title: 'Quests Guide',
-            description: 'Learn how to make quests and add subquests to campaign quests. The Gameboard is where you complete campaign work. [Read the full guide](/wiki/quests-guide) or [visit the Gameboard](/campaign/board?ref=bruised-banana) to get started.',
+            description: 'Learn how to make quests and add subquests to campaign quests. The campaign hub leads to them. [Read the full guide](/wiki/quests-guide) or [visit the campaign hub](/campaign/hub?ref=bruised-banana) to get started.',
             type: 'onboarding',
             creatorId: creator.id,
             reward: 1,
@@ -695,7 +695,7 @@ async function main() {
             status: 'active',
             visibility: 'public',
             isSystem: true,
-            inputs: JSON.stringify([{ key: 'visited', label: "I've visited the Gameboard or read the guide", type: 'text', placeholder: 'Optional', required: false }])
+            inputs: JSON.stringify([{ key: 'visited', label: "I've visited the campaign hub or read the guide", type: 'text', placeholder: 'Optional', required: false }])
         }
     })
     let questsGuideThread = await db.questThread.findUnique({ where: { id: 'quests-guide-thread' } })

@@ -150,7 +150,7 @@ export function Shadow321Form({
         setChargeError(res.error)
         toast.error(res.error)
       } else if (res?.success) {
-        toast.success('Quest created! Place it in a thread or contribute to the gameboard.')
+        toast.success('Quest created! Place it in a thread.')
         if (embedded && onComplete) {
           onComplete(metadata)
         } else {

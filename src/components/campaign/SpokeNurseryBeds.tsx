@@ -188,10 +188,10 @@ function BedSection(props: {
                     <>
                       A face waters this seed when you complete one of its quests.{' '}
                       <Link
-                        href={`/campaign/board?ref=${encodeURIComponent(campaignRef)}`}
+                        href={`/campaign/hub?ref=${encodeURIComponent(campaignRef)}`}
                         className="text-purple-400 hover:text-purple-300 underline underline-offset-2"
                       >
-                        Find quests on the board →
+                        Find quests in the portals →
                       </Link>
                     </>
                   )}

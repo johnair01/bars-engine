@@ -10,46 +10,30 @@ function testOnboardingFirst() {
     onboardingComplete: false,
     vaultDraftsAtCap: false,
     vaultUnplacedAtCap: false,
-    hasGameboardParticipation: false,
     isEventMode: true,
   })
   assert.equal(a[0]?.kind, 'onboarding')
   assert.ok(a[0]?.href.includes('ref='))
 }
 
-function testVaultBeforeGameboard() {
+function testVaultBeforeHub() {
   const a = computeGuidedActions({
     campaignRef: 'bruised-banana',
     onboardingComplete: true,
     vaultDraftsAtCap: true,
     vaultUnplacedAtCap: false,
-    hasGameboardParticipation: false,
     isEventMode: true,
   })
   assert.equal(a[0]?.kind, 'vault')
   assert.ok(a[0]?.href.includes('/vault/compost'))
 }
 
-function testGameboardWhenNoParticipation() {
+function testHubWhenReady() {
   const a = computeGuidedActions({
     campaignRef: 'bruised-banana',
     onboardingComplete: true,
     vaultDraftsAtCap: false,
     vaultUnplacedAtCap: false,
-    hasGameboardParticipation: false,
-    isEventMode: true,
-  })
-  assert.equal(a[0]?.kind, 'gameboard')
-  assert.ok(a[0]?.href.includes('/campaign/board'))
-}
-
-function testHubWhenParticipating() {
-  const a = computeGuidedActions({
-    campaignRef: 'bruised-banana',
-    onboardingComplete: true,
-    vaultDraftsAtCap: false,
-    vaultUnplacedAtCap: false,
-    hasGameboardParticipation: true,
     isEventMode: true,
   })
   assert.equal(a[0]?.kind, 'hub')
@@ -62,15 +46,13 @@ function testMaxThree() {
     onboardingComplete: true,
     vaultDraftsAtCap: false,
     vaultUnplacedAtCap: false,
-    hasGameboardParticipation: true,
     isEventMode: true,
   })
   assert.ok(a.length <= 3)
 }
 
 testOnboardingFirst()
-testVaultBeforeGameboard()
-testGameboardWhenNoParticipation()
-testHubWhenParticipating()
+testVaultBeforeHub()
+testHubWhenReady()
 testMaxThree()
 console.log('bruised-banana-milestone: computeGuidedActions OK')

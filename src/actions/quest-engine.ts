@@ -3,7 +3,7 @@
 import { baseReward as questBaseReward } from '@/lib/quest-grammar/nesting-quote'
 import { db } from '@/lib/db'
 import { getCurrentPlayer } from '@/lib/auth'
-import { isCampaignQuest } from '@/lib/quest-scope'
+import { campaignStageOfQuest } from '@/lib/quest-scope'
 import { completePackQuest } from '@/actions/quest-pack'
 import { advanceThread } from '@/actions/quest-thread'
 import { getOnboardingStatus, completeOnboardingStep, assignGatedThreads } from '@/actions/onboarding'
@@ -63,15 +63,12 @@ export async function checkQuestStatus(questId: string, context?: { packId?: str
 /**
  * Complete a quest.
  * Handles both Pack context and Standalone context.
- * Campaign quests can only be completed when source is 'gameboard'.
  */
-export type QuestCompletionSource = 'dashboard' | 'quest_wallet' | 'twine_end' | 'adventure_passage' | 'gameboard'
+export type QuestCompletionSource = 'dashboard' | 'quest_wallet' | 'twine_end' | 'adventure_passage'
 type QuestCompletionContext = {
   packId?: string
   threadId?: string
   source?: QuestCompletionSource
-  instanceId?: string
-  kotterStage?: number
 }
 type QuestCompletionOptions = { skipRevalidate?: boolean }
 
@@ -151,13 +148,7 @@ export async function completeQuestForPlayer(
         }
     }
 
-    // Campaign quests can only be completed on the gameboard
-    const isCampaign = await isCampaignQuest(questId)
-    if (isCampaign && context?.source !== 'gameboard') {
-        return {
-            error: 'Campaign quests can only be completed on the gameboard.'
-        }
-    }
+    const campaignStage = await campaignStageOfQuest(quest)
 
     // CHECK FOR STORY CLOCK BONUS
     let bonusMultiplier = 1
@@ -330,18 +321,14 @@ export async function completeQuestForPlayer(
         // PROCESS COMPLETION EFFECTS (e.g. setNation, setPlaybook from onboarding quests)
         await processCompletionEffects(tx, playerId, quest, inputs)
 
-        // Daemons: unlock stage talisman when completing campaign quest on gameboard
-        if (
-          context?.source === 'gameboard' &&
-          context?.instanceId &&
-          context?.kotterStage != null
-        ) {
+        // Daemons: a campaign quest unlocks the talisman of the campaign's current Kotter stage
+        if (campaignStage) {
           const existing = await tx.blessedObjectEarned.findFirst({
             where: {
               playerId,
               source: 'stage_talisman',
-              instanceId: context.instanceId,
-              kotterStage: context.kotterStage,
+              instanceId: campaignStage.instanceId,
+              kotterStage: campaignStage.kotterStage,
             },
           })
           if (!existing) {
@@ -349,8 +336,8 @@ export async function completeQuestForPlayer(
               data: {
                 playerId,
                 source: 'stage_talisman',
-                instanceId: context.instanceId,
-                kotterStage: context.kotterStage,
+                instanceId: campaignStage.instanceId,
+                kotterStage: campaignStage.kotterStage,
                 questId,
               },
             })
@@ -1107,7 +1094,7 @@ export async function fireTrigger(trigger: string, options?: { skipRevalidate?: 
     const results = []
     for (const candidate of candidates) {
         console.log(`[QuestEngine] fireTrigger executing completion for quest ${candidate.questId} (thread: ${candidate.threadId || 'none'})`)
-        const result = await completeQuest(candidate.questId, { autoTriggered: true, trigger }, { threadId: candidate.threadId, source: 'gameboard' }, options)
+        const result = await completeQuest(candidate.questId, { autoTriggered: true, trigger }, { threadId: candidate.threadId }, options)
         console.log(`[QuestEngine] fireTrigger result for ${candidate.questId}:`, JSON.stringify(result))
         results.push(result)
     }

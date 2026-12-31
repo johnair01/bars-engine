@@ -1,4 +1,4 @@
-/** Finished journeys, the quest wizard, the gameboard and the story premise, for a campaign that shares its instance while
+/** Finished journeys, the quest wizard and the story premise, for a campaign that shares its instance while
  * another instance is active. A real local database: SHARED_INSTANCE_TEST_DATABASE_URL, from `scripts/local/dev.sh env`. */
 import { randomUUID } from 'node:crypto'
 import { PrismaClient } from '@prisma/client'
@@ -16,7 +16,6 @@ vi.mock('@/actions/instance', () => ({ getActiveInstance: async () => h.active }
 import { createQuestFromWizard } from '@/actions/create-bar'
 import { completeSpokeSession } from '@/actions/campaign-deck'
 import { getGmFaceMoveAvailabilityForCampaign, getSpokeLandingContext } from '@/actions/campaign-portals'
-import { getOrCreateGameboardSlots, replaceSlotWithDraw } from '@/actions/gameboard'
 import { saveNarrativeKernel } from '@/app/admin/campaign/[ref]/author/actions'
 import { resolveCampaignInstanceForRef } from '@/lib/campaign-instance-resolve'
 
@@ -45,7 +44,6 @@ describe.skipIf(!PG)('a campaign in a shared instance, with another instance act
       await db.customBar.create({ data: { id: `q-${ref}`, creatorId: id('p'), title: ref, description: ref, type: 'quest', status: 'active', campaignRef: ref, kotterStage: 1, reward: 1 } as never })
   })
   afterAll(async () => {
-    await db.gameboardSlot.deleteMany({ where: { instanceId: { in: [shared, other] } } })
     await db.campaignPeriod.deleteMany({ where: { campaignRef: { endsWith: run } } })
     await db.playerQuest.deleteMany({ where: { playerId: id('p') } })
     await db.vibulonEvent.deleteMany({ where: { playerId: id('p') } })
@@ -84,24 +82,6 @@ describe.skipIf(!PG)('a campaign in a shared instance, with another instance act
     const r = await createQuestFromWizard({ title, description: 'd', category: 'custom', visibility: 'private', moveType: 'wakeUp', allyshipDomain: 'GATHERING_RESOURCES', inputs: [], campaignRef: context.campaignRefResolved, gmFaceMoveId: 'K1_shaman' })
     expect(r).not.toHaveProperty('error')
     expect(await db.customBar.findFirstOrThrow({ where: { title } })).toMatchObject({ campaignRef: one, kotterStage: 1 })
-  })
-
-  it("deals each campaign its own board and leaves the shared deck's cycle alone", async () => {
-    for (const [asked, ref] of [[`id-${one}`, one], [two, two]]) {
-      const board = await getOrCreateGameboardSlots(asked)
-      if ('error' in board) throw new Error(board.error)
-      expect(board).toMatchObject({ campaignRef: ref, period: 1 })
-      expect(board.slots).toHaveLength(8)
-      expect(board.slots.every((s) => s.instanceId === shared && s.campaignRef === ref)).toBe(true)
-      const dealt = board.slots.filter((s) => s.questId)
-      expect(dealt.length).toBeGreaterThan(0)
-      const theirs = await db.customBar.findMany({ where: { id: { in: dealt.map((s) => s.questId!) } } })
-      expect(theirs.every((q) => q.campaignRef === ref)).toBe(true)
-      expect(await replaceSlotWithDraw(dealt[0].id)).toMatchObject({ success: true })
-    }
-    expect((await instance(shared)).domainDeckCycles).toEqual(cycles)
-    expect(await getOrCreateGameboardSlots(id('typo'))).toHaveProperty('error')
-    expect(await db.gameboardSlot.count({ where: { instanceId: other } })).toBe(0)
   })
 
   it("saves a premise on the campaign's own row, for an admin only", async () => {

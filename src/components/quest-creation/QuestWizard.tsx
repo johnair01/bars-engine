@@ -15,13 +15,11 @@ import type { GmFaceStageMove } from '@/lib/gm-face-stage-moves'
 import { FACE_META, type GameMasterFace } from '@/lib/quest-grammar/types'
 
 export function QuestWizard({
-    gameboardContext,
     wizardSource,
     campaignKotterContext,
     initialGmFaceMoveId,
     initialKotterHexagramId,
 }: {
-    gameboardContext?: { questId: string; slotId: string; campaignRef: string }
     /** When set from `/quest/create?from=321`, 321 payload was stashed in sessionStorage */
     wizardSource?: '321' | null
     /** Server-resolved campaign + six face moves for optional Kotter stamping */
@@ -122,9 +120,7 @@ export function QuestWizard({
         setFormData((prev: Record<string, unknown>) => ({ ...prev, kotterHexagramId: h }))
     }, [initialKotterHexagramId])
 
-    const canProceedFromStep1 = gameboardContext
-        ? !!selectedTemplate
-        : !!formData.moveType && !!allyshipDomain && !!selectedTemplate
+    const canProceedFromStep1 = !!formData.moveType && !!allyshipDomain && !!selectedTemplate
 
     const handleInputChange = (key: string, value: any) => {
         setFormData({ ...formData, [key]: value })
@@ -183,10 +179,6 @@ export function QuestWizard({
                 stakeAmount: formData.stakeAmount ?? 3,
                 maxCompletions: formData.maxCompletions ?? 1,
                 rewardPerCompletion: formData.rewardPerCompletion ?? 1,
-                ...(gameboardContext && {
-                    campaignRef: campaignKotterContext?.ref ?? gameboardContext.campaignRef,
-                    campaignGoal: formData.campaignGoal || 'gameboard subquest',
-                }),
                 ...(formData.source321 && {
                     source321: formData.source321,
                 }),
@@ -197,16 +189,14 @@ export function QuestWizard({
                             typeof formData.kotterHexagramId === 'number'
                                 ? formData.kotterHexagramId
                                 : initialKotterHexagramId ?? undefined,
-                        ...(!gameboardContext ? { campaignRef: campaignKotterContext.ref } : {}),
+                        campaignRef: campaignKotterContext.ref,
                     }),
             })
 
             if (result?.error) {
                 setError(result.error)
             } else {
-                if (gameboardContext) {
-                    router.push(`/campaign/board?ref=${encodeURIComponent(gameboardContext.campaignRef)}`)
-                } else if (result?.visibility === 'private') {
+                if (result?.visibility === 'private') {
                     router.push('/vault')
                 } else {
                     router.push('/bars/available')
@@ -230,60 +220,51 @@ export function QuestWizard({
                         <strong>name the quest for the game</strong> (separate from shadow-work notes). Your 321 session links on publish.
                     </div>
                 )}
-                {gameboardContext && (
-                    <div className="p-4 rounded-xl bg-purple-900/20 border border-purple-800/50 text-purple-200 text-sm">
-                        Creating quest for gameboard. After creation you&apos;ll return to the campaign board.
-                    </div>
-                )}
                 <div className="text-center space-y-2">
                     <h2 className="text-2xl font-bold text-white">Quest Type & Template</h2>
-                    <p className="text-zinc-400">Choose move, domain, and template. All required unless creating for gameboard.</p>
+                    <p className="text-zinc-400">Choose move, domain, and template. All required.</p>
                 </div>
 
-                {!gameboardContext && (
-                    <>
-                        <div className="space-y-3">
-                            <label className="text-xs uppercase text-zinc-500">Move (Required)</label>
-                            <p className="text-[10px] text-zinc-600">How the player gets it done: Wake Up, Clean Up, Grow Up, Show Up.</p>
-                            <div className="grid grid-cols-2 gap-3">
-                                {MOVE_OPTIONS.map((mt) => (
-                                    <button
-                                        key={mt.key}
-                                        type="button"
-                                        onClick={() => handleInputChange('moveType', formData.moveType === mt.key ? null : mt.key)}
-                                        className={`p-3 rounded-lg border text-left transition ${formData.moveType === mt.key
-                                            ? 'bg-amber-900/20 border-amber-500/50 text-amber-300'
-                                            : 'bg-zinc-900/50 border-zinc-800 text-zinc-400 hover:border-zinc-700'
-                                            }`}
-                                    >
-                                        <div className="font-medium text-sm">{mt.label}</div>
-                                        <div className="text-[10px] text-zinc-500">{mt.desc}</div>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
+                <div className="space-y-3">
+                    <label className="text-xs uppercase text-zinc-500">Move (Required)</label>
+                    <p className="text-[10px] text-zinc-600">How the player gets it done: Wake Up, Clean Up, Grow Up, Show Up.</p>
+                    <div className="grid grid-cols-2 gap-3">
+                        {MOVE_OPTIONS.map((mt) => (
+                            <button
+                                key={mt.key}
+                                type="button"
+                                onClick={() => handleInputChange('moveType', formData.moveType === mt.key ? null : mt.key)}
+                                className={`p-3 rounded-lg border text-left transition ${formData.moveType === mt.key
+                                    ? 'bg-amber-900/20 border-amber-500/50 text-amber-300'
+                                    : 'bg-zinc-900/50 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                                    }`}
+                            >
+                                <div className="font-medium text-sm">{mt.label}</div>
+                                <div className="text-[10px] text-zinc-500">{mt.desc}</div>
+                            </button>
+                        ))}
+                    </div>
+                </div>
 
-                        <div className="space-y-3 pt-4 border-t border-zinc-800">
-                            <label className="text-xs uppercase text-zinc-500 block">Allyship Domain (Required)</label>
-                            <p className="text-[10px] text-zinc-600">WHERE the work happens.</p>
-                            <div className="flex flex-wrap gap-2">
-                                {ALLYSHIP_DOMAINS.map((d) => (
-                                    <button
-                                        key={d.key}
-                                        type="button"
-                                        onClick={() => setAllyshipDomain(allyshipDomain === d.key ? null : d.key)}
-                                        className={`px-3 py-1.5 rounded-lg border text-xs transition ${allyshipDomain === d.key
-                                            ? 'bg-teal-900/20 border-teal-500/50 text-teal-300'
-                                            : 'bg-zinc-900/50 border-zinc-800 text-zinc-500 hover:border-zinc-700'
-                                            }`}
-                                    >
-                                        {d.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    </>
-                )}
+                <div className="space-y-3 pt-4 border-t border-zinc-800">
+                    <label className="text-xs uppercase text-zinc-500 block">Allyship Domain (Required)</label>
+                    <p className="text-[10px] text-zinc-600">WHERE the work happens.</p>
+                    <div className="flex flex-wrap gap-2">
+                        {ALLYSHIP_DOMAINS.map((d) => (
+                            <button
+                                key={d.key}
+                                type="button"
+                                onClick={() => setAllyshipDomain(allyshipDomain === d.key ? null : d.key)}
+                                className={`px-3 py-1.5 rounded-lg border text-xs transition ${allyshipDomain === d.key
+                                    ? 'bg-teal-900/20 border-teal-500/50 text-teal-300'
+                                    : 'bg-zinc-900/50 border-zinc-800 text-zinc-500 hover:border-zinc-700'
+                                    }`}
+                            >
+                                {d.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
 
                 {campaignKotterContext && campaignKotterContext.moves.length > 0 && (
                     <div className="space-y-3 pt-4 border-t border-zinc-800">
@@ -572,50 +553,8 @@ export function QuestWizard({
                 </div>
                 )}
 
-                {/* Move + Domain for gameboard only (non-gameboard has from step 1) */}
-                {gameboardContext && (
-                    <>
-                        <div className="space-y-3 pt-4 border-t border-zinc-800">
-                            <label className="text-xs uppercase text-zinc-500">Move (Optional)</label>
-                            <div className="grid grid-cols-2 gap-3">
-                                {MOVE_OPTIONS.map((mt) => (
-                                    <button
-                                        key={mt.key}
-                                        type="button"
-                                        onClick={() => handleInputChange('moveType', formData.moveType === mt.key ? null : mt.key)}
-                                        className={`p-3 rounded-lg border text-left transition ${formData.moveType === mt.key
-                                            ? 'bg-amber-900/20 border-amber-500/50 text-amber-300'
-                                            : 'bg-zinc-900/50 border-zinc-800 text-zinc-400 hover:border-zinc-700'
-                                            }`}
-                                    >
-                                        <div className="font-medium text-sm">{mt.label}</div>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                        <div className="space-y-3 pt-4 border-t border-zinc-800">
-                            <label className="text-xs uppercase text-zinc-500 block">Allyship Domain (Optional)</label>
-                            <div className="flex flex-wrap gap-2">
-                                {ALLYSHIP_DOMAINS.map((d) => (
-                                    <button
-                                        key={d.key}
-                                        type="button"
-                                        onClick={() => setAllyshipDomain(allyshipDomain === d.key ? null : d.key)}
-                                        className={`px-3 py-1.5 rounded-lg border text-xs transition ${allyshipDomain === d.key
-                                            ? 'bg-teal-900/20 border-teal-500/50 text-teal-300'
-                                            : 'bg-zinc-900/50 border-zinc-800 text-zinc-500 hover:border-zinc-700'
-                                            }`}
-                                    >
-                                        {d.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    </>
-                )}
-
-                {/* Lifecycle Framing for non-gameboard when not yet set (backward compat) */}
-                {!gameboardContext && !formData.moveType && (selectedTemplate?.lifecycleFraming || true) && (
+                {/* Lifecycle Framing when not yet set (backward compat) */}
+                {!formData.moveType && (selectedTemplate?.lifecycleFraming || true) && (
                     <div className="space-y-3 pt-4 border-t border-zinc-800">
                         <label className="text-xs uppercase text-zinc-500">Move (Required)</label>
                         <div className="grid grid-cols-2 gap-3">
@@ -733,8 +672,8 @@ export function QuestWizard({
                     </div>
                 </div>
 
-                {/* Allyship Domain for non-gameboard when not from step 1 */}
-                {!gameboardContext && !allyshipDomain && (
+                {/* Allyship Domain when not from step 1 */}
+                {!allyshipDomain && (
                     <div className="space-y-3 pt-4 border-t border-zinc-800">
                         <label className="text-xs uppercase text-zinc-500 block">Allyship Domain (Required)</label>
                         <div className="flex flex-wrap gap-2">
