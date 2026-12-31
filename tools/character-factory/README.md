@@ -53,3 +53,6 @@ The drawn male figures wear our female head and frame, which costs points that n
 ## Credit
 Bodies come from Face Lab in `vendor/face-lab`. Where players see them, show: "Anime Character AI Guide by toyxyz,
 https://github.com/toyxyz/Anime-Character-AI-Guide, CC BY 4.0."
+
+Turnaround pictures are not kept in git. Pass their folder with `--turnarounds`; `views.json` names each file, its sha256 and
+where each figure stands. Known misread: the judge counts a drawn brown boot as shin wrap, and ours as dark leather.

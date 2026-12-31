@@ -1,6 +1,8 @@
 """Judge every reference view the sheet holds, and ask for the art it does not hold.
 
-  python3 judge_views.py <views.json> <sheet.png> <out-dir>
+  python3 judge_views.py <views.json> <sheet.png> <out-dir> [<turnaround-dir>]
+
+A view with a "sheet" field comes from the turnaround folder, and is skipped when that folder is not given.
 
 Each view needs out-dir/view-<name>.png with its ID picture and meta file. No hand trace is needed: the drawing and
 our render are both sorted into four materials (cream cloth, dark cloth and leather gear, shin wraps, skin) and compared.
@@ -8,10 +10,13 @@ our render are both sorted into four materials (cream cloth, dark cloth and leat
   proportions  widths at four heights, the hem and the trouser cuff, against the figure's own height
   lines        how much of the drawing's inner line work we have
 overall is the geometric mean of the three, so one bad measure cannot hide behind two good ones."""
-import json, os, sys, numpy as np, cv2
+import hashlib, json, os, sys, numpy as np, cv2
 from judge import code, GROUPS
 
-K = 4
+def scale(v):
+    """small figures are blown up four times, so both kinds are judged at about 800 pixels tall"""
+    return 1 if v['floor'] - v['chin'] >= 600 else 4
+
 CLASSES = ['cream', 'dark', 'leather', 'skin']
 OURS = {'cream': ['tunic', 'sleeve_r', 'sleeve_l'], 'dark': ['sash', 'tails', 'pants', 'collar', 'boot_r', 'boot_l', 'bracer_r', 'bracer_l'],
         'leather': ['wrap_r', 'wrap_l'], 'skin': ['skin', 'head']}
@@ -20,7 +25,7 @@ def lab(bgr): return cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
 
 def drawn(sheet, v):
     """the figure in one box of the sheet, and which material each pixel is"""
-    x0, y0, x1, y1 = v['box']
+    x0, y0, x1, y1 = v['box']; K = scale(v)
     crop = cv2.resize(sheet[y0:y1, x0:x1], None, fx=K, fy=K, interpolation=cv2.INTER_CUBIC)
     m = np.zeros(crop.shape[:2], np.uint8)
     cv2.setRNGSeed(1)
@@ -44,7 +49,7 @@ def ours(out, v, shape):
     cls = np.zeros(ids.shape[:2], np.uint8)
     for i, n in enumerate(CLASSES):
         for g in OURS[n]: cls[np.abs(ids - code(g)).sum(2) < 40] = i + 1
-    y0 = v['box'][1]; s = (v['floor'] - v['chin']) * K / (meta['floor_row'] - meta['chin_row'])
+    K = scale(v); y0 = v['box'][1]; s = (v['floor'] - v['chin']) * K / (meta['floor_row'] - meta['chin_row'])
     ty = (v['floor'] - y0) * K - s * meta['floor_row']
     return beauty, cls, s, ty
 
@@ -67,7 +72,7 @@ def measures(cls, chin_row, floor_row):
 def judge_view(sheet, v, out):
     crop, d = drawn(sheet, v)
     beauty, o, s, ty = ours(out, v, crop.shape)
-    y0 = v['box'][1]; chin = int((v['chin'] - y0) * K); floor = int((v['floor'] - y0) * K)
+    K = scale(v); y0 = v['box'][1]; chin = int((v['chin'] - y0) * K); floor = int((v['floor'] - y0) * K)
     big = cv2.warpAffine(o, np.float32([[s, 0, 0], [0, s, ty]]), (int(o.shape[1] * s) + 1, crop.shape[0]), flags=cv2.INTER_NEAREST)
     tx = centre(d, chin) - centre(big, chin)
     A = np.float32([[s, 0, tx], [0, s, ty]]); size = (crop.shape[1], crop.shape[0])
@@ -106,12 +111,18 @@ def judge_view(sheet, v, out):
 def art_request(V, out):
     """what the drawings cannot settle: sides with no picture, and pictures too small to judge detail"""
     lines = ['# Art request', '', 'The factory could not judge these from the drawings it was given.', '']
+    start = len(lines)
     for body in sorted({v['body'] for v in V['views']}):
-        have = {v['side']: v['floor'] - v['chin'] for v in V['views'] if v['body'] == body}
+        have = {}
+        for v in V['views']:
+            if v['body'] == body: have[v['side']] = max(have.get(v['side'], 0), v['floor'] - v['chin'])
         missing = [s for s in V['need'] if s not in have]
         small = [f'{s} ({h} px)' for s, h in have.items() if h < V['min_height_px']]
         if missing: lines.append(f"- {body}: no {', '.join(missing)} view.")
         if small: lines.append(f"- {body}: too small to judge detail: {', '.join(small)}.")
+    if len(lines) == start:
+        open(f'{out}/art-request.md', 'w').write('# Art request\n\nNothing is missing: every body has a front, side and back view large enough to judge.\n')
+        return
     refs = V.get('references', [])
     if refs:
         lines += ['', '## Store references', '',
@@ -128,15 +139,25 @@ def art_request(V, out):
     open(f'{out}/art-request.md', 'w').write('\n'.join(lines) + '\n')
 
 if __name__ == '__main__':
-    views_f, sheet_f, out = sys.argv[1:]
-    V = json.load(open(views_f)); sheet = cv2.imread(sheet_f)
-    got = [judge_view(sheet, v, out) for v in V['views']]
+    views_f, sheet_f, out, *turn = sys.argv[1:]
+    V = json.load(open(views_f)); sheets = {None: cv2.imread(sheet_f)}
+    if not turn: V['views'] = [v for v in V['views'] if 'sheet' not in v]
+    for v in V['views']:
+        n = v.get('sheet')
+        if n not in sheets:
+            path = os.path.join(turn[0], n)
+            got = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+            assert got == v['sha256'], f'{n} is not the picture the boxes were measured on'
+            sheets[n] = cv2.imread(path)
+    got = [judge_view(sheets[v.get('sheet')], v, out) for v in V['views']]
     scores = [r for r, _ in got]
-    total = round(float(np.mean([r['overall'] for r in scores])), 1)
-    json.dump({'overall': total, 'views': scores}, open(f'{out}/views-score.json', 'w'), indent=1)
+    mean = lambda keep: round(float(np.mean([r['overall'] for r, v in zip(scores, V['views']) if keep(v)])), 1) if any(map(keep, V['views'])) else None
+    totals = {'overall': mean(lambda v: True), 'sheet': mean(lambda v: 'sheet' not in v), 'turnarounds': mean(lambda v: 'sheet' in v)}
+    json.dump({**totals, 'views': scores}, open(f'{out}/views-score.json', 'w'), indent=1)
     w = max(p.shape[1] for _, p in got); pics = [cv2.copyMakeBorder(p, 0, 6, 0, w - p.shape[1], cv2.BORDER_CONSTANT, value=(27, 28, 30)) for _, p in got]
-    if len(pics) % 2: pics.append(np.full_like(pics[0], (27, 28, 30)))
-    cv2.imwrite(f'{out}/judge-views.png', np.vstack([np.hstack(pics[i:i + 2]) for i in range(0, len(pics), 2)]))
+    n = 4 if turn else 2
+    pics += [np.full_like(pics[0], (27, 28, 30))] * (-len(pics) % n)
+    cv2.imwrite(f'{out}/judge-views.png', np.vstack([np.hstack(pics[i:i + n]) for i in range(0, len(pics), n)]))
     art_request(V, out)
-    for r in scores: print(f"  {r['view']:13s} overall {r['overall']:5.1f}  zones {r['zones']:5.1f}  shape {r['proportions']:5.1f}  lines {r['lines']:5.1f}")
-    print('all views', total)
+    for r in scores: print(f"  {r['view']:30s} overall {r['overall']:5.1f}  zones {r['zones']:5.1f}  shape {r['proportions']:5.1f}  lines {r['lines']:5.1f}")
+    print('averages', totals)

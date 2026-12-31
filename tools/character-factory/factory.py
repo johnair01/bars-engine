@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 a = argparse.ArgumentParser(description=__doc__)
 a.add_argument('--trace', required=True); a.add_argument('--sheet', required=True); a.add_argument('--out', required=True)
 a.add_argument('--bodies', default=f'{HERE}/bodies.json'); a.add_argument('--face', default=f'{HERE}/face.json')
-a.add_argument('--views', default=f'{HERE}/views.json'); a.add_argument('--rounds', default=2); a.add_argument('--head'); a.add_argument('--head-config', default=f'{HERE}/head-gc01.json'); a.add_argument('--no-render', action='store_true')
+a.add_argument('--views', default=f'{HERE}/views.json'); a.add_argument('--rounds', default=2); a.add_argument('--head'); a.add_argument('--head-config', default=f'{HERE}/head-gc01.json'); a.add_argument('--no-render', action='store_true'); a.add_argument('--turnarounds', help='folder of turnaround pictures named in views.json')
 a = a.parse_args(); out = os.path.abspath(a.out); os.makedirs(out, exist_ok=True)
 sys.path.insert(0, HERE)
 run = lambda *c: subprocess.run(c, check=True)
@@ -71,7 +71,8 @@ sheet(f'{out}/bodies.png', [(n, shot(n, 0)) for n in names])
 # every view the sheet holds, each body against its own figure, and the art it does not hold
 V = json.load(open(a.views))
 for v in V['views']:
+    if 'sheet' in v and not a.turnarounds: continue
     n = v['body']
     run(sys.executable, f'{HERE}/render.py', f'{out}/body-{n}.json', f'{out}/body-ref.json', f'{out}/wear-{n}.json', f"{out}/view-{v['name']}.png", str(v['yaw']), *head)
-run(sys.executable, f'{HERE}/judge_views.py', a.views, a.sheet, out)
+run(sys.executable, f'{HERE}/judge_views.py', a.views, a.sheet, out, *([a.turnarounds] if a.turnarounds else []))
 print('look at', f'{out}/judge-views.png', f'{out}/art-request.md', f'{out}/judge.png', f'{out}/trace-check.png', f'{out}/vs-sheet.png', f'{out}/bodies.png')
