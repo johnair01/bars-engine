@@ -20,7 +20,7 @@ const CSS = `
 .cd-lab{margin:0 var(--ui-s3);font:400 15px var(--ui-body);color:#fff}
 .cd-sl{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;padding:2px var(--ui-s3)}
 .cd-sl label{display:block;font:400 15px/1.2 var(--ui-body);color:#fff}
-.cd-sl input{display:block;width:100%;height:34px;margin:0;accent-color:var(--ui-brass-hi)}
+.cd-sl input{display:block;width:100%;height:44px;margin:-6px 0 -4px;accent-color:var(--ui-brass-hi)}
 .cd-grip{position:fixed;left:0;top:0;width:48px;height:48px;padding:0;border:0;background:none;display:grid;place-items:center;touch-action:none;cursor:grab}
 .cd-grip::before{content:"";width:20px;height:20px;border-radius:50%;background:#fff3e6;border:4px solid var(--ui-brass-hi);box-shadow:0 0 10px #000}
 .cd-grip:focus-visible,.cd button:focus-visible,.cd input:focus-visible{outline:3px solid #fff;outline-offset:2px}`

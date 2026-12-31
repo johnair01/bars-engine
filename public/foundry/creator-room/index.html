@@ -21,8 +21,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1d1410}
 .cc-guide .ub-title{font-size:19px}
 .cc-count{font-size:var(--ui-read-min);color:var(--ui-lacquer-muted);justify-self:end}
 .cc-guide p{grid-column:1/-1;font-size:15px;line-height:1.3}
-.cc-steps{grid-column:1/-1;display:flex;gap:clamp(0px,calc((100vw - 360px)/4),8px);justify-content:center;margin-top:2px}
-.cc-dot{width:44px;height:44px;border:1px solid var(--ui-control-line);border-radius:var(--ui-r-card);background:var(--ui-control);color:var(--ui-lacquer-ink);font:400 15px var(--ui-display);cursor:pointer;padding:0}
+.cc-steps{gap:0!important;margin:0 -6px;grid-column:1/-1;display:flex;gap:clamp(0px,calc((100vw - 360px)/4),8px);justify-content:center;margin-top:2px}
+.cc-dot{min-width:44px;width:44px;height:44px;border:1px solid var(--ui-control-line);border-radius:var(--ui-r-card);background:var(--ui-control);color:var(--ui-lacquer-ink);font:400 15px var(--ui-display);cursor:pointer;padding:0}
 .cc-dot[aria-current=step]{border:2px solid var(--ui-brass-hi);color:var(--ui-brass-hi);box-shadow:inset 0 0 0 1px var(--ui-brass)}
 .cc-dot:focus-visible,.cc-mark:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .cc-mark{position:fixed;left:0;top:0;width:48px;height:48px;padding:0;border:2px solid var(--ui-brass);border-radius:var(--ui-r-card);background:rgb(21 22 28 / .72);color:var(--ui-brass-hi);cursor:pointer;display:grid;place-items:center;opacity:0;transition:opacity .2s}

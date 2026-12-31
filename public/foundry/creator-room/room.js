@@ -335,7 +335,7 @@ controls.enablePan=false;controls.enableZoom=false;controls.minPolarAngle=1.15;c
  pending={body:+$('body').value,hair:HAIRKEY,stance:'made',shoe:SHOE,skin:SKIN,look:lookNow()};committed={...pending};
  ready=true;paint();frameTo('far',true);window.__crReady=true;
  if(CM){const {dock}=await import('https://bars-engine.vercel.app/foundry/composer/dock.js'),v3=new T.Vector3();
-  D=dock({c:CM,el:ui('dock'),stage:document.body,changed:()=>{touched=true;LOOK=pending.look=lookNow();paintBar()},project:p=>{const e=camera.position.clone().sub(p),W=canvas.clientWidth,H=canvas.clientHeight;v3.copy(p).project(camera);const hb=CM.bones().getWorldPosition(new T.Vector3());if(e.normalize().dot(p.clone().sub(hb).setY(0).normalize())<-.3)return null;return[(v3.x*.5+.5)*W,(-v3.y*.5+.5)*H]}});paint()}
+  D=dock({c:CM,el:ui('dock'),stage:document.body,changed:()=>{touched=true;LOOK=pending.look=lookNow();paintBar()},project:p=>{const e=camera.position.clone().sub(p),W=canvas.clientWidth,H=canvas.clientHeight;v3.copy(p).project(camera);if(e.normalize().dot(p.out)<.1)return null;return[(v3.x*.5+.5)*W,(-v3.y*.5+.5)*H]}});paint()}
  {const a=await host({do:'character-read'}),c=a.ok&&a.result&&a.result.character;if(c&&!ch){ui('line').textContent='Bringing your character back…';await wearSaved(c)}}
  const s=q.get('step');if(s){const i=STEPS.findIndex(x=>x.id===s);if(i>=0)go(i)}
 })();
