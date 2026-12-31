@@ -33,6 +33,16 @@ In the third panel grey is agreement, red is drawn but missing, blue is ours but
 The numbers are lenient: any standing figure overlaps a drawing of a standing figure a good deal.
 Use them to compare one run with the next. A person's eye decides whether it looks right.
 
+## Every view and every body (`judge-views.png`, `views-score.json`)
+`judge_views.py` judges each figure the sheet holds: the A2 front and back, and the six "same outfits, different
+bodies" figures, each against its own body preset. It needs no hand trace, only the figure's box in `views.json`.
+Each view scores material zones, shape (widths, hem, cuff) and line work; `overall` is their geometric mean.
+It is stricter than `judge.py`, which now only drives the re-dye loop. Check the last two panels of each cell: they
+show how the drawing and our render were read, and a wrong reading there makes a wrong score.
+The drawn male figures wear our female head and frame, which costs points that no cloth change can win back.
+
+`art-request.md` lists the sides nobody drew and the figures too small to judge detail.
+
 ## What it does not do yet
 - Only one outfit family: wrap tunic, sash with two tails, trousers, shin wraps, boots, sleeves, bracers. A trace must
   use these part names. A long coat or armour needs a new builder in `outfit.py`.

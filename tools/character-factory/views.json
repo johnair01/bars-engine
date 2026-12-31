@@ -1,0 +1,12 @@
+{"note": "Where each reference figure stands on the Round 5A sheet, in sheet pixels. chin and floor set the scale.",
+ "need": ["front", "side", "back"], "min_height_px": 600,
+ "views": [
+  {"name": "a2-front",      "side": "front", "body": "slender",      "box": [276, 176, 384, 512], "chin": 231, "floor": 507, "yaw": 24},
+  {"name": "a2-back",       "side": "back",  "body": "slender",      "box": [1163, 572, 1231, 766], "chin": 609, "floor": 762, "yaw": 180},
+  {"name": "slender",       "side": "front", "body": "slender",      "box": [26, 572, 110, 806],  "chin": 610, "floor": 803, "yaw": 20},
+  {"name": "athletic",      "side": "front", "body": "athletic",     "box": [121, 562, 220, 806], "chin": 593, "floor": 803, "yaw": 20},
+  {"name": "curvy",         "side": "front", "body": "curvy",        "box": [232, 572, 322, 806], "chin": 608, "floor": 803, "yaw": 20},
+  {"name": "full-figured",  "side": "front", "body": "full-figured", "box": [330, 570, 432, 806], "chin": 610, "floor": 803, "yaw": 20},
+  {"name": "mature",        "side": "front", "body": "mature",       "box": [441, 578, 515, 806], "chin": 617, "floor": 803, "yaw": 20},
+  {"name": "broad",         "side": "front", "body": "broad",        "box": [518, 560, 638, 806], "chin": 592, "floor": 803, "yaw": 20}
+ ]}
