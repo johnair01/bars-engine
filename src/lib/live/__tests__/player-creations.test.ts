@@ -110,6 +110,15 @@ describe('two-player creation and sample simulation', () => {
     for (const secret of ['line', 'Anyone who stops here', 'Ask someone', 'bench-']) expect(theirs).not.toContain(secret)
   })
 
+  it('says what was made in plain English', async () => {
+    const store = simulation()
+    for (const [shape, material, words] of [['d20', 'jade', 'Made a die in jade'], ['axe', 'ash', 'Made an axe in ash'], ['vibeulon', 'bronze', 'Made a vibeulon in bronze']]) {
+      const made = await makeCreation(store, 'a', { barId: 'bar-a', label: 'Mine', recipe: { version: 2, shape, material } })
+      const back = made.ok && await readCreation(store, 'a', made.creation.id)
+      expect(back && back.ok && back.line?.at(-1)?.changed).toBe(words)
+    }
+  })
+
   it('refuses a bench nobody built and a change nobody described', async () => {
     const store = simulation(), made = await makeCreation(store, 'a', { barId: 'bar-a', label: 'My die', recipe: { version: 2, shape: 'd12', material: 'jade' } })
     if (!made.ok) throw new Error('A could not make the die')

@@ -121,9 +121,9 @@ export async function makeCreation(db: CreationDb, actor: string, input: { barId
   // A creation from before this rule has no line, and stays as it was.
   if (!kept.ok) return kept
   if (!kept.lined) return { ok: true as const, creation: kept.creation }
-  const { shape, material } = input.recipe
+  const { material } = input.recipe, shape = /^d\d+$/.test(String(input.recipe.shape)) ? 'die' : String(input.recipe.shape)
   return keepAtBench(db, actor, kept.creation.id, { eventId: 'made', bench: 'sigil-foundry', decided: said(input.decided, 280) ? input.decided : input.label.trim(),
-    changed: `Made a ${/^d\d+$/.test(String(shape)) ? 'die' : String(shape)} in ${String(material)}`.slice(0, 280) })
+    changed: `Made ${/^[aeiou]/i.test(shape) ? 'an' : 'a'} ${shape} in ${String(material)}`.slice(0, 280) })
 }
 
 export async function keepCreation(store: CreationStore, actor: string, input: { barId: string; label: string; recipe: Record<string, unknown> }) {
