@@ -1,4 +1,5 @@
 import { eligibleInsight, grantedCards, grantSelect, satchelCard, satchelSelect } from '@/lib/live/satchel-insight'
+import { looseBars } from '@/lib/live/bench-bars'
 import { NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { db } from '@/lib/db'
@@ -19,6 +20,7 @@ export async function GET() {
       type: { not: 'quest' },
       status: 'active',
       archivedAt: null,
+      ...looseBars,
     },
     orderBy: { createdAt: 'desc' },
     select: satchelSelect,

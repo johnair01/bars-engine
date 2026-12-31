@@ -24,7 +24,7 @@ export function allowedCommonsRequest(method: unknown, path: unknown, body?: unk
   if (path === '/api/creations/quest-seed') return method === 'GET' || method === 'POST'
   if (path === '/api/creations/quest-seed/play') return method === 'POST'
   if (/^\/api\/creations\/quest-seed\/play\?seedId=commons-seed-[a-f0-9]{32}$/.test(path)) return method === 'GET'
-  return method === 'PATCH' && /^\/api\/creations\/creation-[a-f0-9]{32}$/.test(path)
+  return (method === 'GET' || method === 'PATCH') && /^\/api\/creations\/creation-[a-f0-9]{32}$/.test(path)
 }
 
 export function commonsTarget(id: unknown): id is string {
