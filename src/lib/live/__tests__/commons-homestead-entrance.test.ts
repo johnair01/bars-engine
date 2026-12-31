@@ -14,7 +14,7 @@ test('navigation request is exact, cannot select URL or plot', () => {
 test('opaque sandbox is accepted only from the exact native frame, foreign frames never navigate', () => {
   const source = {} as Window
   const origin = 'https://candidate.example'
-  const scene = '/live/commons-shared-foundation-001/candidate/first-adventure.html?native=1'
+  const scene = '/live/commons-shared-foundation-001/candidate/first-adventure-owned-bars.html?native=1'
   const event = { source, origin: 'null', data: request }
   const valid = (e: typeof event, active: string | null = scene, from: Window | null = source) => isHomesteadPortalEvent(e, from, origin, active, scene)
   assert.equal(valid(event), true)
@@ -30,7 +30,7 @@ test('the native playtest frame navigates only for its exact fixed scene', () =>
   const origin = 'https://candidate.example'
   const normal = commonsAdventureScenePath()
   const playtest = commonsAdventureScenePath(true)
-  assert.equal(normal, '/live/commons-shared-foundation-001/candidate/first-adventure.html?native=1')
+  assert.equal(normal, '/live/commons-shared-foundation-001/candidate/first-adventure-owned-bars.html?native=1')
   assert.equal(playtest, normal + '&playtest=1')
   const event = { source, origin: 'null', data: request }
   assert.equal(isHomesteadPortalEvent(event, source, origin, playtest, playtest), true)

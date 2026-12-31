@@ -439,7 +439,11 @@ export interface ReceiptAudit { move: Move; complete: boolean; gaps: string[] }
  * from before move-outputs/1 was never asked what it made, so that is no gap; a Grow Up's stored `builds` stay as written.
  */
 export function auditReceipt(record: MoveRecord): ReceiptAudit {
-  const gaps = contentErrors(record, { actor: record.simulated ? 'agent' : 'person' })
+  return auditReceiptWithVerification(record, false)
+}
+
+function auditReceiptWithVerification(record: MoveRecord, interviewVerified: boolean): ReceiptAudit {
+  const gaps = contentErrors(record, { actor: record.simulated ? 'agent' : 'person', interviewVerified })
     .filter(g => g !== MADE_NOTHING || record.outputs === MOVE_OUTPUTS_VERSION)
   return { move: record.move, complete: !gaps.length, gaps }
 }
@@ -619,11 +623,11 @@ export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): Next
  * What the game finds when it audits a frame: whether its latest Open Up was simulated, and each move whose receipt has
  * gaps. A move logged before receipts were asked for shows its gaps here; it is not refused or rewritten.
  */
-export function auditFrame(ledger: MoveRecord[], frame: string = ROOT_FRAME): { simulated: boolean; gaps: { move: Move; gaps: string[] }[] } {
+export function auditFrame(ledger: MoveRecord[], frame: string = ROOT_FRAME, verifiedInterviews: ReadonlySet<MoveRecord> = new Set()): { simulated: boolean; gaps: { move: Move; gaps: string[] }[] } {
   const own = ledger.filter(r => frameOf(r) === frame && !r.legacy)
   return {
     simulated: own.filter(r => r.move === 'openUp').at(-1)?.simulated === true,
-    gaps: own.map(auditReceipt).filter(a => !a.complete).map(({ move, gaps }) => ({ move, gaps })),
+    gaps: own.map(record => auditReceiptWithVerification(record, verifiedInterviews.has(record))).filter(a => !a.complete).map(({ move, gaps }) => ({ move, gaps })),
   }
 }
 

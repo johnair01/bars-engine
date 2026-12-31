@@ -16,7 +16,7 @@ const material=(digest:string,offerId:string,extra={})=>({action:'material',dige
 const day0=Date.parse('2026-12-20T12:00:00Z')
 const day=86400000
 describe.skipIf(process.env.BARS_HOMESTEAD_MATERIAL_DB_TEST !== '1')('authenticated Homestead material route on disposable PostgreSQL',()=>{
- it('plants exact original, then harvests, deposits, matures, collects and applies with one owner and original source',async()=>{
+ it('plants exact original, quest BAR, then harvests, deposits, matures, collects and applies with one owner and original source',async()=>{
    const u=new URL(process.env.DATABASE_URL??'');if(!['127.0.0.1','localhost','[::1]'].includes(u.hostname))throw Error('local db only')
    const run=randomUUID(), owner=run+'-owner', foreign=run+'-foreign', home=run+'-home', other=run+'-other'
    const seed='c'+run.replace(/-/g,'').slice(0,24)
@@ -24,7 +24,7 @@ describe.skipIf(process.env.BARS_HOMESTEAD_MATERIAL_DB_TEST !== '1')('authentica
    try {
      await db.invite.create({data:{id:run,token:run}})
      await db.player.createMany({data:[owner,foreign].map(id=>({id,name:'Synthetic material witness',contactType:'email',contactValue:id+'@example.invalid',inviteId:run}))})
-     await db.customBar.create({data:{id:seed,rootId:seed,creatorId:owner,title:'Synthetic original BAR',description:'Retained source',type:'insight',status:'active',visibility:'private',inputs:JSON.stringify([{type:'text',label:'Keep this attachment'}])}})
+     await db.customBar.create({data:{id:seed,rootId:seed,creatorId:owner,title:'Synthetic original BAR',description:'Retained source',type:'quest',status:'active',visibility:'private',inputs:JSON.stringify([{type:'text',label:'Keep this attachment'}])}})
      await db.betweenGarden.createMany({data:[[home,owner],[other,foreign]].map(([id,startedById])=>({id,startedById,inviteToken:id,data:{kind:'home'}}))})
      const soil=F.till(F.newFarm(),3,new Date().toISOString()).farm
      await saveFarm(db,home,owner,soil);await saveFarm(db,other,foreign,soil)
@@ -103,6 +103,7 @@ describe.skipIf(process.env.BARS_HOMESTEAD_MATERIAL_DB_TEST !== '1')('authentica
      expect((await readNativeRound(db,owner,'bar-native-'+seed,1))?.payload.sourcePlot?.slot).toBe(3)
      expect((await readNativeRound(db,owner,'bar-native-'+seed,1))?.payload.sourceSeedId).toBe(seed)
      expect(await db.customBar.count({where:{creatorId:owner}})).toBe(1)
+     expect(await db.customBar.findUnique({where:{id:seed}})).toMatchObject({id:seed,rootId:seed,creatorId:owner,type:'quest',visibility:'private',title:'Synthetic original BAR',description:'Retained source'})
      expect(await db.vibulon.count({where:{ownerId:owner,originSource:'farm'}})).toBe(1)
      expect(await db.vibulonMark.count({where:{playerId:owner,originSource:'farm',act:'minted'}})).toBe(1)
      expect((await loadFarm(db,other,foreign)).slots['3'].plant).toBe(null)

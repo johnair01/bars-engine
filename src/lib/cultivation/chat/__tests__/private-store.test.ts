@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { playReadStored, playSayStored, recordPlayReading } from '../store'
 import type { PlayAnswer } from '../play'
+import { HOMESTEAD_PLACEMENT_REFUSAL } from '../source-game'
 import { newFarm, till } from '@/lib/between/farm'
-import { CULTIVATION_SETTLEMENT_SOURCE, decodeNativePayload, encodeNativePayload, nativeBarId, readNativeRound, settleNativeRound, tendNativeRound } from '../native-bar'
+import { CULTIVATION_SETTLEMENT_SOURCE, decodeNativePayload, encodeNativePayload, nativeBarId, readNativeRound, readOrdinarySource, settleNativeRound, tendNativeRound } from '../native-bar'
 
 const state = vi.hoisted(() => ({
   birth: 0,
@@ -99,7 +100,7 @@ describe('native private BAR persistence and settlement', () => {
       const before = structuredClone(soil)
       const { digest } = await playReadStored(db, 'a', game)
       for (const say of ['plant:3', '1', 'till: 4', '1: 4']) {
-        expect((await playSayStored(db, 'a', game, say, digest, ctx)).refused).toContain('cannot verify')
+        expect((await playSayStored(db, 'a', game, say, digest, ctx)).refused).toBe(HOMESTEAD_PLACEMENT_REFUSAL)
       }
       expect((await playSayStored(db, 'a', game, 'inspect', digest, ctx)).refused).toBeUndefined()
       expect(soil).toEqual(before)
@@ -154,10 +155,27 @@ describe('native private BAR persistence and settlement', () => {
     expect((await playSayStored(db, 'a', game, 'plant:3', start.digest)).refused).toBeTruthy()
   })
 
-  it('cultivates both original insight shapes in place at full Vault, preserving visibility, attachments and identity', async () => {
+  it('refuses ineligible rows independently of BAR type', async () => {
+    const id = 'c' + 'k'.repeat(24), game = 'bar-native-' + id
+    const source: Row = {id, rootId:id, creatorId:'a', type:'quest', visibility:'private', inputs:'[]',
+      status:'active', archivedAt:null, gardenId:null, claimedById:null, isSystem:false,
+      mergedIntoId:null, campaignRef:null, questSource:null, lensGoalId:null}
+    rows.set(id, source)
+    expect(await readOrdinarySource(db, 'a', game)).toEqual(source)
+    expect(await readOrdinarySource(db, 'b', game)).toBeNull()
+    for (const bad of [{status:'draft'}, {visibility:'public'}, {archivedAt:new Date(1)},
+      {gardenId:'personal:b'}, {claimedById:'b'}, {isSystem:true}, {mergedIntoId:'merged'}, {inputs:'{}'}]) {
+      rows.set(id, {...source, ...bad})
+      expect(await readOrdinarySource(db, 'a', game)).toBeNull()
+    }
+    rows.delete(id)
+    expect(await readOrdinarySource(db, 'a', game)).toBeNull()
+  })
+
+  it.each(['insight','quest','vibe','story','bar','promise_move','event_invite'])('cultivates original %s sources in place at full Vault, preserving visibility, attachments and identity', async (type) => {
     // Synthetic rows with the two observed source shapes; no production data or actual Homestead soil.
     const a = 'c' + 'a'.repeat(24), b = 'c' + 'b'.repeat(24)
-    const shared = { creatorId: 'a', type: 'insight', status: 'active', archivedAt: null, gardenId: null, claimedById: null, isSystem: false, mergedIntoId: null, questSource: null, lensGoalId: null }
+    const shared = { creatorId: 'a', type, status: 'active', archivedAt: null, gardenId: null, claimedById: null, isSystem: false, mergedIntoId: null, questSource: null, lensGoalId: null }
     const attachments = JSON.stringify([{ type: 'text', label: 'Retained attachment' }])
     rows.set(a, { ...shared, id: a, rootId: a, visibility: 'campaign', campaignRef: 'seedcraft-campaign-001', inputs: attachments })
     rows.set(b, { ...shared, id: b, rootId: b, visibility: 'private', campaignRef: null, inputs: attachments })

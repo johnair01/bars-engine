@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { getCurrentPlayer } from '@/lib/auth'
+import { resolveInstanceForCampaign } from '@/lib/campaign/instance-for-campaign'
 import { db, dbBase } from '@/lib/db'
 import { get8PortalsForCampaign } from '@/actions/campaign-portals'
 import { CampaignHubView } from '@/components/campaign/CampaignHubView'
@@ -70,10 +71,7 @@ export default async function CampaignHubPage(props: {
   }
 
   const isAdmin = player.roles.some((r: { role: { key: string } }) => r.role.key === 'admin')
-  const instanceForSteward = await db.instance.findFirst({
-    where: { OR: [{ campaignRef }, { slug: campaignRef }] },
-    select: { id: true },
-  })
+  const instanceForSteward = await resolveInstanceForCampaign(db, campaignRef)
   const stewardship = instanceForSteward
     ? await db.instanceMembership.findFirst({
         where: {
@@ -83,7 +81,9 @@ export default async function CampaignHubPage(props: {
         },
       })
     : null
-  const showFundraisingSettings = isAdmin || !!stewardship
+  const showStewardLinks = isAdmin || !!stewardship
+  // Pay links belong to the instance. For a campaign inside a shared one, that page would be every campaign's money, and it 404s.
+  const showFundraisingSettings = showStewardLinks && !!instanceForSteward && !instanceForSteward.shared
 
   const bookRef = BOOK_HUB_MAP[campaignRef]
 
@@ -141,6 +141,7 @@ export default async function CampaignHubPage(props: {
       recentCapture={recentCapture ?? undefined}
       intakeAdventureId={intakeAdventure?.id ?? null}
       showFundraisingSettings={showFundraisingSettings}
+      showMilestones={showStewardLinks}
       isNewlyJoined={isNewlyJoined}
       bookMilestoneRollup={bookMilestoneRollup}
     />

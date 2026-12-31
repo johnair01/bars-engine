@@ -3,7 +3,7 @@ import { getCurrentPlayer } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { materialSoilFor, materialPick } from './material'
 import { repairAdventureFor, repairAdventureView, repairAdventurePick } from './repair-adventure'
-import { ordinarySourceId } from '@/lib/cultivation/chat/source-game'
+import { ordinarySourceId, isHomesteadPlacementOffer, requestsHiddenHomesteadPlacement, HOMESTEAD_PLACEMENT_REFUSAL } from '@/lib/cultivation/chat/source-game'
 import { readOrdinarySource } from '@/lib/cultivation/chat/native-bar'
 import { playReadStored, playSayStored, recordPlayReading } from '@/lib/cultivation/chat/store'
 import type { PlayAnswer } from '@/lib/cultivation/chat/play'
@@ -18,7 +18,7 @@ const gameFor = (id: unknown) => typeof id === 'string' && ordinarySourceId('bar
 function projection(a: PlayAnswer) {
   // Never advertise a numeric Between placement as an actionable scene offer.
   // Preserve offer numbers so an existing Inspect selection cannot become another act.
-  const moves = a.moves.filter(m => m.id !== 'till' && m.id !== 'plant' && !m.id.startsWith('plant:'))
+  const moves = a.moves.filter(m => !isHomesteadPlacementOffer(m))
   const text = moves.length === a.moves.length ? a.text : 'Placement is unavailable until this scene can verify the bed and landing.'
   return { barId: a.barId, phase: a.phase, digest: a.digest, moves, text, refused: a.refused, observation: a.observation,
     plot: a.recorded?.sourcePlot?.slot ?? null }
@@ -47,7 +47,7 @@ export async function GET(req: Request) {
       if (!game || !await readOrdinarySource(db, player.id, game)) return error('BAR not found in your custody.', 404)
       return json({ ok: true, play: projection(await playReadStored(db, player.id, game)), soil: await soilFor(player.id), nativeFruit: await nativeFruitFor(player.id, id), repairAdventure: repairAdventureView(await repairAdventureFor(player.id, id)) })
     }
-    const rows = await db.customBar.findMany({ where: { creatorId: player.id, type: 'insight', status: 'active',
+    const rows = await db.customBar.findMany({ where: { creatorId: player.id, status: 'active',
       visibility: { in: ['private', 'campaign'] }, archivedAt: null, isSystem: false, mergedIntoId: null, claimedById: null,
       OR: [{ gardenId: null }, { gardenId: 'personal:' + player.id }] }, select: { id: true, title: true }, orderBy: { id: 'asc' } })
     const bars = rows.filter(r => gameFor(r.id))
@@ -79,7 +79,17 @@ export async function POST(req: Request) {
     }
     let play: PlayAnswer
     if (b.action === 'say' && typeof b.say === 'string' && b.say.length <= 4000) {
-      play = await playSayStored(db, player.id, game, b.say, b.digest, { by: 'homestead-account', sourceSeedId: b.barId })
+      // Read the same authoritative offer list used by GET. Reject its hidden
+      // placement ids and numbers before any write receiver sees the request.
+      // The store keeps its independent placement and revision guards for races.
+      const current = await playReadStored(db, player.id, game)
+      if (requestsHiddenHomesteadPlacement(b.say, current.moves)) {
+        const refused = current.digest === b.digest ? HOMESTEAD_PLACEMENT_REFUSAL :
+          'This BAR changed since you last saw it. Here is where it stands now.'
+        play = { ...current, refused }
+      } else {
+        play = await playSayStored(db, player.id, game, b.say, b.digest, { by: 'homestead-account', sourceSeedId: b.barId })
+      }
     } else if (b.action === 'reading' && (b.when === 'before' || b.when === 'after')) {
       play = await recordPlayReading(db, player.id, game, b.digest, b.when, b.reading)
     } else if (b.action === 'accept_fruit' && typeof b.moveRecordId === 'string') {

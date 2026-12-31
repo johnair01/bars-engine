@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { allowedCommonsRequest, commonsReport } from '@/lib/live/commons-account-bridge'
+import { allowedCommonsRequest, commonsReport, commonsScene } from '@/lib/live/commons-account-bridge'
 
 describe('Commons account bridge', () => {
   it('relays only the creation and Seed Keeper operations', () => {
     expect(allowedCommonsRequest('POST', '/api/creations/quest-seed')).toBe(true)
     expect(allowedCommonsRequest('GET', '/api/creations')).toBe(true)
+    expect(allowedCommonsRequest('GET', '/api/creations/owned-bars')).toBe(true)
+    expect(allowedCommonsRequest('POST', '/api/creations/owned-bars')).toBe(false)
+    expect(allowedCommonsRequest('GET', '/api/creations/owned-bars?playerId=other')).toBe(false)
+    expect(allowedCommonsRequest('GET', '/api/creations/insight-grants')).toBe(true)
+    expect(allowedCommonsRequest('POST', '/api/creations/insight-grants', { scope: 'satchel-read', action: 'accept', id: 'grant-1', includePrivatePhotos: false })).toBe(true)
+    expect(allowedCommonsRequest('POST', '/api/creations/insight-grants', { scope: 'satchel-read', action: 'grant', id: 'grant-1', includePrivatePhotos: false })).toBe(false)
+    expect(allowedCommonsRequest('POST', '/api/creations/insight-grants', { scope: 'satchel-read', action: 'accept', id: 'grant-1', includePrivatePhotos: false, creatorId: 'other' })).toBe(false)
+    expect(allowedCommonsRequest('DELETE', '/api/creations/insight-grants')).toBe(false)
+    expect(allowedCommonsRequest('GET', '/api/assets/private-photo?id=photo-'+'a'.repeat(64))).toBe(true)
+    expect(allowedCommonsRequest('GET', '/api/assets/private-photo?id=photo-'+'a'.repeat(64)+'&foreign=1')).toBe(false)
     expect(allowedCommonsRequest('POST', '/api/creations/quest-seed/play')).toBe(true)
     expect(allowedCommonsRequest('GET', '/api/creations/quest-seed/play?seedId=commons-seed-'+'a'.repeat(32))).toBe(true)
     expect(allowedCommonsRequest('GET', '/api/creations/quest-seed/play?seedId=commons-seed-'+'a'.repeat(32)+'&steal=id')).toBe(false)
@@ -28,4 +38,11 @@ it('keeps repair notes explicit and restricts reads to the four modeled targets'
   expect(allowedCommonsRequest('GET', '/api/feedback/commons?target=mcp-desk')).toBe(true)
   expect(allowedCommonsRequest('GET', '/api/feedback/commons?target=mcp-desk&player=other')).toBe(false)
   expect(allowedCommonsRequest('POST', '/api/feedback/note')).toBe(false)
+})
+
+it('opens the everyday Commons unless the workbench trial is asked for', () => {
+  const at = '/live/commons-shared-foundation-001/candidate/'
+  expect(commonsScene()).toBe(at + 'first-adventure-owned-bars.html?native=1')
+  expect(commonsScene({ playtest: true })).toBe(at + 'first-adventure-owned-bars.html?native=1&playtest=1')
+  expect(commonsScene({ workbench: true })).toBe(at + 'workbench-commons.html?native=1')
 })

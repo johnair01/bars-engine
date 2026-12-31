@@ -56,6 +56,7 @@ type Props = {
   recentCapture?: RecentCapture
   intakeAdventureId?: string | null
   showFundraisingSettings?: boolean
+  showMilestones?: boolean
   /** True when player just joined via the campaign_join NavigationContract. */
   isNewlyJoined?: boolean
   /**
@@ -93,6 +94,7 @@ export function CampaignHubView({
   recentCapture,
   intakeAdventureId,
   showFundraisingSettings,
+  showMilestones,
   isNewlyJoined,
   bookMilestoneRollup,
 }: Props) {
@@ -134,7 +136,7 @@ export function CampaignHubView({
                   Fundraising settings
                 </CampaignOutlineNavButton>
               ) : null}
-              {showFundraisingSettings ? (
+              {showMilestones ? (
                 <CampaignOutlineNavButton
                   href={`/campaign/${encodeURIComponent(campaignRef)}/milestones`}
                 >

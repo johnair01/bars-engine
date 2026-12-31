@@ -8,7 +8,7 @@ import { fileStall } from './stall'
 import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
 import { wakeClaudeAfter } from './claude-wake'
 import { AUDIO_LANES, IMAGE_LANES, isAudioLane, isImageLane, needsAudio, needsImage, needsOf, NEEDS_AUDIO, NEEDS_IMAGE, NEEDS_LOCAL_PG, needsLocalPg, NO_AUDIO_LANE } from './concept-art'
-import { AUTO_HELD, MAX_ATTEMPTS } from './recovery'
+import { AUTO_HELD, idleClaims, MAX_ATTEMPTS } from './recovery'
 import { dryLanes, laneDepth, NO_ELIGIBLE_LANE, qualificationFit, type ClaimedTicket, type Db } from './queue-shared'
 
 /**
@@ -67,7 +67,7 @@ export async function pushTicket(db: Db, t: TicketDraft) {
 
 /**
  * Lapsed leases go back to ready, so a worker that died mid-ticket never strands it. A ticket whose lease has lapsed
- * MAX_ATTEMPTS times is held instead, with a result naming why (2026-11-18: the hourly pickup claimed the same twenty
+ * MAX_ATTEMPTS times in a row with no move logged is held instead, with a result naming why (2026-11-18: the hourly pickup claimed the same twenty
  * tickets every two hours because nothing closed them; a lapse is the proof nobody did). A held ticket waits for an
  * unhold or a steer from the board; it is not announced again.
  */
@@ -76,22 +76,30 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
   // Verified qualification results go back to the tickets that asked, on the pass every lane already makes. Never inside a
   // claim's own transaction, where a failed write would undo the claim.
   if ('$transaction' in db) {
-    const { returnQualifications } = await import('./queue-recover')
+    const { returnQualifications, returnUnlit } = await import('./queue-recover')
     await returnQualifications(db, now).catch(e => console.error('qualification return', e))
+    // A lamp also relights by itself when its dry window ends, with no call to say so, so each pass looks.
+    await returnUnlit(db, now).catch(e => console.error('unlit return', e))
   }
+  // A ticket whose recent claims logged a move is being worked, however many claims it has had (recovery.ts idleClaims).
+  const past = await db.workTicket.findMany({
+    where: { lane: { not: EXECUTION_LANE }, state: { in: ['claimed', 'ready'] }, attempts: { gte: MAX_ATTEMPTS }, OR: [{ basis: { path: ['moveLogged', 'attempt'], gte: 1 } }, { basis: { path: ['crashes', '0'], gte: 1 } }] },
+    select: { id: true, attempts: true, basis: true } })
+  const worked = past.filter(t => idleClaims(t) < MAX_ATTEMPTS).map(t => t.id)
+  const idle = { attempts: { gte: MAX_ATTEMPTS }, ...(worked.length ? { id: { notIn: worked } } : {}) }
   const lapsed = { lane: { not: EXECUTION_LANE }, state: 'claimed', leaseUntil: { lt: now } }
   const stalled = await db.workTicket.updateMany({
-    where: { ...lapsed, attempts: { gte: MAX_ATTEMPTS } },
+    where: { ...lapsed, ...idle },
     data: { state: 'held', claimedBy: null, leaseUntil: null,
-      result: `${AUTO_HELD}: claimed ${MAX_ATTEMPTS} times and never closed. Lift the hold or steer it from the board.` },
+      result: `${AUTO_HELD}: claimed ${MAX_ATTEMPTS} times in a row with no move logged, and never closed. Lift the hold or steer it from the board.` },
   })
   // A READY ticket already past the limit (released before the circuit breaker existed, found 2026-11-21: twenty
   // tickets at 90 to 106 claims sat at the head of the oldest-first deck, so every worker took one and ended with
   // nothing, and the 16 newer tickets never reached a lane) is held too, so it stops heading the deck.
   const stale = await db.workTicket.updateMany({
-    where: { lane: { not: EXECUTION_LANE }, state: 'ready', attempts: { gte: MAX_ATTEMPTS } },
+    where: { lane: { not: EXECUTION_LANE }, state: 'ready', ...idle },
     data: { state: 'held', claimedBy: null, leaseUntil: null,
-      result: `${AUTO_HELD}: claimed ${MAX_ATTEMPTS} or more times and never closed. Lift the hold or steer it from the board.` },
+      result: `${AUTO_HELD}: claimed ${MAX_ATTEMPTS} or more times in a row with no move logged, and never closed. Lift the hold or steer it from the board.` },
   })
   const r = await db.workTicket.updateMany({
     where: lapsed,
@@ -106,7 +114,7 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
       select: { id: true, lane: true }, take: 50,
     })
     await fileStall(db, 'held', { ids: rows.map(t => t.id), lanes: [...new Set(rows.map(t => t.lane))],
-      note: `${AUTO_HELD}: claimed ${MAX_ATTEMPTS} times and never closed` }, now)
+      note: `${AUTO_HELD}: claimed ${MAX_ATTEMPTS} times in a row with no move logged` }, now)
   }
   return r.count + held
 }
@@ -140,7 +148,9 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
   // With an id, only that ticket may be taken (still ready, still in this lane); otherwise the lane's oldest.
   const rows = await db.$queryRaw<ClaimedTicket[]>`
     UPDATE "work_tickets" SET "state" = 'claimed', "claimed_by" = ${by}, "lease_until" = ${until},
-      "attempts" = "attempts" + 1, "updated_at" = ${now}
+      "attempts" = "attempts" + 1, "updated_at" = ${now},
+      -- The first claim after a reset drops the old move mark: its number belongs to the count that was reset.
+      "basis" = CASE WHEN "attempts" = 0 AND jsonb_typeof("basis") = 'object' THEN "basis" - 'moveLogged' - 'crashes' ELSE "basis" END
     WHERE "id" = (
       SELECT "id" FROM "work_tickets" WHERE "lane" = ${lane} AND "state" = 'ready'
         AND (${id ?? null}::text IS NULL OR "id" = ${id ?? null}::text)

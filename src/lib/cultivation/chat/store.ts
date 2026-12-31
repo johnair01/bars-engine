@@ -9,7 +9,7 @@ import { assertCanCreatePrivateDraft } from '@/lib/vault-limits'
 import { canonical, digestOf, newPlay, playRead, playSay, refuse, sessionOf, PLAY_VERSION, ASKS_NEXT, type PlayAnswer, type PlayRecord } from './play'
 import { createNativeRound, readNativeGame, settleNativeRound, tendNativeRound, validReading, nativeBarId, COMMONS_SEED_ID, ownedCommonsSeedId, readOrdinarySource, ordinarySourceRevision, sourceCustodyOf, type NativePayload } from './native-bar'
 import { settlementEligibility } from './settlement'
-import { ordinarySourceId, isOrdinarySourceGame } from './source-game'
+import { ordinarySourceId, isOrdinarySourceGame, HOMESTEAD_PLACEMENT_REFUSAL } from './source-game'
 import { readOwnedSavedSoil, saveOwnedSoilIfCurrent, type OwnedPlotStore } from '@/lib/between/farm-store'
 import { SLOTS, TILL_COST, settle, till, water, pick, credit, WATER_COST } from '@/lib/between/farm'
 import { markCoins, withCoinIds } from '@/lib/economy/coin-marks'
@@ -285,7 +285,7 @@ export async function playSayStored(db: Db, playerId: string, game: string, say:
     // The account scene's numeric offer is a Between slot, not a witnessed Homestead bed.
     // Guard before parsing *any* spelling (including numeric replies) or opening a write transaction.
     if (ctx.by === 'homestead-account')
-      return withBar(refuse(held.record, 'This scene cannot verify your approach and seed landing yet.'), held)
+      return withBar(refuse(held.record, HOMESTEAD_PLACEMENT_REFUSAL), held)
     // Same owner-scoped soil action and CAS as the existing farm receiver. No auto-till or auto-plant.
     const tillPick = /^(?:till|1):\s*([1-9][0-9]*)$/.exec(say.trim())
     if (tillPick && held.availableSlots.length === 0 && held.soil && held.source) {

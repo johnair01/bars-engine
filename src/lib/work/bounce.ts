@@ -3,7 +3,8 @@
  * or smaller quests (Wendell, 2026-12-12: "Let's find a way for those bounces to be steers or breakdowns into smaller
  * parts they can actually work using the basic moves and the campaign and quest model").
  *
- * A bounce lands as `auto-held: claimed 3 times and released without a result (last: <why>)`. On 2026-12-12, 31 of the
+ * A bounce lands as `auto-held: claimed 3 times and released with no move logged (last: <why>)` (before 2026-12-30:
+ * `released without a result`). On 2026-12-12, 31 of the
  * newest 100 held tickets were auto-held, and the "why" was almost never "the lane is wrong": it was a missing picture,
  * a ship that had not happened, a phone nobody had, a box path, a ticket too big for one tick, or a worker that died
  * (`session ended with 1`). A bounce lifted by hand goes back to the same lane and bounces again (attempts 24 and 31 are
@@ -68,7 +69,7 @@ export function classifyBounce(result: string | null | undefined): Bounce {
     return { kind: 'no-contract', move: 'breakdown', why }
   if (has(/prerequisite|unmet|blocked by two|blocked on source|source gaps|not locatable|not in the store|exists nowhere|no record|cannot find|find_records cannot|inputs? (is|are) not/))
     return { kind: has(/prerequisite|unmet/) ? 'prerequisite' : 'missing-input', move: 'breakdown', why }
-  if (has(/session ended|lane timed out|released without a result \(last: no note/))
+  if (has(/session ended|lane timed out|released (without a result|with no move logged) \(last: no note/))
     return { kind: 'session-ended', move: 'breakdown', why }
   return { kind: 'other', move: 'breakdown', why }
 }

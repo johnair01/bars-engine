@@ -16,6 +16,7 @@ import { droppedBlocks, retireBlocks } from './edges-write'
 import { recordDocs } from './bottlenecks-db'
 import { closingOf } from './closing'
 import { gatePassed } from './gates-due'
+import { readAnswers } from './mcp-reads'
 import { byStewards, STEWARD, type Face } from './stewards'
 
 const BOARD = 'council'
@@ -24,6 +25,8 @@ export const DEFAULT_DAYS = 7
 export const MAX_FILED = 10
 /** Faults of one kind listed in full; the counts carry the rest, so 420 of one kind never hide 4 of another. */
 export const SHOWN_PER_KIND = 15
+/** Each question takes several reads, so only this many have their answers read in one run. */
+export const MAX_ANSWERS_READ = 300
 
 export type FaultKind =
   | 'closed-without-leftovers' | 'hold-link-missing' | 'hold-unexplained' | 'blocker-gone'
@@ -42,6 +45,13 @@ export interface Fault {
   steward?: Face
 }
 
+/** Why a hold that names no cause is held, by how its result line starts. The line is written by the queue or a worker. */
+export type HoldGroup = 'claimed-too-often' | 'no-lane-lit' | 'worker-note' | 'nothing-written'
+export function holdGroup(resultStart: string): HoldGroup {
+  const r = resultStart.trim()
+  return !r ? 'nothing-written' : /^auto-held/i.test(r) ? 'claimed-too-often' : /^admission-hold/i.test(r) ? 'no-lane-lit' : 'worker-note'
+}
+
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 const bare = (n: string) => n.slice(n.indexOf(':') + 1)
 const closerKey = (record: string) => `doctor/close/${createHash('sha256').update(record).digest('hex').slice(0, 24)}`
@@ -50,7 +60,7 @@ const closerKey = (record: string) => `doctor/close/${createHash('sha256').updat
 // Read JSON truthiness as JS does (empty arrays/objects are true; null, 0, false, '' are false).
 const truthy = (key: 'waits' | 'hold') => Prisma.sql`COALESCE((basis -> ${key}::text) NOT IN ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb), false)`
 type RestingRow = { id: string; title: string; state: string; createdAt: Date; blockedOn: unknown; waitsOn: unknown;
-  hasWaits: boolean; hasHold: boolean; hasReleases: boolean; contract: unknown }
+  hasWaits: boolean; hasHold: boolean; hasReleases: boolean; resultStart: string; contract: unknown }
 type DoneRow = { id: string; title: string; hasLeftovers: boolean }
 async function readResting(db: PrismaClient) {
   const out: RestingRow[] = []
@@ -61,6 +71,7 @@ async function readResting(db: PrismaClient) {
     SELECT id, title, state, created_at AS "createdAt", basis -> 'blockedOn' AS "blockedOn", basis #> '{waits,on}' AS "waitsOn",
       ${truthy('waits')} AS "hasWaits", ${truthy('hold')} AS "hasHold",
       CASE WHEN jsonb_typeof(basis -> 'releases') = 'array' THEN jsonb_array_length(basis -> 'releases') > 0 ELSE false END AS "hasReleases",
+      LEFT(COALESCE(result, ''), 40) AS "resultStart",
       jsonb_build_object('goal', basis #> '{contract,goal}', 'repo', basis #> '{contract,repo}') AS contract
     FROM work_tickets WHERE state IN ('ready', 'held') AND lane <> ${EXECUTION_LANE}
     ${last ? Prisma.sql`AND (created_at, id) > (${last.createdAt}, ${last.id})` : Prisma.empty}
@@ -78,7 +89,9 @@ async function readDone(db: PrismaClient, since: Date) {
 }
 
 
-export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: number; now?: Date; cards?: string[] } = {}) {
+/** `answers` also reads whether each question a hold waits on was answered. It costs several reads a question, so the
+ * graph_doctor tool asks for it and the runs inside whats_next and a close do not. */
+export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: number; now?: Date; cards?: string[]; answers?: boolean } = {}) {
   const now = opts.now ?? new Date()
   const days = Math.min(Math.max(Math.floor(opts.days ?? DEFAULT_DAYS), 1), 90)
   const faults: Fault[] = []
@@ -113,11 +126,17 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
     return d ? (gatePassed(d) ? false : recordOpen(d.status)) : null
   }
 
+  const into = (node: string) => edges.filter(e => e.toNode === node).map(e => e.fromNode)
+  const answered = opts.answers
+    ? await answeredRows(resting.filter(t => t.state === 'held').flatMap(t => into(`ticket:${t.id}`)), incomplete) : new Map<string, string>()
+  const finished = (n: string) => open(n) === false || answered.has(n)
+  const unexplained: Partial<Record<HoldGroup, number>> = {}
+
   for (const t of resting) {
     const node = `ticket:${t.id}`
-    const into = edges.filter(e => e.toNode === node).map(e => e.fromNode)
+    const blockedBy = into(node)
     if (t.state === 'ready') {
-      const blockers = into.filter(n => open(n) === true)
+      const blockers = blockedBy.filter(n => open(n) === true)
       if (blockers.length) faults.push({ kind: 'ready-but-blocked', node, detail: `waits on ${blockers.join(', ')}`, repairable: false })
       if (!cleanContract(t.contract).goal) faults.push({ kind: 'ready-without-goal', node, detail: t.title, repairable: false })
       continue
@@ -125,15 +144,17 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
     // What the hold says it waits on: ticket ids in blockedOn, whole nodes in waits.on.
     const named = [...strings(t.blockedOn).filter(id => tickets.has(id)).map(id => `ticket:${id}`),
       ...strings(t.waitsOn)]
-    const unlinked = [...new Set(named)].filter(n => !into.includes(n))
+    const unlinked = [...new Set(named)].filter(n => !blockedBy.includes(n))
     if (unlinked.length) {
       const f: Fault = { kind: 'hold-link-missing', node, detail: `waits on ${unlinked.join(', ')} with no blocks link`, repairable: true }
       if (opts.fix) { await linkBlockers(db, t.id, unlinked); f.repaired = 'linked' }
       faults.push(f)
-    } else if (into.length && into.every(n => open(n) === false)) {
-      faults.push({ kind: 'blocker-gone', node, detail: `${into.join(', ')} is finished and the ticket is still held`, repairable: false })
-    } else if (!into.length && !t.hasWaits && !t.hasHold && !strings(t.blockedOn).length
+    } else if (blockedBy.length && blockedBy.every(finished)) {
+      faults.push({ kind: 'blocker-gone', node, detail: `${blockedBy.map(n => answered.get(n) ?? `${n} is finished`).join(', ')} and the ticket is still held`, repairable: false })
+    } else if (!blockedBy.length && !t.hasWaits && !t.hasHold && !strings(t.blockedOn).length
       && !t.hasReleases) {
+      const group = holdGroup(t.resultStart ?? '')
+      unexplained[group] = (unexplained[group] ?? 0) + 1
       faults.push({ kind: 'hold-unexplained', node, detail: t.title, repairable: false })
     }
   }
@@ -192,7 +213,19 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
   const shown = [...faults].sort((a, b) => Number(b.repairable) - Number(a.repairable) || a.kind.localeCompare(b.kind) || a.node.localeCompare(b.node))
   const taken: Partial<Record<FaultKind, number>> = {}
   const list = shown.filter(f => (taken[f.kind] = (taken[f.kind] ?? 0) + 1) <= SHOWN_PER_KIND)
-  return { days, counts, stewards: byStewards(faults), faults: list, ...(shown.length > list.length ? { more: shown.length - list.length } : {}), repaired: faults.filter(f => f.repaired).length, incomplete }
+  return { days, counts, unexplained, stewards: byStewards(faults), faults: list, ...(shown.length > list.length ? { more: shown.length - list.length } : {}), repaired: faults.filter(f => f.repaired).length, incomplete }
+}
+
+/** The questions in `nodes` that were answered, each with the sentence that says so. An answer ends the wait. It may not
+ * be a yes, so its label is given and the hold is left to whoever reads it. */
+async function answeredRows(nodes: string[], incomplete: string[]): Promise<Map<string, string>> {
+  const ids = [...new Set(nodes)].filter(n => n.startsWith('row:')).map(bare).sort()
+  if (ids.length > MAX_ANSWERS_READ) incomplete.push(`only ${MAX_ANSWERS_READ} of ${ids.length} questions had their answers read`)
+  const read = ids.length ? await readAnswers(ids.slice(0, MAX_ANSWERS_READ)) : []
+  return new Map(read.filter(a => a.state === 'answered').map(a => {
+    const said = a.label || a.choice || a.steer
+    return [`row:${a.id}`, `row:${a.id} is answered${said ? ` ("${said.replace(/\s+/g, ' ').slice(0, 120)}")` : ''}`]
+  }))
 }
 
 /** The open cards: one that reaches no work or goal, and one that asks about tickets that are all finished. */

@@ -44,7 +44,7 @@ export const TOOLS = [
       + 'lower N); `supersedes: []` posts a parallel look. The answer names each replaced look, his answer and note on it, and '
       + 'what to carry into the new look: carry them before you stop. A question he answered keeps its words: a new question takes '
       + 'a new id. A `ship-batch-<n>` question needs the stored pass `ship-batch-read-<n>` with the same `batch`, and its `carrier`. '
-      + '`carrier` on a question names the ticket that carries out his answer: the answer wakes it and files no new ticket.',
+      + '`carrier` on a question names the ticket that carries out his answer: the answer wakes it and files no new ticket. With none named, the answer goes to the tickets that wait on the question.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -539,11 +539,11 @@ export const TOOLS = [
   {
     name: 'farm_world_change',
     title: 'Change a player\'s farm',
-    description: 'Answer a player\'s capture by changing their farm. DATA changes apply at once and show on the next load: '
-      + 'kind seed (a seed labeled with text, 60 characters, and an optional `line`, 280; it arrives as a sealed parcel on the farm shelf that the player opens into their satchel and then plants, so it takes no slot; `sign` is accepted as the same thing), note (text, 280) or object (object: lantern, bench, stone, flowers '
-      + 'or scarecrow, with optional text) on a slot 0 to 153 (a seed needs no slot). Anything that changes how the farm plays (mana, costs, '
-      + 'growing days, the land\'s shape, a new act, a new object) is a RULE: it is refused, kept on the player\'s farm '
-      + 'as a not-yet with its reason, and you bring it to Wendell as one board row. Send `ask` instead of `kind` to '
+    description: 'Answer a player\'s capture by changing their farm. DATA changes apply at once: '
+      + 'kind seed (text, 60 characters; it goes straight in the player\'s satchel, one per `captureId` BAR, and no parcel is sent), '
+      + 'plant (the player, signed in as themselves, plants a satchel seed: `seedId` and `slot`), note (text, 280) or object (lantern, bench, stone, flowers '
+      + 'or scarecrow, with optional text) on a slot 0 to 153. Anything that changes how the farm plays is a RULE: it is refused, '
+      + 'kept as a not-yet with its reason, and you bring it to Wendell as one board row. Send `ask` instead of `kind` to '
       + 'file a rule request. Pass `before`, an https link to a picture of the place as it was.',
     inputSchema: {
       type: 'object',
@@ -551,9 +551,9 @@ export const TOOLS = [
         playerId: { type: 'string', description: 'The player whose farm it is.' },
         captureId: { type: 'string', description: 'The capture (BAR or backlog item) this answers.' },
         slot: { type: 'integer', minimum: 0, maximum: 153 },
-        kind: { type: 'string', description: 'seed, note or object.' },
+        kind: { type: 'string', description: 'seed, plant, note or object.' },
+        seedId: { type: 'string' },
         text: { type: 'string' },
-        line: { type: 'string', description: 'A seed only: one line of words for the parcel card, 280 characters.' },
         object: { type: 'string', description: 'lantern, bench, stone, flowers or scarecrow.' },
         before: { type: 'string', description: 'https link to the before picture.' },
         ask: { type: 'string', description: 'A rule-level request, in words, to keep as a not-yet.' },
@@ -685,8 +685,8 @@ export const TOOLS = [
     description: 'Answer every node and edge within `depth` hops of `root` (both directions; at most 4 hops and 500 nodes), '
       + 'optionally only along edge `kinds`, or with `export: true` the whole live graph. The answer is the JSON of the typed '
       + 'graph models\' Graph (src/lib/graph/models.py): node ids are `council:<kind>:<id>`. What the models cannot hold is '
-      + 'listed in `omitted` rather than bent to fit (for example bar or person nodes; shown_in edges; a quest whose campaign '
-      + 'is unnamed). A private node leaves only as a structural receipt: its id, kind, `attrs.redacted` and the sha256 of its body.',
+      + 'listed in `omitted` (for example bar or person nodes; shown_in edges; a quest whose campaign '
+      + 'is unnamed). A private node keeps only id, kind, `attrs.redacted`, body sha256. Cut: `frontier`.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -707,7 +707,7 @@ export const TOOLS = [
       + '`person:<player id>`, `pr:owner/repo#n`. Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, '
       + 'cites, inherits (record to record), minted_by (vibeulon to BAR), bought (vibeulon to work), held_by '
       + '(vibeulon to person). Rows link from `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and '
-      + '`links: [{to, kind}]`. A `record:` node also answers `charge`: whether it counts as a BAR, its charge and vibeulons.',
+      + '`links: [{to, kind}]`. A `record:` also answers `charge`. Paged: `counts`, `next` as `before`.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -715,6 +715,7 @@ export const TOOLS = [
         direction: { type: 'string', enum: ['out', 'in', 'both'] },
         kind: { type: 'string' },
         limit: { type: 'integer', minimum: 1, maximum: 100 },
+        before: { type: 'string' },
       },
       required: ['node'],
     },
@@ -776,7 +777,7 @@ export const TOOLS = [
       + '"docs" (rows and records, the default), "tickets", "live" (live games built by a record) or "depends" (the blocks '
       + 'links record bodies declare; run it after "docs"). Run each pass with no '
       + '`after`, then again with the `next` it answers as `after`, until next is null; then run the next pass. `take` sizes '
-      + 'a page (docs 300, tickets and live 500 by default). A second run adds nothing.',
+      + 'a page (docs 300, tickets 100, live 500). A second run adds nothing.',
     inputSchema: { type: 'object', properties: {
       pass: { type: 'string', enum: ['docs', 'tickets', 'live', 'depends'] }, after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

@@ -1,3 +1,4 @@
+import { markMoveLogged } from './progress'
 import { randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { contractGaps, contractOf, laneTakes, type TicketContract } from './contract'
@@ -706,6 +707,8 @@ export async function advanceLoopWork(db: Db, input: AdvanceInput): Promise<Loop
         where: { id: current.id },
         data: { status: 'done', summary, closedAt: now, ...(currentExemption ? { exemption: json(currentExemption) } : {}), ...(evidence ? { evidence: json(evidence) } : {}) },
       })
+      // The stage is a move done under this claim, so the claim does not count toward the three-claim stop.
+      if (typeof (tx as { $executeRaw?: unknown }).$executeRaw === 'function') await markMoveLogged(tx as never, ctx.claim.ticketId, move, now)
       const created: MoveRow[] = []
       for (const step of plan.steps) {
         const ordinal = LOOP_MOVES.indexOf(step.move)

@@ -18,6 +18,7 @@ import { createHash } from 'node:crypto'
 import { publishedTypes, type PublishedTypes } from '@/lib/mcp/stale-args'
 import { OPEN_CAMPAIGN_TOOL } from '@/lib/mcp/open-campaign'
 import { ORIENTATION_TOOLS } from '@/lib/orientation/checks'
+import { TEST_PLAYER_CHECKOUT_TOOL, TEST_PLAYER_PLAY_TOOL, TEST_PLAYER_RELEASE_TOOL, mayCheckoutTestPlayer } from '@/lib/mcp/test-player-checkout'
 
 /** Orientation is a signed-in person's own, so a council or lane token is not shown it (and its list stays its size). */
 const ORIENTATION_NAMES = new Set<string>(ORIENTATION_TOOLS.map((t) => t.name))
@@ -31,7 +32,7 @@ const withPlayCardMeta = <T extends { name: string; description?: string; _meta?
     : tool
 
 /** The board's own tools, before a caller's authority narrows them. */
-export const boardTools = (): ToolMeta[] => [...withMoveBarTools(TOOLS).map(withPlayCardMeta), INVEST_CHARGE_TOOL as unknown as ToolMeta, OPEN_CAMPAIGN_TOOL as unknown as ToolMeta, ...(ORIENTATION_TOOLS as unknown as ToolMeta[])]
+export const boardTools = (): ToolMeta[] => [...withMoveBarTools(TOOLS).map(withPlayCardMeta), INVEST_CHARGE_TOOL as unknown as ToolMeta, OPEN_CAMPAIGN_TOOL as unknown as ToolMeta, ...(ORIENTATION_TOOLS as unknown as ToolMeta[]), TEST_PLAYER_CHECKOUT_TOOL as unknown as ToolMeta, TEST_PLAYER_RELEASE_TOOL as unknown as ToolMeta, TEST_PLAYER_PLAY_TOOL as unknown as ToolMeta]
 /** Every tool the server can publish to anyone, the granted extensions included. */
 export const allTools = (): ToolMeta[] => [...boardTools(), ...BOX_TOOLS, ...KAGGLE_TOOLS]
 
@@ -58,7 +59,10 @@ function lean<T extends ToolMeta>(tool: T): T {
 
 export function toolsFor(who: Principal): ToolMeta[] {
   return [
-    ...boardTools().filter((t) => ((toolAllowedForWho(who, t.name) && laneShown(who, t.name)) || (PLAY_TOOL_NAMES.has(t.name) && !isNewcomerGrant(who))) && (t.name !== OPEN_CAMPAIGN_TOOL.name || who.via === 'oauth') && (!ORIENTATION_NAMES.has(t.name) || who.via === 'oauth')),
+    ...boardTools().filter((t) => (!['satchel_insight_grant', 'attach_private_bar_photo'].includes(t.name) || (who.via === 'oauth' && who.scope === 'council')) &&
+      ((toolAllowedForWho(who, t.name) && laneShown(who, t.name)) || (PLAY_TOOL_NAMES.has(t.name) && !isNewcomerGrant(who))) &&
+      (t.name !== OPEN_CAMPAIGN_TOOL.name || who.via === 'oauth') && (!ORIENTATION_NAMES.has(t.name) || who.via === 'oauth') &&
+      (t.name !== TEST_PLAYER_CHECKOUT_TOOL.name && t.name !== TEST_PLAYER_RELEASE_TOOL.name && t.name !== TEST_PLAYER_PLAY_TOOL.name || mayCheckoutTestPlayer(who))),
     ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []),
     ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : []),
   ].map(lean)

@@ -4,7 +4,7 @@ import type { PrismaClient } from '@prisma/client'
  * The stalled row (Wendell, 2026-12-02: "work isn't complete until it's gotten to" a decision of his). A hold, a
  * failure and a lane that wanted workers and started none are three stops the machine already sees and used to keep to
  * itself: the reason sat on the ticket, or on the `tick` beat that the next tick overwrote, and he only found it by
- * opening /board/work. Each stop files one board record a day, written through the same sessionWrite as the close
+ * asking for it. Each stop files one board record a day, written through the same sessionWrite as the close
  * (src/lib/close/store.ts), so it is a record in the store: no second queue, no schema change, nothing for a worker to
  * learn. The audit that named the stops is docs/WORK_STOPS_WITHOUT_A_DECISION.md.
  */
@@ -48,7 +48,7 @@ export function stallBody(shape: StallShape, day: string, ids: string[],
     `# Work stalled: ${shape} (${day})`,
     '',
     `${STALL_WHY[shape]}. The work machine filed this when it saw the stop, not a worker, so the stop reaches the board`,
-    'instead of waiting for him to open /board/work.',
+    'instead of waiting for him to find it.',
     '',
     `- tickets: ${ids.length}`,
     `- lanes: ${lanes.length ? lanes.join(', ') : 'unrecorded'}`,
@@ -56,7 +56,7 @@ export function stallBody(shape: StallShape, day: string, ids: string[],
     '',
     `ids: ${JSON.stringify(ids)}`,
     '',
-    'Lift the hold or steer the ticket at /board/work (or with the board MCP\'s steer_ticket), or close it with its result.',
+    'Ask a chat with the Council Board to steer the ticket (steer_ticket) or close it with its result. The board is at https://bars-engine.vercel.app/board/council.',
   ].join('\n')
 }
 

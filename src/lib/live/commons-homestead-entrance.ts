@@ -1,9 +1,10 @@
+import { commonsScene } from './commons-account-bridge'
+
 /** Navigation only. This signal does not confer a plot, movement receipt, or write authority. */
 export const ownedHomesteadPath = '/board/homestead'
 
 export function commonsAdventureScenePath(playtest = false): string {
-  const scene = '/live/commons-shared-foundation-001/candidate/first-adventure.html?native=1'
-  return playtest ? `${scene}&playtest=1` : scene
+  return commonsScene({ playtest })
 }
 
 export function isHomesteadPortalRequest(value: unknown): boolean {

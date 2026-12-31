@@ -24,7 +24,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { CAP_LIVE_MS, LANE_SLOT_RULE, CHATGPT_LANE, CLAUDE_TEAM_LANE, GEMINI_LANE, LANES, laneCeiling, isAttendedLane, isInteractiveLane, isLane, leaseMs,
   type InteractiveLane } from './lanes'
-import { claimTicket, HEARTBEAT_LANES, laneState, moveTicket, MAX_ATTEMPTS } from './queue'
+import { claimTicket, HEARTBEAT_LANES, laneState, moveTicket } from './queue'
 import { contractGaps, contractOf, type TicketContract } from './contract'
 import { checkInvocation, parseInvocation, storedRuns, type PracticeFinding, type PracticeInvocation } from './practice-gate'
 import { needsOf, NEEDS_IMAGE, releaseDependents } from './concept-art'
@@ -467,7 +467,7 @@ export async function renewChatgptWork(db: Db, input: FenceInputBody): Promise<L
 export interface ReleaseView { ticketId: string; state: string; claimId: string; released: boolean }
 
 /**
- * Give the ticket back. A release after `MAX_ATTEMPTS` claims rests held through `moveTicket`, so a ticket cannot be
+ * Give the ticket back. A release after three claims in a row with no move logged rests held through `moveTicket`, so a ticket cannot be
  * claimed and released for ever. The checkpoints stay on the basis for the next claim.
  */
 export async function releaseChatgptWork(db: Db, input: FenceInputBody & { reason?: string }): Promise<LaneResult<ReleaseView>> {
@@ -487,7 +487,7 @@ export async function releaseChatgptWork(db: Db, input: FenceInputBody & { reaso
   const updated = await db.workTicket.update({ where: { id: t.id }, data: {
     basis: withSession(moved.ticket.basis, next),
     ...(moved.ticket.state === 'ready' ? { claimedBy: null, leaseUntil: null } : {}),
-    ...(moved.ticket.attempts >= MAX_ATTEMPTS ? { result: moved.ticket.result } : {}),
+    ...(moved.ticket.state === 'held' ? { result: moved.ticket.result } : {}),
   } })
   return { ok: true, ticketId: t.id, state: updated.state, claimId: s.claimId, released: true }
 }

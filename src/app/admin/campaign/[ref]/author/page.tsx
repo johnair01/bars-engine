@@ -7,7 +7,7 @@ import { GenerateFromDeckForm } from './GenerateFromDeckForm'
 import { GenerateAllForm } from './GenerateAllForm'
 import { KernelForm } from './KernelForm'
 import { PromoteDraftButton } from '@/app/admin/adventures/[id]/PromoteDraftButton'
-import { getActiveInstance } from '@/actions/instance'
+import { resolveCampaignInstanceForRef } from '@/lib/campaign-instance-resolve'
 
 /**
  * @page /admin/campaign/:ref/author
@@ -26,16 +26,16 @@ export default async function CampaignAuthorPage({
   params: Promise<{ ref: string }>
 }) {
   const { ref } = await params
-  const campaignRef = decodeURIComponent(ref)
+  const askedRef = decodeURIComponent(ref)
+  const instance = await resolveCampaignInstanceForRef(askedRef)
+  // Opened by id, a campaign's work is still filed under its slug.
+  const campaignRef = instance?.campaignId ? instance.campaignRef ?? askedRef : askedRef
 
-  const [adventures, instance] = await Promise.all([
-    db.adventure.findMany({
+  const adventures = await db.adventure.findMany({
     where: { campaignRef },
-      include: { passages: { select: { id: true, nodeId: true, text: true } } },
-      orderBy: { createdAt: 'asc' },
-    }),
-    getActiveInstance(),
-  ])
+    include: { passages: { select: { id: true, nodeId: true, text: true } } },
+    orderBy: { createdAt: 'asc' },
+  })
 
   // Group by subcampaignDomain (null = top-level)
   const byDomain = new Map<string | null, typeof adventures>()
@@ -81,7 +81,7 @@ export default async function CampaignAuthorPage({
       />
 
       {/* Kernel + Generate All */}
-      <KernelForm initialKernel={instance?.narrativeKernel ?? null} />
+      <KernelForm campaignRef={campaignRef} initialKernel={instance?.narrativeKernel ?? null} />
       <GenerateAllForm campaignRef={campaignRef} hasKernel={Boolean(instance?.narrativeKernel)} />
 
       {/* Top-level adventure (no subcampaign) */}

@@ -7,7 +7,8 @@
  * Findings live on `basis.shadow` of the ticket. Turning refusal on waits for Wendell's answer on the board row
  * pipeline-discipline-gates-1; `wouldRefuse` is the one line a later switch reads.
  */
-import type { Prisma, PrismaClient } from '@prisma/client'
+import { Prisma, type PrismaClient } from '@prisma/client'
+import { allTicketPages, ticketPages } from './ticket-read'
 import { contractGaps, contractOf, type ContractField } from './contract'
 import { ticketKind } from './lanes'
 import { contextFinding } from './claude-context'
@@ -203,6 +204,8 @@ export function tallyShadow(rows: { lane: string; basis: unknown }[], since: Dat
 /** The would-refuse counts per lane over the last `days`. */
 export async function shadowCounts(db: PrismaClient, days = 1, now = new Date()) {
   const since = new Date(now.getTime() - days * 86_400_000)
-  const rows = await db.workTicket.findMany({ where: { lane: { not: 'box-execution' }, updatedAt: { gte: since } }, select: { lane: true, basis: true } })
+  // Only basis.shadow, in pages: a year of tickets' whole basis is far past 5 MB (2026-12-30).
+  const rows = await allTicketPages(ticketPages<{ id: string; createdAt: Date; lane: string; basis: unknown }>(db, { page: 500,
+    where: Prisma.sql`lane <> 'box-execution' AND updated_at >= ${since}`, fields: Prisma.sql`lane, jsonb_build_object('shadow', basis -> 'shadow') AS basis` }))
   return { days, since: since.toISOString(), lanes: tallyShadow(rows, since) }
 }

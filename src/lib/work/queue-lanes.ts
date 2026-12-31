@@ -6,7 +6,7 @@ import { EXECUTION_LANE } from './execution-fence'
 import { advanceQuest } from './bounce'
 import { continueAfterReceipt } from './continuation'
 import { vestOnCompletion, ticketEvent } from '@/lib/board/vesting'
-import { AUTO_HELD, MAX_ATTEMPTS } from './recovery'
+import { AUTO_HELD, crashesOf, crashRun, idleClaims, isCrash, MAX_ATTEMPTS, WORKER_CRASH } from './recovery'
 import { dryLanes, type Db } from './queue-shared'
 import { returnLapsed } from './queue-admit'
 import { unmergedRefusal, WAITING_ON_MERGE } from './merged-gate'
@@ -35,6 +35,9 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
   const draft = pr ? { url: pr[0], label: `${pr[2]} #${pr[3]}` } : null
   const basis = (look || draft) && move === 'done'
     ? { ...((t.basis ?? {}) as object), ...(look ? { look } : {}), ...(draft ? { draft } : {}) } : undefined
+  // A worker that crashed did not work the ticket. The claim is kept as a crash and the stop below does not count it.
+  const crashed = move === 'release' && !hold && isCrash(result)
+    ? { ...((t.basis ?? {}) as object), crashes: [...crashesOf(t), t.attempts].slice(-20) } : null
   const data: Prisma.WorkTicketUpdateInput =
     move === 'heartbeat' ? { leaseUntil: new Date(now.getTime() + leaseMs(t.lane)) }
     : move === 'done' ? { state: 'done', result, doneAt: now, leaseUntil: null, ...(basis ? { basis } : {}) }
@@ -43,12 +46,18 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
       // A hold with a reason sticks: the ticket rests (not re-claimed, not re-announced) until an unhold move.
       ? { state: 'held', claimedBy: null, leaseUntil: null, result,
           basis: { ...((t.basis ?? {}) as object), hold: { reason: (result ?? '').trim(), by: t.claimedBy, at: now.toISOString() } } as Prisma.InputJsonValue }
-    : move === 'release' && t.attempts >= MAX_ATTEMPTS
+    : crashed && crashRun({ attempts: t.attempts, basis: crashed }) >= MAX_ATTEMPTS
+      // The same worker crashing again and again would claim this ticket for ever, so it rests, and the line says why.
+      ? { state: 'held', claimedBy: null, leaseUntil: null, basis: crashed as Prisma.InputJsonValue,
+          result: `${WORKER_CRASH}: the worker's session ended ${MAX_ATTEMPTS} times in a row before it could work this ticket (${(result ?? '').trim().slice(0, 80)}). The ticket is not at fault. Fix the worker, then lift the hold.` }
+    : crashed ? { state: 'ready', claimedBy: null, leaseUntil: null, result, basis: crashed as Prisma.InputJsonValue }
+    : move === 'release' && idleClaims(t) >= MAX_ATTEMPTS
       // The circuit breaker for a plain release. returnLapsed holds a ticket only when its lease lapses, so a worker
       // that claimed and released the same ticket every hour never lapsed it: one ticket reached 106 claims
-      // (found 2026-11-20). A ticket released after MAX_ATTEMPTS claims rests held until an unhold or a steer.
+      // (found 2026-11-20). MAX_ATTEMPTS claims in a row that logged no move rest it held until an unhold or a steer. A claim
+      // that logged its move did its round, so it does not count (progress.ts).
       ? { state: 'held', claimedBy: null, leaseUntil: null,
-          result: `${AUTO_HELD}: claimed ${t.attempts} times and released without a result (last: ${(result ?? '').trim().slice(0, 120) || 'no note'}). Lift the hold or steer it from the board.` }
+          result: `${AUTO_HELD}: claimed ${idleClaims(t)} times and released with no move logged (last: ${(result ?? '').trim().slice(0, 120) || 'no note'}). Lift the hold or steer it from the board.` }
     : { state: 'ready', claimedBy: null, leaseUntil: null, result }
   // Conditional on the claim that was read (state, claimant and attempt number), so a recovered or re-claimed
   // ticket is never moved or closed by a stale claim.
@@ -91,7 +100,8 @@ export async function setLaneDry(db: Db, lane: string, dry: boolean, note: strin
   const dryUntil = !dry ? null
     : until && until > now ? new Date(Math.min(until.getTime(), now.getTime() + MAX_DRY_MS)) : new Date(now.getTime() + DRY_MS)
   await db.workLane.upsert({ where: { lane }, create: { lane, dry, dryUntil, note }, update: { dry, dryUntil, note } })
-  if (!dry) return { lane, dry, moved: 0 }
+  // A lamp that comes back on returns the tickets held only because every lamp was out.
+  if (!dry) return { lane, dry, moved: '$transaction' in db ? await (await import('./queue-recover')).returnUnlit(db, now) : 0 }
   await returnLapsed(db, now)
   const out = await dryLanes(db, now)
   const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, lanes: true } })

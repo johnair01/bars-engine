@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { asSeeds, asWorld, attachAfter, change, forPlayer, openParcel, revert, type Input, type Outcome, type Seed, type WorldDoc } from './farm-world'
+import { newFarm, settle, tillAndPlant, type Farm } from './farm'
+import { asSeeds, asWorld, attachAfter, change, forPlayer, openParcel, revert, stowSeed, type Input, type Outcome, type Seed, type WorldDoc } from './farm-world'
 
 /**
  * The farm-world doc in BetweenPrivate (key "farm-world"), read and written by playerId and homeroom id. The caller
@@ -68,6 +69,48 @@ export async function parcelAct(txn: Txn, gardenId: string, playerId: string, id
     if (r.ok && r.changed) { await saveWorld(tx, gardenId, playerId, r.doc); await saveSeeds(tx, gardenId, playerId, r.seeds) }
     return { ok: r.ok, why: r.why, state: r.state, seeds: r.seeds }
   })
+}
+
+/**
+ * Stow a seed straight in a player's satchel in one transaction. A second stow for the same capture adds nothing, and a
+ * capture already planted on the farm is not stowed again, so one Open Up never becomes two seeds.
+ */
+export async function stowSeedAct(txn: Txn, gardenId: string, playerId: string, input: { captureId?: unknown; label?: unknown }, now: string) {
+  return txn(async tx => {
+    const seeds = await loadSeeds(tx, gardenId, playerId)
+    const farm = await tx.betweenPrivate.findUnique({ where: { gardenId_playerId_key: { gardenId, playerId, key: 'farm' } } })
+    const slots = (farm?.data as { slots?: Record<string, { plant?: { barId?: unknown } | null }> } | undefined)?.slots ?? {}
+    const captureId = typeof input.captureId === 'string' ? input.captureId.trim() : ''
+    const slot = captureId ? Object.keys(slots).find(k => slots[k]?.plant?.barId === captureId) : undefined
+    if (slot !== undefined) return { ok: true as const, changed: false, where: 'plot' as const, slot: Number(slot), seed: null }
+    const r = stowSeed(seeds, input, now)
+    if (!r.ok) return { ok: false as const, why: r.why ?? 'not stowed' }
+    if (r.changed) await saveSeeds(tx, gardenId, playerId, r.seeds)
+    return { ok: true as const, changed: r.changed, where: 'satchel' as const, seed: r.seed ?? null }
+  })
+}
+
+/**
+ * Plant a satchel seed for its own player from the board, the same act the farm page sends (`plant-seed`): bare earth is
+ * tilled first at the farm's own cost, the farm's rule decides, and the seed leaves the satchel only when it is in the ground.
+ */
+export async function plantSatchelSeed(txn: Txn, gardenId: string, playerId: string, seedId: string, slot: number, now: string, today: string) {
+  let planted: Farm | null = null
+  const where = { gardenId_playerId_key: { gardenId, playerId, key: 'farm' } }
+  const out = await plantSeedAct(txn, gardenId, playerId, seedId, async (tx, seed) => {
+    const row = await tx.betweenPrivate.findUnique({ where })
+    const raw = row?.data as Partial<Farm> | undefined
+    const cur: Farm = raw && typeof raw === 'object' ? { ...newFarm(), ...raw } : newFarm()
+    const pr = tillAndPlant(settle(cur, today), slot, seed.captureId, seed.label, now, today)
+    if (!pr.ok) return { ok: false, why: pr.why }
+    const data = pr.farm as unknown as Prisma.InputJsonValue
+    await tx.betweenPrivate.upsert({ where, create: { gardenId, playerId, key: 'farm', data }, update: { data } })
+    planted = pr.farm
+    return { ok: true }
+  })
+  if (!out.ok || !planted) return { ok: false as const, why: out.why ?? 'not planted' }
+  const p = (planted as Farm).slots[String(slot)]?.plant
+  return { ok: true as const, slot, barId: p?.barId ?? null, plantedAt: p?.plantedAt ?? null }
 }
 
 export const worldAndSeeds = async (db: Tx, gardenId: string, playerId: string) =>

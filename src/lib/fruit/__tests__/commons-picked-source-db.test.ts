@@ -47,7 +47,7 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
         seedId = (await award.json()).seed.id
       } else {
         seedId = 'c' + randomUUID().replace(/-/g, '').slice(0, 24)
-        await db.customBar.create({ data: { id: seedId, rootId: seedId, creatorId: player, title: 'Original development BAR', description: 'A test source', type: 'insight', status: 'active', visibility: 'campaign', campaignRef: campaign } })
+        await db.customBar.create({ data: { id: seedId, rootId: seedId, creatorId: player, title: 'Original development BAR', description: 'A test source', type: 'quest', status: 'active', visibility: 'campaign', campaignRef: campaign } })
         const home = id + '-home'
         await db.betweenGarden.create({ data: { id: home, startedById: player, inviteToken: home, data: { kind: 'home' } } })
         await saveFarm(db, home, player, newFarm())

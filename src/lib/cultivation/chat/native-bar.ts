@@ -139,7 +139,7 @@ export async function readOrdinarySource(db: Pick<Db, 'customBar'>, playerId: st
   const id = ordinarySourceId(game)
   if (!id) return null
   const row = await db.customBar.findUnique({ where: { id }, select })
-  if (!row || row.creatorId !== playerId || row.type !== 'insight' || !['private', 'campaign'].includes(row.visibility)
+  if (!row || row.creatorId !== playerId || !['private', 'campaign'].includes(row.visibility)
       || row.status !== 'active' || row.archivedAt !== null || row.isSystem || row.mergedIntoId !== null || row.claimedById !== null
       || (row.gardenId !== null && row.gardenId !== 'personal:' + playerId) || !inputArray(row.inputs)) return null
   return row

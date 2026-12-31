@@ -1,7 +1,7 @@
 /** Pure check for the retained witness. Owner authorization is checked in the receiving route, never in caller data. */
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { isAgentInterview, isChatInterview, type Interview } from '@/lib/board/move-rules'
+import { frameOf, InterviewSchema, isAgentInterview, isChatInterview, type Interview, type MoveRecord } from '@/lib/board/move-rules'
 
 const StoredInterview = z.object({
   interview_id: z.string(),
@@ -18,7 +18,9 @@ const StoredInterview = z.object({
 })
 
 const digest = (body: string | Uint8Array) => createHash('sha256').update(body).digest('hex')
+const APPROVED_GOAL = /^yes,\s*i approve this goal[.!]?$/i
 const AFFIRMATIVE = /^(yes(?:\s+i)?\s+approve|yes|approved|i approve|that's it|that’s it)[.!]?$/i
+const affirms = (assent: string): boolean => AFFIRMATIVE.test(assent) || APPROVED_GOAL.test(assent)
 
 // An artifact-specific confirmation can be expressed as a complete instruction, not only "yes".
 // The receiver still checks owner OAuth before calling this verifier. This alternate wording
@@ -34,7 +36,7 @@ type Doc = { body?: unknown; links?: { to?: unknown; kind?: unknown }[] } | null
 type ChargeAnswer = { charges?: unknown } | null
 
 function verifyChat(witness: Extract<Interview, { source: 'chat' }>, ticket: string, answersRaw: unknown, approvalRaw: unknown, chargeRaw: unknown): string | null {
-  if (!AFFIRMATIVE.test(witness.assent.trim())) return 'explicit affirmative author assent required'
+  if (!affirms(witness.assent.trim())) return 'explicit affirmative author assent required'
   const answers = answersRaw as Doc
   if (typeof answers?.body !== 'string' || digest(answers.body) !== witness.answersBodySha)
     return 'chat answers record hash mismatch'
@@ -60,11 +62,14 @@ export function verifyInterview(witness: Interview, ticket: string, source: Uint
   if (isAgentInterview(witness)) return 'agent decision requires authenticated work scope'
   if (isChatInterview(witness)) return verifyChat(witness, ticket, source, approval, charge)
   // Refuse negative or ambiguous quotes; if wording is not explicit, obtain a real approval.
-  const shortAffirmative = AFFIRMATIVE.test(witness.assent.trim())
+  const shortAffirmative = affirms(witness.assent.trim())
   if (!shortAffirmative && !CONTRACT_CONFIRMATION.test(witness.assent.trim())) return 'explicit affirmative author assent required'
   const retained = readRetainedOuroboros(witness, source)
   if (!retained.ok) return retained.reason
   const v = retained.state
+  if (APPROVED_GOAL.test(witness.assent.trim())
+      && (v.rounds.at(-1)?.provenance !== 'user' || v.rounds.at(-1)?.user_response !== `[from-user] ${witness.assent}`))
+    return 'goal approval does not match the final retained user answer'
   const doc = approval as Doc
   if (typeof doc?.body !== 'string' || digest(doc.body) !== witness.approvalBodySha
       || !doc.body.includes(witness.goal) || !doc.body.includes(witness.assent)
@@ -144,4 +149,43 @@ export function verifyNamedInterviewScope(
   const found = matches[0]
   // The exact goal is chosen in the authenticated move, bound to retained source.
   return verifyAgentOwnedOuroboros(requested, {...found,actorPlayerId:actor.actorPlayerId}, actor.actorPlayerId, source)
+}
+
+/** Use the same retained-source reads for acceptance and later receipt audits. Never infer verification from a receipt field. */
+interface InterviewReaders {
+  latestDoc: (board: string, collection: string, id: string) => Promise<unknown>
+  readKitFile: (path: string) => Promise<{ entry: { sha: string; size: number }; body: ReadableStream<Uint8Array> } | null>
+}
+
+export async function verifyRetainedInterview(witness: Interview, ticket: string, readers: InterviewReaders): Promise<string | null> {
+  // A named move has a different authenticated claim path. No owner approval can substitute for it.
+  if (isAgentInterview(witness)) return 'agent decision requires authenticated work scope'
+  if (isChatInterview(witness)) {
+    const [answers, approval, charge] = await Promise.all([
+      readers.latestDoc('council', 'records', witness.answersRecord),
+      readers.latestDoc('council', 'records', witness.approvalRecord),
+      readers.latestDoc('council', 'questions', witness.chargeRow),
+    ])
+    return verifyInterview(witness, ticket, answers, approval, charge)
+  }
+  const got = await readers.readKitFile(witness.statePath)
+  if (!got || got.entry.sha !== witness.stateSha || got.entry.size > 1_000_000)
+    return 'exact retained interview state is missing, changed or too large'
+  const bytes = new Uint8Array(await new Response(got.body).arrayBuffer())
+  const approval = await readers.latestDoc('council', 'records', witness.approvalRecord)
+  return verifyInterview(witness, ticket, bytes, approval)
+}
+
+/** Read-only verification for exactly the receipts being audited; missing/failed reads remain gaps. */
+export async function verifiedInterviewsForAudit(ledger: MoveRecord[], frame: string, ticket: string, readers: InterviewReaders): Promise<ReadonlySet<MoveRecord>> {
+  const verified = new Set<MoveRecord>()
+  for (const record of ledger) {
+    if (frameOf(record) !== frame || record.legacy || record.move !== 'openUp' || !record.interview) continue
+    const witness = InterviewSchema.safeParse(record.interview)
+    if (!witness.success) continue
+    try {
+      if (await verifyRetainedInterview(witness.data, ticket, readers) === null) verified.add(record)
+    } catch { /* A failed retained-source read is not evidence of verification. */ }
+  }
+  return verified
 }

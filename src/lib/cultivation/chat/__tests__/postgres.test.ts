@@ -178,7 +178,7 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
     }
   }, 30_000)
 
-  it('admits two original insight BARs without creating drafts, even at the Vault limit', async () => {
+  it('admits original story and quest BARs without creating drafts, even at the Vault limit', async () => {
     const url = new URL(process.env.DATABASE_URL ?? '')
     if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) throw new Error('Local database required.')
     const { PrismaClient } = await import('@prisma/client')
@@ -198,10 +198,17 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
       })) })
       await a.customBar.createMany({ data: seeds.map((seed, i) => ({
         id: seed, rootId: seed, creatorId: ids[0], title: 'Synthetic source ' + i,
-        description: 'Retain this source', type: 'insight', status: 'active',
+        description: 'Retain this source', type: i === 0 ? 'story' : 'quest', status: 'active',
         visibility: i === 0 ? 'campaign' : 'private', inputs: attachments,
         campaignRef: i === 0 ? 'seedcraft-campaign-001' : null,
       })) })
+      // A campaign story and private quest do not count toward private-draft capacity.
+      // Fill that independent inventory category before testing existing-source admission.
+      const capFiller = 'c' + randomUUID().replace(/-/g, '').slice(0, 24)
+      await a.customBar.create({ data: {
+        id: capFiller, rootId: capFiller, creatorId: ids[0], title: 'Disposable capacity filler',
+        description: 'Occupied private draft slot', type: 'insight', status: 'active', visibility: 'private',
+      } })
       await a.betweenGarden.create({ data: { id: homeId, startedById: ids[0], inviteToken: id + '-home', data: { kind: 'home' } } })
       const now = new Date().toISOString()
       const { GET, POST } = await import('@/app/api/homestead/route')
@@ -289,7 +296,7 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
         expect((await playSayStored(a, ids[0], game, 'new_bar', read.digest)).refused).toBeTruthy()
         const row = await a.customBar.findUniqueOrThrow({ where: { id: seed } })
         expect(row).toMatchObject({ id: seed, rootId: original.rootId, title: original.title,
-          description: original.description, type: 'insight', visibility: original.visibility,
+          description: original.description, type: original.type, creatorId: original.creatorId, visibility: original.visibility,
           campaignRef: original.campaignRef, gardenId: 'personal:' + ids[0] })
         expect(JSON.parse(row.inputs)[0]).toEqual(JSON.parse(attachments)[0])
         expect(row.inputs).not.toContain('test cultivation')
@@ -347,7 +354,7 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
       } finally { vi.useRealTimers() }
       expect(await a.vibulon.count({ where: { ownerId: ids[0], originSource: 'farm' } })).toBe(2)
       expect(await a.fruitReceipt.count({ where: { ownerPlayerId: ids[0] } })).toBe(1)
-      expect(await a.customBar.count({ where: { creatorId: ids[0] } })).toBe(2)
+      expect(await a.customBar.count({ where: { creatorId: ids[0] } })).toBe(3)
       expect(await a.vibulon.count({ where: { ownerId: ids[0], originSource: 'bar_mint' } })).toBe(0)
     } finally {
       await a.fruitReceipt.deleteMany({ where: { ownerPlayerId: { in: ids } } })

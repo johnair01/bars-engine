@@ -6,6 +6,7 @@ vi.mock('@/lib/between/farm-store', () => ({ readOwnedSavedSoil: mocks.soil }))
 vi.mock('@/lib/cultivation/chat/native-bar', () => ({ readOrdinarySource: mocks.source }))
 vi.mock('@/lib/cultivation/chat/store', () => ({ playReadStored: mocks.read, playSayStored: mocks.say, recordPlayReading: mocks.record }))
 import { GET, POST } from '../route'
+import { HOMESTEAD_PLACEMENT_REFUSAL } from '@/lib/cultivation/chat/source-game'
 const id = 'c' + 'a'.repeat(24)
 const digest = 'a'.repeat(64)
 const url = 'https://example.test/api/homestead'
@@ -28,16 +29,39 @@ describe('signed-in Homestead receiver', () => {
     expect((await POST(request({ barId:id, digest, action:'say', say:'1' }))).status).toBe(404)
     expect(mocks.say).not.toHaveBeenCalled()
   })
-  it('routes the exact existing source and digest under session ownership; never exposes replay', async () => {
-    const res = await POST(request({ barId:id, digest, action:'say', say:'1', playerId:'other', slot:99 }))
+  it.each(['1', '1: 4', '1 4', 'plant:0', 'plant', 'till: 4'])('refuses hidden placement %s before the write receiver; never exposes replay', async (say) => {
+    const res = await POST(request({ barId:id, digest, action:'say', say, playerId:'other', slot:99 }))
     expect(res.status).toBe(200)
-    expect(mocks.say).toHaveBeenCalledWith(expect.anything(), 'owner','bar-native-'+id,'1',digest,{ by:'homestead-account',sourceSeedId:id })
+    expect(mocks.read).toHaveBeenCalledWith(expect.anything(), 'owner','bar-native-'+id)
+    expect(mocks.say).not.toHaveBeenCalled()
     const payload = await res.json()
+    expect(payload.play.refused).toBe(HOMESTEAD_PLACEMENT_REFUSAL)
     expect(payload.play.moves).toEqual([])
     expect(payload.play.text).toContain('Placement is unavailable')
+    expect(payload.play.digest).toBe(digest)
     expect(payload.play.plot).toBe(0)
     expect(payload.play.recorded).toBeUndefined()
     expect(payload.play.barId).toBe(id)
+  })
+  it('preserves the exact non-renumbered Inspect offer under session ownership', async () => {
+    const offered = {...answer,moves:[{n:1,id:'till',line:'Till',needs:'text'},{n:2,id:'inspect',line:'Inspect',needs:'none'}]}
+    mocks.read.mockResolvedValue(offered)
+    mocks.say.mockResolvedValue({...offered, observation:'Available soil mana: 0.'})
+    const hidden = await POST(request({barId:id,digest,action:'say',say:'1: 4'}))
+    expect((await hidden.json()).play).toMatchObject({refused:HOMESTEAD_PLACEMENT_REFUSAL,moves:[{id:'inspect',n:2}]})
+    expect(mocks.say).not.toHaveBeenCalled()
+    const visible = await POST(request({barId:id,digest,action:'say',say:'2',playerId:'other',slot:99}))
+    expect((await visible.json()).play).toMatchObject({barId:id,digest,observation:'Available soil mana: 0.',moves:[{id:'inspect',n:2}]})
+    expect(mocks.say).toHaveBeenCalledWith(expect.anything(),'owner','bar-native-'+id,'2',digest,{by:'homestead-account',sourceSeedId:id})
+  })
+  it('does not forward stale hidden placement and returns the current revision', async () => {
+    const current = 'b'.repeat(64)
+    mocks.read.mockResolvedValue({...answer,digest:current})
+    const res = await POST(request({barId:id,digest,action:'say',say:'1'}))
+    const body = await res.json()
+    expect(body.play.digest).toBe(current)
+    expect(body.play.refused).toContain('This BAR changed')
+    expect(mocks.say).not.toHaveBeenCalled()
   })
   it('projects read-only owner inspection to the scene without inventing a change', async () => {
     mocks.say.mockResolvedValueOnce({ ...answer, recorded: undefined, observation:'Available soil mana: 0.' })
@@ -51,7 +75,10 @@ describe('signed-in Homestead receiver', () => {
     mocks.findMany.mockResolvedValue([{ id, title:'Original' }])
     const res = await GET(new Request(url))
     expect(await res.json()).toEqual({ok:true,bars:[{id,title:'Original'}],soil:null})
-    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({creatorId:'owner'})}))
+    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{
+      creatorId:'owner', status:'active', visibility:{in:['private','campaign']}, archivedAt:null,
+      isSystem:false, mergedIntoId:null, claimedById:null, OR:[{gardenId:null},{gardenId:'personal:owner'}],
+    }}))
     expect(mocks.soil).toHaveBeenCalledWith(expect.anything(),'owner')
   })
 })
