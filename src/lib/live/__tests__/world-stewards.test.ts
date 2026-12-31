@@ -223,9 +223,14 @@ describe('a claim link', () => {
     const html = await (await open('gift-world', token)).text()
     expect(html).toContain(`/signup?returnTo=${encodeURIComponent(`/steward/claim/gift-world?t=${token}`)}`)
     session.player = { id: 'p-pragya', name: 'Pragya' }
-    expect(await (await open('gift-world', token)).text()).toContain('Take my world')
-    // Under no-referrer a browser posts this form with `Origin: null`, and the claim is refused (live test, 2026-12-30).
-    expect((await open('gift-world', token)).headers.get('referrer-policy')).toBe('strict-origin')
+    const signedIn = await open('gift-world', token)
+    const signedInHtml = await signedIn.text()
+    expect(signedInHtml).toContain('Take my world')
+    // Both the header and document policy matter: a conflicting no-referrer meta overrides the header
+    // and Chrome sends `Origin: null` on the native form POST. Keep the token/path out of Referer, not Origin.
+    expect(signedIn.headers.get('referrer-policy')).toBe('strict-origin')
+    expect(signedInHtml).toContain('<meta name="referrer" content="strict-origin">')
+    expect(signedInHtml).not.toContain('<meta name="referrer" content="no-referrer">')
     expect((await rpc(newcomerToken('p-pragya'), 'tools/list')).body.result!.tools!.map((t) => t.name)).not.toContain('put_live_files')
   })
 
@@ -283,5 +288,13 @@ describe('a claim link', () => {
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://evil.test' }, body: new URLSearchParams({ t: token }).toString(),
     }), ctx('gift-world'))
     expect(foreign.status).toBe(403)
+    const opaque = await claimPost(new NextRequest(`${ORIGIN}/steward/claim/gift-world`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'null' }, body: new URLSearchParams({ t: token }).toString(),
+    }), ctx('gift-world'))
+    expect(opaque.status).toBe(403)
+    expect(await opaque.text()).toContain('This form came from another site')
+    const view = await call(KEY, 'steward_world', { world: 'gift-world' })
+    expect(view.out.invites).toMatchObject([{ state: 'open' }])
+    expect(view.out.stewards).toEqual([])
   })
 })
