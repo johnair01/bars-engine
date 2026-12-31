@@ -20,7 +20,7 @@ About five minutes on a CPU. `--head` is optional; without it the render is body
 | `--head` | A `.blend` holding the head object named in `head-gc01.json`. This folder does not build heads. |
 
 ## Steps, in order
-1. `fit-bodies.cjs` fits each preset with the vendored Face Lab.
+1. `fit-bodies.mjs` fits each preset with the vendored Face Lab.
 2. `outfit.py trace` has OpenCV (GrabCut) cut each garment out of the drawing. **Look at `trace-check.png` first.**
 3. `pose.py` lowers the arms to the drawn angle.
 4. `outfit.py fit` solves how loose the cloth is until built widths match drawn widths. `wear` builds it on each body.

@@ -16,7 +16,7 @@ run = lambda *c: subprocess.run(c, check=True)
 outfit = lambda *c: run(sys.executable, f'{HERE}/outfit.py', *c)
 
 names = list(json.load(open(a.bodies)))
-run('node', f'{HERE}/fit-bodies.cjs', a.face, a.bodies, out)
+run('node', f'{HERE}/fit-bodies.mjs', a.face, a.bodies, out)
 outfit('trace', a.trace, a.sheet, out)
 run(sys.executable, f'{HERE}/pose.py', f'{out}/outfit.json', f'{out}/drawn-masks.npz', *[f'{out}/body-{n}.json' for n in ['ref', *names]])
 outfit('fit', f'{out}/outfit.json', f'{out}/body-{names[0]}.json', out)      # ease is solved on the first body
