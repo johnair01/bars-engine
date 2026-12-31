@@ -53,7 +53,7 @@ class Body:
         Q = [f for f, r in zip(B['f'], B['r']) if r == 'body']
         s.P = P; s.T = np.array([t for q in Q for t in ((q[0], q[1], q[2]), (q[0], q[2], q[3]))])
         s.floor = P[:, 1].min(); used = P[np.unique(s.T)]
-        arm = np.array(B.get('arm_weight', np.zeros(len(P))))
+        arm = np.array(B.get('arm_weight', np.zeros(len(P)))); s.arm = arm
         s.trunk = s.T[arm[s.T].max(1) < 0.5]
         ring = np.array(B['p'])[B['neck']]; s.neck = float(ring[:, 1].mean())
         s.H = s.neck + 0.011 - s.floor                      # floor to chin, the drawing's ruler
@@ -105,14 +105,33 @@ def leg_ring(b, y, sign):
     c = np.array([(p[:, 0].max() + p[:, 0].min()) / 2, y, (p[:, 2].max() + p[:, 2].min()) / 2])
     return c, ring_radius(p, c, np.array([1.0, 0, 0]), np.array([0, 0, 1.0]))
 
+def loops(b, o, n):
+    """the plane's cut through the skin, as separate closed outlines: the arm is one, the chest is another"""
+    d = (b.P - o) @ n; D = d[b.T]; up = {}
+    def root(k):
+        while up.setdefault(k, k) != k: up[k] = up[up[k]]; k = up[k]
+        return k
+    at = {}
+    for tri in b.T[(D.min(1) < 0) & (D.max(1) >= 0)]:
+        cross = [tuple(sorted((int(tri[x]), int(tri[y])))) for x, y in ((0, 1), (1, 2), (2, 0)) if (d[tri[x]] < 0) != (d[tri[y]] < 0)]
+        for i, j in cross: at[(i, j)] = b.P[i] + (b.P[j] - b.P[i]) * d[i] / (d[i] - d[j])
+        up[root(cross[0])] = root(cross[1])
+    out = {}
+    for k, p in at.items(): out.setdefault(root(k), []).append(p)
+    return [np.array(v) for v in out.values() if len(v) >= 8]
+
 def arm_ring(b, t, sign):
     m = np.array([sign, 1, 1.0]); a, w = b.shoulder * m, b.wrist * m
-    n = (w - a) / np.linalg.norm(w - a); o = a + (w - a) * t
+    n = (w - a) / np.linalg.norm(w - a)
     e1 = np.cross(n, [0, 0, 1.0]); e1 /= np.linalg.norm(e1); e2 = np.cross(e1, n)
-    reach = 0.085 if t < 0.3 else 0.06
-    p = b.cut(o, n, lambda p: (np.linalg.norm(p - o, axis=1) < reach) & (p[:, 0] * sign > b.sx * 0.75))
-    c = p.mean(0) if len(p) else o
-    return c, ring_radius(p, c, e1, e2), e1, e2
+    # near the shoulder the cut runs into the chest: take the first place down the arm where the arm stands alone
+    for u in np.arange(t, t + 0.6, 0.04):
+        o = a + (w - a) * u
+        own = [p for p in loops(b, o, n) if np.linalg.norm(p.mean(0) - o) < 0.07 and np.linalg.norm(p - p.mean(0), axis=1).max() < 0.095]
+        if own:
+            p = min(own, key=lambda p: np.linalg.norm(p.mean(0) - o)); c = p.mean(0)
+            return c + (w - a) * (t - u), ring_radius(p, c, e1, e2), e1, e2
+    raise ValueError(f'no arm found at {t:.2f} of the {"left" if sign > 0 else "right"} arm')
 
 def points(c, r, e1=np.array([1.0, 0, 0]), e2=np.array([0, 0, 1.0])):
     return c + np.outer(r * np.sin(ANG), e1) + np.outer(r * np.cos(ANG), e2)
@@ -153,15 +172,15 @@ def build(O, ease, b):
         d[:, 0] = np.where(d[:, 0] * sign < -abs(c[0]) * 0.96, -sign * abs(c[0]) * 0.96, d[:, 0])      # legs do not cross
         return c + d
     def torso(extra, ys, e_key):
-        rings = []; prev = None; hip_c, hip_r = torso_ring(b, hips, 0.21)
+        rings = []; prev = None; hip_c, hip_r = torso_ring(b, hips, 0.35)
         for y in ys:
             if y >= hips:
-                limit = b.sx + 0.035 if y > b.floor + 0.8 * b.H else 0.19
+                limit = b.sx + 0.035 if y > b.floor + 0.8 * b.H else 0.35    # hips may be wider than shoulders
                 c, r = torso_ring(b, y, limit)
             else:
                 c, r = np.array([0, y, hip_c[2]]), hip_r.copy()          # cloth hangs from the hips
                 if y > crotch - 0.02:
-                    q = b.cut(np.array([0, y, 0.0]), np.array([0, 1.0, 0]), lambda q: np.abs(q[:, 0]) < 0.21, b.trunk)
+                    q = b.cut(np.array([0, y, 0.0]), np.array([0, 1.0, 0]), lambda q: np.abs(q[:, 0]) < 0.35, b.trunk)
                     if len(q) > 2: r = np.maximum(r, ring_radius(q, c, np.array([1.0, 0, 0]), np.array([0, 0, 1.0])))
             e = float(np.interp(y, ease[e_key]['y_frac_h'][::-1], ease[e_key]['ease'][::-1])) if e_key in ease else 0.0
             r = r + extra + max(e, 0.0)
@@ -170,7 +189,7 @@ def build(O, ease, b):
                 r = np.maximum(r, ring_radius(under, c, np.array([1.0, 0, 0]), np.array([0, 0, 1.0])) + 0.012 + extra - 0.012)
             rings.append((c, r))
         R = np.array([r for _, r in rings])
-        for i in range(N): R[:, i] = smooth(R[:, i], 3)
+        for i in range(N): R[:, i] = np.maximum(smooth(R[:, i], 3), R[:, i])             # smoothing may not sink the cloth into the body
         return [points(c, r) for (c, _), r in zip(rings, R)]
     def creased(rr, deep, count, lean, weight):
         """rings pushed in and out in folds: deep metres, count folds round, leaning as they fall"""
@@ -182,7 +201,7 @@ def build(O, ease, b):
             out.append(ring + d * (deep * weight(u) * w)[:, None])
         return out
     ys = np.linspace(top_y, hem, 36)
-    rings = torso(0.012, ys, 'tunic')
+    rings = torso(0.017, ys, 'tunic')                               # clear of the body even in the deepest fold
     rings = creased(rings, 0.012, 14, 1.5, lambda u: max(0.0, u - 0.45) * 1.8)
     V, F = tube(rings); front = 0.5 + 0.5 * np.cos(ANG)
     vv = V.reshape(len(ys), N, 3)
@@ -190,7 +209,12 @@ def build(O, ease, b):
         low = side_hem + (hem - side_hem) * front[i] ** 6                  # longest at the front middle
         col = vv[:, i, 1]; col = np.where(col < waist, waist - (waist - col) * (waist - low) / (waist - hem), col)
         vee = 0.085 * max(0.0, 1 - abs(ANG[i]) / 0.6)
-        vv[:, i, 1] = np.minimum(col, top_y - vee)
+        col = np.minimum(col, top_y - vee)
+        # the column has moved up, so it needs the width the cloth had at its new height (the seat is wider there)
+        c = vv[:, :, [0, 2]].mean(1); d = vv[:, i, [0, 2]] - c; r = np.linalg.norm(d, axis=1)
+        wide = np.interp(col, vv[::-1, i, 1].copy(), r[::-1].copy())
+        vv[:, i, [0, 2]] = c + d * (np.maximum(r, wide) / np.maximum(r, 1e-9))[:, None]
+        vv[:, i, 1] = col
     add('tunic', vv.reshape(-1, 3), F, P['tunic']['colour'])
     # sleeves and bracers along the arm
     arm = O['arm']; frac = lambda y: (y - arm['shoulder_y']) / (arm['wrist_y'] - arm['shoulder_y'])
@@ -268,8 +292,13 @@ def build(O, ease, b):
     ce = b.P[T].mean(1); x, y, z = ce[:, 0], ce[:, 1], ce[:, 2]
     vee = (z > -0.02) & (np.abs(x) < (y - (top_y - 0.085)) * 0.55)
     take = (y > top_y - 0.07) & (y < b.neck - 0.004) & (np.abs(x) < b.sx + 0.04) & ~vee
+    arm = (b.arm[T].mean(1) > 0.2)                                   # and the cap of each shoulder, however thick
+    for sign in (-1, 1):
+        o = b.shoulder * [sign, 1, 1]; d = b.wrist * [sign, 1, 1] - o; d /= np.linalg.norm(d)
+        take |= arm & (x * sign > 0) & ((ce - o) @ d < 0.09) & (y < b.neck - 0.004)
     used, ix = np.unique(T[take], return_inverse=True)
     lift = 0.002 + 0.015 * np.clip((b.P[used, 1] - (top_y - 0.07)) / 0.045, 0, 1)     # its lower edge dives under the tunic
+    lift = np.maximum(lift, 0.007 * (b.arm[used] > 0.2))
     add('yoke', b.P[used] + N3[used] * lift[:, None], ix.reshape(-1, 3).tolist(), P['tunic']['colour'])
     skin = b.P[np.unique(T)]
     def front_z(x, y):
