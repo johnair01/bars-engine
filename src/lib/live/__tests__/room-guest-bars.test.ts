@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanRoomBar, docIdFor, hiddenFrom, roomBarId, roomConfigFrom, ROOM_BAR_BOARD, ROOM_MAX_CEILING, ROOM_MAX_DEFAULT } from '@/lib/live/room-guest-bars'
+import { cleanRoomBar, cleanText, docIdFor, hiddenFrom, roomBarId, roomConfigFrom, ROOM_BAR_BOARD, ROOM_MAX_CEILING, ROOM_MAX_DEFAULT, WORLD_RE } from '@/lib/live/room-guest-bars'
 
 const W = 'pragya-seed-001'
 
@@ -64,5 +64,28 @@ describe('the room decides', () => {
     expect(id).toBe('pin-zoe-ann-1a2b3c4d')
     expect(docIdFor(W, id)).toBe(`${W}--pin-zoe-ann-1a2b3c4d`)
     expect(['council', 'nonprofit']).not.toContain(ROOM_BAR_BOARD)
+  })
+})
+
+describe('room-owned guest BARs: the security review (PR 1716)', () => {
+  it('keeps one room from being a prefix of another', () => {
+    expect(WORLD_RE.test(W)).toBe(true)
+    for (const w of ['a-', 'a--b', '-a', 'A', 'a/b', '..', 'a'.repeat(49)]) expect(WORLD_RE.test(w)).toBe(false)
+  })
+  it('drops direction overrides, zero-width and C1 characters', () => {
+    expect(cleanText('a\u202Eb\u200Bc\u0085d\u2028e\u2066f<g>', 80)).toBe('abcdef' + 'g')
+  })
+  it('keeps make words plain, and no guest field is a URL or an object key', () => {
+    const r = cleanRoomBar({ kind: 'gift', from: { name: 'Sam' }, title: 'x', source: 'javascript:alert(1)',
+      make: { template: '__proto__', material: 'Paper', size: 'https://evil' }, vibe: { bar: 'javascript:alert(1)' } }, W)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.bar.source).toBeUndefined()
+    expect(r.bar.make).toEqual({ material: 'paper' })
+    expect(r.bar.vibe).toBeUndefined()
+  })
+  it('measures size in bytes, not characters', () => {
+    const r = cleanRoomBar({ kind: 'note', from: { name: 'Sam' }, words: '😀'.repeat(600) }, W)
+    expect(r.ok).toBe(true) // 600 characters cap at about 2.4 KB, under the 8 KB room
   })
 })

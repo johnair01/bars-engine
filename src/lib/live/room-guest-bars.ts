@@ -10,8 +10,9 @@
  * Ownership: the room owns the BAR, and the guest is named on it as its maker. The guest holds no edit right over it once
  * it is left. A guest who wants a copy keeps the one in their own link, or makes an account (the answer offers it).
  *
- * Who decides: the room's own live files, which only the owner and the world's steward can write
- * (src/lib/live/world-stewards.ts), and nothing on this route:
+ * Who decides: the room's own live files, and nothing on this route. Anyone who can write the world's live files can
+ * write them: the owner, the world's steward (src/lib/live/world-stewards.ts) and board workers holding put_live_files.
+ * The take-down file is served publicly like any live file, so the ids taken down are visible; the BARs are not.
  *   <world>/guest-bars.json         { "open": true, "max": 1000 }  a room takes guest BARs only while open is true
  *   <world>/guest-bars-hidden.json  { "hidden": ["<id>", ...] }    BARs the steward has taken down; never listed again
  * So Pragya opens, closes and removes from her own Claude Code with the live-file tools she already has.
@@ -29,9 +30,14 @@ export const ROOM_MAX_DEFAULT = 1000
 export const ROOM_MAX_CEILING = 5000
 /** Per sender (a salted hash of the address), per room, per hour. */
 export const PER_SENDER_HOUR = 20
+/** A whole room, all senders together, per minute: the brake when many addresses write at once. */
+export const ROOM_PER_MINUTE = 30
+/** One page of a room's list. */
+export const ROOM_PAGE = 100
 export const KINDS = ['bar', 'gift', 'note', 'help', 'pin', 'signal', 'route', 'quest'] as const
 export type RoomBarKind = (typeof KINDS)[number]
-export const WORLD_RE = /^[a-z0-9][a-z0-9-]{0,47}$/
+/** Stricter than the live store's folder rule: no doubled or trailing dash, so `<world>--` can't be another room's prefix. */
+export const WORLD_RE = /^(?=.{1,48}$)[a-z0-9]+(-[a-z0-9]+)*$/
 export const ROOM_BAR_ID_RE = /^[a-z0-9-]{6,64}$/
 
 export type RoomBar = {
@@ -59,9 +65,22 @@ export type RoomBar = {
 const TEXT: Record<string, number> = { title: 80, words: 600, project: 40, feel: 24, q: 200, source: 40, egg: 24 }
 const MAKE: Record<string, number> = { template: 40, material: 40, colour: 7, size: 16, inscription: 80 }
 
-/** Text kept as text: control characters and angle brackets go, so nothing a guest writes can become markup. */
+/**
+ * Text kept as text. Control characters (C0, DEL, C1), direction overrides, zero-width characters, line and paragraph
+ * separators and angle brackets go, so nothing a guest writes can become a tag. Quotes stay, because people write them:
+ * a page shows guest text with textContent (or an escape that covers & < > " '), only as element content, never in an
+ * attribute, a URL or an object key.
+ */
 export const cleanText = (s: unknown, n: number) => (typeof s === 'string' || typeof s === 'number' ? String(s) : '')
-  .replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n)
+  .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff<>]/g, '').trim()
+  .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
+  .split(/(?=[\s\S])/u).slice(0, n).join('')
+
+/** Words a gift's make may carry: plain lowercase words, so none can be a URL, a path or an object key like __proto__. */
+const WORDISH = /^[a-z][a-z0-9 -]{0,39}$/
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const wordish = (t: string) => WORDISH.test(t) && !BAD_KEYS.has(t.trim())
+const bytes = (s: string) => new TextEncoder().encode(s).length
 
 const coord = (v: unknown): number | null => {
   const f = Number(v)
@@ -86,12 +105,14 @@ export function cleanRoomBar(raw: unknown, world: string): { ok: true; bar: Room
     const m: Record<string, string> = {}
     for (const [k, n] of Object.entries(MAKE)) { const t = cleanText((g.make as Record<string, unknown>)[k], n); if (t) m[k] = t }
     if (m.colour && !/^#[0-9a-fA-F]{6}$/.test(m.colour)) delete m.colour
+    for (const k of ['template', 'material', 'size']) if (m[k] && !wordish(m[k].toLowerCase())) delete m[k]
+    for (const k of ['template', 'material', 'size']) if (m[k]) m[k] = m[k].toLowerCase()
     bar.make = m
   }
   if (g.vibe && typeof g.vibe === 'object' && !Array.isArray(g.vibe)) {
     const v = g.vibe as Record<string, unknown>, out: Record<string, string> = {}
     for (const k of ['from', 'to']) { const t = cleanText(v[k], 40); if (t) out[k] = t }
-    const b = cleanText(v.bar, 64); if (b) out.bar = b
+    const b = cleanText(v.bar, 64); if (b && /^[a-z0-9-]{1,64}$/.test(b)) out.bar = b
     if (Object.keys(out).length) bar.vibe = out
   }
   if ((kind === 'pin' || kind === 'signal') && g.at && typeof g.at === 'object') {
@@ -111,7 +132,8 @@ export function cleanRoomBar(raw: unknown, world: string): { ok: true; bar: Room
     bar.quest = q
   }
   const made = cleanText(g.made, 30); if (made) bar.made = made
-  if (JSON.stringify(bar).length > MAX_BAR_BYTES) return { ok: false, error: 'too large' }
+  if (bar.source && /^[a-z][a-z0-9+.-]*:/i.test(bar.source)) delete bar.source
+  if (bytes(JSON.stringify(bar)) > MAX_BAR_BYTES) return { ok: false, error: 'too large' }
   return { ok: true, bar }
 }
 
@@ -141,7 +163,7 @@ export function roomBarId(bar: RoomBar, rand: string): string {
   return `${bar.kind}-${base}-${rand}`.slice(0, 64)
 }
 
-/** Document id in the board store: the room, then the BAR, so one room's BARs list by prefix. */
+/** Document id in the board store: the room, then the BAR, so one room's BARs list by prefix (WORLD_RE keeps prefixes apart). */
 export const docIdFor = (world: string, id: string) => `${world}--${id}`
 
 /** What a guest is told after leaving a BAR (also returned by the route, so every page says the same thing). */
@@ -152,3 +174,5 @@ export const KEEP_NOTE = 'It stays in this world with your name on it, and the w
  * home repo (api/board/pull, api/board/live), and a guest's words must never land in a git history.
  */
 export const ROOM_BAR_BOARD = 'rooms'
+
+export { bytes as byteLength }
