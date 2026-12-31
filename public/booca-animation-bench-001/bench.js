@@ -48,9 +48,8 @@ let MOTIONS = [], BONE_MAP = null;
 const setMsg = t => { const m = $('msg'); m.textContent = t || ''; m.hidden = !t; };
 
 // ---------- three.js stage ----------
-let renderer = null, scene, camera, controls, clock, floor;
-const targetMixer = new THREE.AnimationMixer(new THREE.Object3D());
-let booca = null;            // { scene, info, hips, mixer, action, holder }
+let renderer = null, scene, camera, controls, clock;
+let booca = null;            // { scene, info, hips, mixer, action }
 let current = null;          // loaded character { def, holder, figure, rig, boneCount, mixer, action }
 const charCache = new Map();
 
@@ -74,7 +73,7 @@ function initStage() {
   const sun = new THREE.DirectionalLight(0xffe8c4, 2.4); sun.position.set(3, 6, 4); sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -4; sun.shadow.camera.right = 4; sun.shadow.camera.top = 5; sun.shadow.camera.bottom = -2; sun.shadow.bias = -0.001; scene.add(sun);
   const rim = new THREE.DirectionalLight(0x9fc3ff, 0.6); rim.position.set(-3, 3, -4); scene.add(rim);
-  floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshStandardMaterial({ color: 0x33413b, roughness: 0.95 }));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshStandardMaterial({ color: 0x33413b, roughness: 0.95 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.1, 64), new THREE.MeshBasicMaterial({ color: 0xb89a5a, transparent: true, opacity: 0.35 }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.002; scene.add(ring);
@@ -109,7 +108,7 @@ async function loadBoocaFigure() {
   scene3.visible = false; scene.add(scene3);
   const info = rigInfo(scene3);
   const mixer = new THREE.AnimationMixer(scene3);
-  booca = { scene: scene3, info, hips: info.byName.m_Hips, mixer, action: null, clip: null };
+  booca = { scene: scene3, info, hips: info.byName.m_Hips, mixer, action: null };
 }
 
 async function loadCharacter(def) {
@@ -121,7 +120,7 @@ async function loadCharacter(def) {
   st.holder.scale.setScalar(st.scale); st.holder.updateMatrixWorld(true);
   const missing = Object.values(BONE_MAP.map).filter(n => !rig.T.byName[n]);
   if (missing.length) console.warn(def.key + ': bones not found on this rig', missing);
-  const out = { def, ...st, rig, mixer: new THREE.AnimationMixer(st.figure), action: null, clip: null, motionKey: null };
+  const out = { def, ...st, rig, mixer: new THREE.AnimationMixer(st.figure), action: null };
   st.holder.visible = false; scene.add(st.holder);
   charCache.set(def.key, out);
   return out;
@@ -138,11 +137,8 @@ function setAction(mixer, oldAction, clip) {
 function bake() {
   const m = state.motion; if (!m || !current || !booca) return;
   const clip = m.clipData, size = state.size;
-  current.clip = bakeTarget(current.rig, clip, size);
-  current.motionKey = m.key + '|' + size;
-  current.action = setAction(current.mixer, current.action, current.clip);
-  booca.clip = bakeSource(booca.info, clip, size);
-  booca.action = setAction(booca.mixer, booca.action, booca.clip);
+  current.action = setAction(current.mixer, current.action, bakeTarget(current.rig, clip, size));
+  booca.action = setAction(booca.mixer, booca.action, bakeSource(booca.info, clip, size));
   applyActive();
 }
 
