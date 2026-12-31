@@ -9,6 +9,7 @@ import { GET,POST } from '../route'
 import * as F from '@/lib/between/farm'
 import { loadFarm,saveFarm } from '@/lib/between/farm-store'
 import { readNativeRound } from '@/lib/cultivation/chat/native-bar'
+import { sceneDriver } from '@/lib/homestead/__tests__/scene-play'
 const url='https://example.test/api/homestead'
 const get=async(barId?:string)=>{const r=await GET(new Request(url+(barId?'?barId='+barId:'')));return {status:r.status,body:await r.json()}}
 const post=async(body:unknown,origin='https://example.test')=>{const r=await POST(new Request(url,{method:'POST',headers:{origin},body:JSON.stringify(body)}));return {status:r.status,body:await r.json()}}
@@ -30,10 +31,14 @@ describe.skipIf(process.env.BARS_HOMESTEAD_MATERIAL_DB_TEST !== '1')('authentica
      await saveFarm(db,home,owner,soil);await saveFarm(db,other,foreign,soil)
      auth.current=null;expect((await get()).status).toBe(401)
      auth.current={id:owner};const initial=await get(seed);expect(initial.status).toBe(200)
-     const plant=await post({action:'say',barId:seed,digest:initial.body.play.digest,say:'plant:3'})
-     expect(plant.status,JSON.stringify(plant.body)).toBe(200);expect(plant.body.play.refused).toBeUndefined()
-     expect(plant.body.play.barId).toBe(seed);expect(plant.body.play.plot).toBe(3)
-     vi.setSystemTime(day0+4*day)
+     const unlanded=await post({action:'say',barId:seed,digest:initial.body.play.digest,say:'plant:3'})
+     expect(unlanded.status).toBe(200);expect(unlanded.body.play.refused).toContain('approach and seed landing')
+     expect((await loadFarm(db,home,owner)).slots['3'].plant).toBeNull()
+     const seen=await get(seed)
+     const [plant]=await sceneDriver(POST,url)(seed,seen.body.play.digest,'plant',3)
+     expect(plant.refused).toBeUndefined()
+     expect(plant.barId).toBe(seed);expect(plant.plot).toBe(3)
+     vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(day0+4*day)
      const before=await get()
      expect(before.status,JSON.stringify(before.body)).toBe(200)
      expect(before.body.soil.plots['3'].state).toBe('weeded')
