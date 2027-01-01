@@ -25,7 +25,7 @@ import { WorkThisCardButton } from './WorkThisCardButton'
 import { GoDeeper } from './GoDeeper'
 import { FindYourPath } from './FindYourPath'
 import { recordDraw, type DeckStats } from '@/actions/deck-journal'
-import { HandModal } from '@/components/world/HandModal'
+import { HandModal } from '@/components/hand/HandModal'
 import { DeckOrientation, type OrientationDest } from './DeckOrientation'
 
 type AppView = 'draw' | 'browse' | 'path' | 'collection'
