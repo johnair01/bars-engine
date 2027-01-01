@@ -175,6 +175,7 @@ import {
   privateReferenceRefused,
   publishResearchImage,
   putContentTool,
+  openUpload,
   putKitFiles,
   putLiveFiles,
   putPicture,
@@ -597,6 +598,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   }
   if (name === 'revert_live_file') return revertLiveFileTool(isWorldSteward(who) && who.via === 'oauth' ? { ...args, by: `steward:${who.playerId}` } : args)
   if (name === 'remove_live_file') return removeLiveFileTool(args)
+  if (name === 'open_upload') return openUpload(args)
   if (name === 'put_kit_files') return putKitFiles(args)
   if (name === 'read_kit_file') return readKitFileTool(args)
   if (name === 'list_kit_files') {
