@@ -101,6 +101,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -120,6 +121,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -532,6 +538,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -551,6 +558,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -735,6 +747,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -754,6 +767,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -952,6 +970,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -971,6 +990,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -1065,6 +1089,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -1084,6 +1109,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -1415,6 +1445,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -1434,6 +1465,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -1598,6 +1634,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -1617,6 +1654,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -1798,6 +1840,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -1817,6 +1860,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -1988,6 +2036,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -2007,6 +2056,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -2142,6 +2196,7 @@
           "enum": [
             "claude",
             "freebuff",
+            "freemilk",
             "deepai",
             "zo",
             "calrunian",
@@ -2162,6 +2217,11 @@
               "label": "Freebuff",
               "note": null,
               "v": "freebuff"
+            },
+            {
+              "label": "FreeMilk",
+              "note": null,
+              "v": "freemilk"
             },
             {
               "label": "DeepAI",
@@ -2279,6 +2339,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -2298,6 +2359,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -2658,6 +2724,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -2677,6 +2744,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -3091,6 +3163,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -3110,6 +3183,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -3268,6 +3346,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -3287,6 +3366,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -3430,6 +3514,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -3449,6 +3534,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -3584,6 +3674,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -3603,6 +3694,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -3718,6 +3814,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -3737,6 +3834,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -3907,6 +4009,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -3926,6 +4029,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -4081,6 +4189,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -4100,6 +4209,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -4267,6 +4381,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -4286,6 +4401,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -4410,6 +4530,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -4429,6 +4550,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -4586,6 +4712,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -4605,6 +4732,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -4761,6 +4893,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -4780,6 +4913,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -4935,6 +5073,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -4954,6 +5093,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -5099,6 +5243,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -5118,6 +5263,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",
@@ -5288,6 +5438,7 @@
               "enum": [
                 "claude",
                 "freebuff",
+                "freemilk",
                 "deepai",
                 "zo",
                 "calrunian",
@@ -5307,6 +5458,11 @@
                   "label": "Freebuff",
                   "note": null,
                   "v": "freebuff"
+                },
+                {
+                  "label": "FreeMilk",
+                  "note": null,
+                  "v": "freemilk"
                 },
                 {
                   "label": "DeepAI",

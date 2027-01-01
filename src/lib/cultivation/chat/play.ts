@@ -16,6 +16,7 @@ import {
   type CultivationEvent, type CultivationSession, type Element, type OutcomeId, type ReservationId, type Step,
 } from '../contract'
 import { feelingName, offersFor, type Offer } from './offers'
+import { ordinarySourceId } from './source-game'
 
 export const PLAY_VERSION = 'chat-play-v2'
 export const GAME_ID = /^[a-z0-9][a-z0-9-]{0,47}$/
@@ -47,6 +48,8 @@ export interface PlayAnswer {
   moves: PlayMove[]
   text: string
   refused?: string
+  /** Read-only observation returned by an owner-scoped Inspect pick. */
+  observation?: string
 }
 
 /**
@@ -65,7 +68,7 @@ export function canonical(v: unknown): string {
 export const digestOf = (r: Pick<PlayRecord, 'game' | 'events' | 'completed'>) =>
   createHash('sha256').update(canonical({ v: PLAY_VERSION, game: r.game, contract: CONTRACT_VERSION, events: r.events, completed: r.completed })).digest('hex')
 
-const barIdOf = (r: PlayRecord) => r.completed.length ? r.game + ':' + (r.completed.length + 1) : r.game
+const barIdOf = (r: PlayRecord) => r.completed.length ? r.game + ':' + (r.completed.length + 1) : ordinarySourceId(r.game) ?? r.game
 
 export function sessionOf(r: PlayRecord): CultivationSession {
   const id = barIdOf(r)

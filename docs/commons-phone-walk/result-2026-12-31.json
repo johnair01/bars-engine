@@ -1,0 +1,108 @@
+{
+ "at": "2026-12-31T01:05:09.692Z",
+ "scene": "/live/commons-shared-foundation-001/candidate/first-adventure-owned-bars.html?native=1",
+ "viewport": "390x664",
+ "ready": true,
+ "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+ "residents": [
+  "npc-lamp",
+  "npc-joiner",
+  "npc-seed",
+  "npc-tea",
+  "npc-gate",
+  "npc-road"
+ ],
+ "first": {
+  "id": "npc-lamp",
+  "at": [
+   -9.5,
+   0,
+   -6.4
+  ]
+ },
+ "walk": [
+  {
+   "to": [
+    -8.597187223464486,
+    -5.079042358542774
+   ],
+   "at": [
+    -8.52,
+    -4.97
+   ],
+   "reached": true,
+   "s": 11.7
+  }
+ ],
+ "prompt": {
+  "text": "Talk to Lamp keeper",
+  "shown": true
+ },
+ "talk": {
+  "shown": true,
+  "text": "Lamp keeper Diplomat\n\nOh, good. You're the newcomer. Has anyone explained where you are? No? Typical. I'm responsible for the lamps and the village mirror. At present, one of those is working.\n\nHear\nWake Up\nWhere am I?\nOpen Up\nHow are you holding up?\nClean Up\nWhat's preventing the repair?\nGrow Up\nHow do I repair it?\nShow Up\nI'll help restore the signal.\nLeave"
+ },
+ "receipt": {
+  "failures": [
+   {
+    "building": "house-world",
+    "error": "fetch 404 /live/portal-village-kit-001/kit.js?v=e7b02f729d080bcecb30630a72392982a35314782356377ee8f77dbf101871a2"
+   },
+   {
+    "building": "house-factory",
+    "error": "fetch 404 /live/portal-village-kit-001/kit.js?v=e7b02f729d080bcecb30630a72392982a35314782356377ee8f77dbf101871a2"
+   },
+   {
+    "building": "house-commons",
+    "error": "fetch 404 /live/portal-village-kit-001/kit.js?v=e7b02f729d080bcecb30630a72392982a35314782356377ee8f77dbf101871a2"
+   },
+   {
+    "building": "house-invitations",
+    "error": "fetch 404 /live/portal-village-kit-001/kit.js?v=e7b02f729d080bcecb30630a72392982a35314782356377ee8f77dbf101871a2"
+   }
+  ],
+  "residents": [
+   "Lamp keeper",
+   "Joiner",
+   "Seed keeper",
+   "Tea keeper",
+   "Gate keeper",
+   "Road traveler"
+  ],
+  "buildings": 0
+ },
+ "bridge": [],
+ "pageErrors": [],
+ "consoleErrors": [
+  "[warning] Failed to execute 'postMessage' on 'DOMWindow': The target origin provided ('http://127.0.0.1:8787') does not match the recipient window's origin ('http://127.0.0.1:41959').",
+  "[error] Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "[error] RevisionError: fetch 404 /live/portal-village-kit-001/kit.js?v=e7b02f729d080bcecb30630a72392982a35314782356377ee8f77dbf101871a2\n    at http://127.0.0.1:8787/live/asset-foundry/resolver.js:57:140",
+  "[error] RevisionError: fetch 404 /live/portal-village-kit-001/kit.js?v=e7b02f729d080bcecb30630a72392982a35314782356377ee8f77dbf101871a2\n    at http://127.0.0.1:8787/live/asset-foundry/resolver.js:57:140",
+  "[error] RevisionError: fetch 404 /live/portal-village-kit-001/kit.js?v=e7b02f729d080bcecb30630a72392982a35314782356377ee8f77dbf101871a2\n    at http://127.0.0.1:8787/live/asset-foundry/resolver.js:57:140",
+  "[error] RevisionError: fetch 404 /live/portal-village-kit-001/kit.js?v=e7b02f729d080bcecb30630a72392982a35314782356377ee8f77dbf101871a2\n    at http://127.0.0.1:8787/live/asset-foundry/resolver.js:57:140",
+  "[warning] Failed to execute 'postMessage' on 'DOMWindow': The target origin provided ('http://127.0.0.1:8787') does not match the recipient window's origin ('http://127.0.0.1:41959').",
+  "[error] Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "[warning] props rack staff fetch 404 /live/weapons-greybox-001/export/staff.glb",
+  "[warning] Failed to execute 'postMessage' on 'DOMWindow': The target origin provided ('http://127.0.0.1:8787') does not match the recipient window's origin ('http://127.0.0.1:41959').",
+  "[error] Access to fetch at 'http://127.0.0.1:8787/sect/cult/ual.glb' from origin 'null' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. If an opaque response serves your needs, set the request's mode to 'no-cors' to fetch the resource with CORS disabled.",
+  "[error] Failed to load resource: net::ERR_FAILED",
+  "[warning] bake ual-tripo Failed to fetch",
+  "[warning] MIRROR: revision drift on glb-vsix-lamp: pinned 6817d621ee08, served 2073389dc09c {ref: uaf:glb-vsix-lamp@6817d621ee082240a6ee992cf49e099d161e5c425f2195c110b9f7a3bb52cb53, got: 2073389dc09caa1582df9aa1025a811a5b7d943c617c55fb75b3b9a016d5348c}",
+  "[warning] bake ual-tripo Failed to fetch",
+  "[warning] bake ual-tripo Failed to fetch",
+  "[warning] MIRROR: revision drift on glb-vsix-seed: pinned e8b89bd1f774, served 179ae4e76855 {ref: uaf:glb-vsix-seed@e8b89bd1f7744ab8c3470a184e0161eb5a39b1ef090f8994035dfea5b46694a7, got: 179ae4e76855f0dc0e9ec4c398f7d36a21626692d1208070efbd3f09c9930925}",
+  "[warning] bake ual-tripo Failed to fetch",
+  "[warning] MIRROR: revision drift on glb-vsix-tea: pinned a79223b72d9a, served d448fe2d4b02 {ref: uaf:glb-vsix-tea@a79223b72d9aeee23853e5d44caf99aa9c9a0f503a982fa328badaac82117583, got: d448fe2d4b02f018f49ad9831be3b3c7e94f460d20560fb21886e1dfa3c87713}",
+  "[warning] bake ual-tripo Failed to fetch",
+  "[warning] MIRROR: revision drift on glb-vsix-gate: pinned 1635abb59eae, served 70dc7304f14f {ref: uaf:glb-vsix-gate@1635abb59eaea183cb59e136343d90a231951e3e1cb13df7f110dcfb1d01e481, got: 70dc7304f14f8700168266250ecc943221eef9ba2d0bd2f3b36e65ebae2aca3d}",
+  "[warning] bake ual-tripo Failed to fetch",
+  "[warning] MIRROR: revision drift on glb-vsix-road: pinned 9c415cafe7c5, served fcb0ee2832c2 {ref: uaf:glb-vsix-road@9c415cafe7c5bd6d5069ea6f75edc09308180c6f20c452b3eabe2dd46ef92806, got: fcb0ee2832c276a757f4d4403af9fb63548dc6413866692dabee794e1e82dde2}",
+  "[warning] bake ual-tripo Failed to fetch",
+  "[warning] Failed to execute 'postMessage' on 'DOMWindow': The target origin provided ('http://127.0.0.1:8787') does not match the recipient window's origin ('http://127.0.0.1:41959')."
+ ],
+ "failed": [
+  "404 http://127.0.0.1:8787/live/portal-village-kit-001/kit.js?v=e7b02f729d080bcecb30630a72392982a35314782356377ee8f77dbf101871a2",
+  "404 http://127.0.0.1:8787/live/weapons-greybox-001/export/staff.glb?v=7dbcd46966274f21bd71a8e82bf27c766f6f05a35346c1b9735b43830d62d937"
+ ],
+ "live": "local mirror of the live store (read_live_file), served with the live route CSP and storage shim"
+}

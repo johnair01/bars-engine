@@ -37,6 +37,10 @@ jobs:
         run: npm ci
 
       - name: Check (generate + verify + lint + tsc)
+        env:
+          # tsc over this repo outgrew Node's default 4 GB heap on 2026-12-31 (main 82084ad6, exit 134, no type errors).
+          # The same setting scripts/local/check.sh uses.
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npm run check
 
       - name: Native private BAR OAuth replay and inheritance boundaries
@@ -50,14 +54,14 @@ jobs:
           set -o pipefail
           npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script | psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -v ON_ERROR_STOP=1 -q
           psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -v ON_ERROR_STOP=1 -q -f prisma/migrations/20261207130000_board_doc_heads/migration.sql
-          npx vitest run --maxWorkers=1 src/lib/cultivation/chat/__tests__/postgres.test.ts src/lib/cultivation/chat/__tests__/commons-postgres.test.ts src/lib/fruit/__tests__/commons-picked-source-db.test.ts src/lib/work/__tests__/ticket-read-postgres.test.ts
+          npx vitest run --maxWorkers=1 src/lib/cultivation/chat/__tests__/postgres.test.ts src/lib/cultivation/chat/__tests__/commons-postgres.test.ts src/lib/fruit/__tests__/commons-picked-source-db.test.ts src/lib/live/__tests__/player-creations-postgres.test.ts src/lib/work/__tests__/ticket-read-postgres.test.ts
 
       # A ticket worked one move at a time is never held for it, and three claims that log nothing still are (2026-12-30).
       # The claim, the release and the lapsed-lease sweep run their real SQL, each suite in a schema it makes and drops.
       - name: Work queue claims, releases and lapses on PostgreSQL
         env:
           WORK_LOOP_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
-        run: npx vitest run --maxWorkers=1 src/lib/work/__tests__/finished-rounds.test.ts src/lib/work/__tests__/loop.test.ts src/lib/work/__tests__/claim-cap.test.ts src/lib/work/__tests__/queue.test.ts
+        run: npx vitest run --maxWorkers=1 src/lib/work/__tests__/finished-rounds.test.ts src/lib/work/__tests__/hold-lets-go.test.ts src/lib/work/__tests__/loop.test.ts src/lib/work/__tests__/claim-cap.test.ts src/lib/work/__tests__/queue.test.ts
 
       # whats_next read every open ticket's whole history and failed at 7.06 MB (2026-12-30). A new read of a growing table
       # that loads whole rows or history with no bound fails here; the reads already there are a list that may only shrink.
@@ -89,7 +93,11 @@ jobs:
 
       # A newcomer signs in, reads their own orientation and records their walk (NPG-3, Steven MVP). No database.
       - name: Newcomer sign-in and orientation
-        run: npx vitest run src/lib/orientation src/lib/mcp-oauth src/app/api/mcp/oauth/authorize/__tests__/player-scope.test.ts src/lib/work/__tests__/lines.test.ts
+        run: npx vitest run src/lib/orientation src/lib/mcp-oauth src/app/api/mcp/oauth/authorize/__tests__/player-scope.test.ts src/lib/work/__tests__/lines.test.ts src/lib/mcp/__tests__/test-player-checkout.test.ts
+
+      # Native browser claim policy and steward grant/write boundaries must travel together. No database.
+      - name: Steward claim policy and scoped permissions
+        run: npx vitest run --maxWorkers=1 src/lib/live/__tests__/world-stewards.test.ts
 
       # Foundry browser-verify: the manifest rules and the receipt fingerprint, with no browser and no database. The
       # operation itself needs Chromium and a local Postgres, which is the box's job (tools/foundry/ops/README.md).

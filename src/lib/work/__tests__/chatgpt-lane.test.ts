@@ -151,6 +151,18 @@ describe('Admission', () => {
     expect(CHATGPT_CAPABILITIES).toContain('checkpoint')
   })
 
+  it('reports the FreeMilk lane as an attended pull lane, always open with no heartbeat needed', async () => {
+    expect(LANES).toContain('freemilk')
+    const { db } = fakeDb([], [
+      { lane: 'freemilk', dry: true, dryUntil: new Date(NOW.getTime() + 3_600_000), note: null, updatedAt: NOW },
+      { lane: 'freebuff', dry: false, dryUntil: null, note: null, updatedAt: NOW },
+    ])
+    const by = Object.fromEntries((await laneAvailability(db, NOW)).lanes.map(l => [l.lane, l]))
+    expect(by.freemilk).toMatchObject({ kind: 'attended', lit: true, available: true, requiresOwnIdentity: false, needsHeartbeat: false })
+    expect(by.freemilk.note).toContain('Attended pull lane')
+    expect(by.freebuff).toMatchObject({ kind: 'attended', lit: true, needsHeartbeat: false })
+  })
+
   it('reads DeepAI unlit when no worker has beaten, the same fact worker_health reports', async () => {
     const { db } = fakeDb([], [
       { lane: 'deepai', dry: false, dryUntil: null, note: null, updatedAt: NOW },

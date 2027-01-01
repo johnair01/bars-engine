@@ -65,6 +65,8 @@ model DemoOrientationLink {
 }
 
 model Player {
+  insightGrantsSent SatchelInsightGrant[] @relation("InsightGrantSender")
+  insightGrantsReceived SatchelInsightGrant[] @relation("InsightGrantRecipient")
   id                             String                      @id @default(cuid())
   proofClaims                    ProofClaim[]
   accountId                      String?
@@ -299,6 +301,7 @@ model Bar {
 }
 
 model CustomBar {
+  satchelInsightGrants SatchelInsightGrant[]
   id                                   String                 @id @default(cuid())
   creatorId                            String
   title                                String
@@ -6012,3 +6015,23 @@ model ProofClaim {
   @@map("proof_claims")
 }
 
+
+/// Private satchel read only. Never a BAR share, quest assignment or permission to plant.
+model SatchelInsightGrant {
+  includePrivatePhotos Boolean @default(false)
+  id          String @unique @default(uuid())
+  acceptedAt  DateTime?
+  barId       String
+  creatorId   String
+  recipientId String
+  revision    String
+  createdAt   DateTime @default(now())
+  revokedAt   DateTime?
+  bar         CustomBar @relation(fields: [barId], references: [id], onDelete: Cascade)
+  creator     Player @relation("InsightGrantSender", fields: [creatorId], references: [id], onDelete: Cascade)
+  recipient   Player @relation("InsightGrantRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@id([barId, creatorId, recipientId, revision])
+  @@index([recipientId, revokedAt])
+  @@map("satchel_insight_grants")
+}

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import {
     readVaultCap,
+    getVaultMaxPrivateDrafts,
     isVaultCapacityError,
     stripVaultCompostPath,
     VAULT_CAP_MESSAGES,
@@ -59,7 +60,16 @@ function testStripCompostPath() {
     assert.equal(stripVaultCompostPath('plain'), 'plain')
 }
 
+function testDefaultDraftCap() {
+    // Wendell, 2027-01-01: "For starters let's increase the vault capacity to 200".
+    const saved = process.env.VAULT_MAX_PRIVATE_DRAFTS
+    delete process.env.VAULT_MAX_PRIVATE_DRAFTS
+    assert.equal(getVaultMaxPrivateDrafts(), 200)
+    if (saved !== undefined) process.env.VAULT_MAX_PRIVATE_DRAFTS = saved
+}
+
 testReadVaultCap()
+testDefaultDraftCap()
 testCapacityErrorDetection()
 testStripCompostPath()
 console.log('vault-limits: readVaultCap + capacity-error helpers OK')

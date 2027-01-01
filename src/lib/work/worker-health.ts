@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client'
 import { laneState } from './queue'
 import { tallyShadow } from './shadow'
-import { LANES, LANE_WORKERS, CAP_LIVE_MS, CALRUNIAN_LANE, FREEBB_LANE, DECK_CEILING, isLane, isInteractiveLane, laneKind, type LaneKind } from './lanes'
+import { LANES, LANE_WORKERS, CAP_LIVE_MS, CALRUNIAN_LANE, FREEMILK_LANE, FREEBB_LANE, DECK_CEILING, isLane, isInteractiveLane, laneKind, type LaneKind } from './lanes'
 
 /**
  * Worker Health 001: read-only, capacity-aware lane preflight (ticket cmxauvc6d02wpi0pd9pps0cci). It extends the lane
@@ -270,11 +270,11 @@ export interface Preflight {
 export const REMEDIATION_MAX = 2
 
 /**
- * Lanes the existing routing never sends new work to by overflow: Freebuff is worked only from its own environment
- * (`lanePullRefusal`), and Zo and the Calrunian box take only tickets whose own order names them (`routeLane`). A caller
- * assertion does not override those restrictions, so they are never offered as alternatives.
+ * Lanes the existing routing never sends new work to by overflow: Freebuff and FreeMilk are worked only from their own
+ * environment (`lanePullRefusal`), and Zo and the Calrunian box take only tickets whose own order names them
+ * (`routeLane`). A caller assertion does not override those restrictions, so they are never offered as alternatives.
  */
-const NEVER_OFFERED: readonly string[] = ['zo', FREEBB_LANE, CALRUNIAN_LANE]
+const NEVER_OFFERED: readonly string[] = ['zo', FREEBB_LANE, FREEMILK_LANE, CALRUNIAN_LANE]
 
 function remediationOf(attempts: unknown): Remediation {
   const inputValid = attempts === undefined || (typeof attempts === 'number' && Number.isInteger(attempts) && attempts >= 0)

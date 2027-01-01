@@ -3,13 +3,14 @@ import { randomBytes } from 'crypto'
 import { cookies } from 'next/headers'
 import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
-import { type Doc, type Op, type Target, type Who, invitedView, itemFor, mayWrite, merge, plantedHome, roomSummary } from './rules'
+import { type Doc, type Op, type Target, type Who, invitedView, itemFor, mayWrite, merge, roomSummary } from './rules'
 import { settle, viewGarden } from './shared-pick'
 import { cleanCopy } from '../../../public/between/friendcraft/deck.js'
 import { bowls } from '../../../public/between/growth.js'
 import { COST } from '../../../public/between/friendcraft/deck.js'
 import { draw, forYou, isMove, move, seen, worded } from './turn'
 import { cleanPath } from '../../../public/between/games/core.js'
+import { ensureOwnerHomeRecord } from './farm-store'
 
 /**
  * The Between's Postgres store (six-faces-council bh-move-to-bars-engine, 2026-10-17). The page polls one snapshot
@@ -172,6 +173,7 @@ export async function write(gardenId: string, who: Who, t: Target, op: Op, data:
 }
 
 export async function plant(playerId: string, data: Doc) {
+  if (data.kind === 'home') throw new Error('Register homes through the owner entrance')
   return db.betweenGarden.create({
     data: { startedById: playerId, inviteToken: newInviteToken(), data: asJson(data), members: { create: { playerId } } },
     select: { id: true },
@@ -184,8 +186,9 @@ export async function plant(playerId: string, data: Doc) {
  */
 export async function gardensOf(playerId: string) {
   const rows = await db.betweenMember.findMany({ where: { playerId }, include: { garden: true }, orderBy: { joinedAt: 'desc' } })
-  const homeRow = rows.find(r => asDoc(r.garden.data).kind === 'home') ?? null
-  const rooms = rows.filter(r => r !== homeRow)
+  const homeRows = rows.filter(r => asDoc(r.garden.data).kind === 'home')
+  const homeRow = homeRows.length === 1 && homeRows[0].garden.startedById === playerId ? homeRows[0] : null
+  const rooms = rows.filter(r => asDoc(r.garden.data).kind !== 'home')
   const ids = rooms.map(r => r.gardenId)
   const since = new Date(Date.now() - HERE_MS)
   const [items, others, presence, homeDoc] = await Promise.all([
@@ -211,10 +214,10 @@ export async function gardensOf(playerId: string) {
 
 /** The player's homeroom, made on the first call (br-home-is-a-room). */
 export async function ensureHome(playerId: string) {
+  const owner = await ensureOwnerHomeRecord(db, playerId)
   const found = await gardensOf(playerId)
-  if (found.home) return found
-  await plant(playerId, plantedHome(playerId))
-  return gardensOf(playerId)
+  // Ambiguous/foreign homes are never selected by a legacy caller either.
+  return owner.status === 'owned' && found.home?.id === owner.homeId ? found : { ...found, home: null }
 }
 
 /** The games the coin table can be steered toward (his note 2026-11-02: everyone starts with general). */

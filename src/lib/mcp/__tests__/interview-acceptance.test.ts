@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { createHash } from 'node:crypto'
-import { checkMove, InterviewSchema, OuroborosInterviewSchema, nextMove, parseMoveRecord, type MoveRecord } from '@/lib/board/move-rules'
+import { auditFrame, checkMove, InterviewSchema, ChatInterviewSchema, OuroborosInterviewSchema, nextMove, parseMoveRecord, type MoveRecord } from '@/lib/board/move-rules'
 import { buildMoveLog } from '@/lib/board/move-log'
-import { verifyInterview } from '../interview-acceptance'
+import { verifiedInterviewsForAudit, verifyInterview, verifyRetainedInterview } from '../interview-acceptance'
 
 const hash = (s: Uint8Array | string) => createHash('sha256').update(s).digest('hex')
 const state = new TextEncoder().encode(JSON.stringify({ interview_id: 'interview_test', status: 'completed',
@@ -52,7 +52,7 @@ Open Up on ticket:cmy4otwcr0u5z9o99v0ww3tqb.`
 const seedAnswers = { body: seedAnswersBody }
 const seedGoal = { body: seedGoalBody }
 const seedCharge = { charges: SEED_FEELINGS }
-const seedChat = InterviewSchema.parse({ source: 'chat', sessionId: SEED_SESSION,
+const seedChat = ChatInterviewSchema.parse({ source: 'chat', sessionId: SEED_SESSION,
   answersRecord: 'bar-to-seed-open-up-answers-001', answersBodySha: hash(seedAnswersBody),
   chargeRow: 'bar-to-seed-open-up-charge-1', reportedFeelings: SEED_FEELINGS,
   approvalRecord: 'bar-to-seed-goal-line-ruling-001', approvalBodySha: hash(seedGoalBody),
@@ -66,6 +66,22 @@ describe('interview acceptance alternative', () => {
     expect(n.alternatives?.map(a => a.mode)).toEqual(['ouroboros', 'chat'])
   })
   it('validates the retained bytes, scope and approval', () => expect(verifyInterview(w,'abc',state,approval)).toBeNull())
+  it('accepts the owner’s exact goal approval only when the retained final answer agrees', () => {
+    const assent = 'Yes, I approve this goal'
+    const approvedState = new TextEncoder().encode(JSON.stringify({ interview_id: 'interview_test', status: 'completed',
+      ambiguity_score: 0.1435, requirement_input_revision: 2, completion_candidate_streak: 2,
+      rounds: [
+        { round_number: 1, question: 'What is the goal?', user_response: 'Plant the original BAR', provenance: 'user' },
+        { round_number: 2, question: 'Approve this goal?', user_response: `[from-user] ${assent}`, provenance: 'user' },
+      ] }))
+    const approvedDoc = { body: `Plant the original BAR\n${assent}`, links: [{ to: 'ticket:abc', kind: 'cites' }] }
+    const approvedWitness = { ...w, stateSha: hash(approvedState), revision: 2, goal: 'Plant the original BAR',
+      assent, approvalBodySha: hash(approvedDoc.body) }
+    expect(verifyInterview(approvedWitness, 'abc', approvedState, approvedDoc)).toBeNull()
+    const changedState = new TextEncoder().encode(new TextDecoder().decode(approvedState).replace(assent, 'No'))
+    expect(verifyInterview({ ...approvedWitness, stateSha: hash(changedState) }, 'abc', changedState, approvedDoc))
+      .toBe('goal approval does not match the final retained user answer')
+  })
   it('accepts the seed chat interview and its real reported feelings', () => {
     expect(verifyInterview(seedChat, SEED_TICKET, seedAnswers, seedGoal, seedCharge)).toBeNull()
     expect(checkMove([{ move: 'wakeUp', cites: [`ticket:${SEED_TICKET}`] }], seedRec, { actor: 'agent', interviewVerified: true })).toEqual({ ok: true })
@@ -118,5 +134,99 @@ describe('interview acceptance alternative', () => {
     expect(checkMove(ledger,{...rec,proposedVibeulons:[{origin:'rolled'}]},{actor:'agent',interviewVerified:true}).ok).toBe(false)
     expect(nextMove([...ledger,rec]).needs.join(' ')).toContain('EA pairing unknown')
     expect(parseMoveRecord(rec).ok).toBe(true)
+  })
+})
+
+describe('audit of retained interview receipts', () => {
+  const kitReaders = {
+    readKitFile: async (_path: string) => ({ entry: { sha: w.stateSha, size: state.byteLength },
+      body: new Response(state).body! }),
+    latestDoc: async (_board: string, _collection: string, _id: string) => approval,
+  }
+  const chatReaders = {
+    readKitFile: async (_path: string) => null,
+    latestDoc: async (_board: string, collection: string, id: string) =>
+      collection === 'questions' && id === 'bar-to-seed-open-up-charge-1' ? seedCharge :
+      id === 'bar-to-seed-open-up-answers-001' ? seedAnswers :
+      id === 'bar-to-seed-goal-line-ruling-001' ? seedGoal : null,
+  }
+  it('passes an Ouroboros receipt only with exact retained witness verification', async () => {
+    const records = [...ledger, rec]
+    expect(auditFrame(records).gaps).toHaveLength(1)
+    expect(await verifyRetainedInterview(w, 'abc', kitReaders)).toBeNull()
+    const verified = await verifiedInterviewsForAudit(records, 'root', 'abc', kitReaders)
+    expect(auditFrame(records, 'root', verified).gaps).toEqual([])
+  })
+  it('re-audits the Batch 14 verbatim goal assent against the final retained user answer', async () => {
+    const assent = 'Yes, I approve this goal'
+    const approvedDoc = { body: `${w.goal}\n${assent}`, links: approval.links }
+    const witnessFor = (final: string) => {
+      const bytes = new TextEncoder().encode(JSON.stringify({ interview_id: w.sessionId, status: 'completed',
+        ambiguity_score: 0.1435, requirement_input_revision: 2, completion_candidate_streak: 2,
+        rounds: [
+          { round_number: 1, question: 'Goal?', user_response: w.goal, provenance: 'user' },
+          { round_number: 2, question: 'Approve?', user_response: `[from-user] ${final}`, provenance: 'user' },
+        ] }))
+      const interview = { ...w, revision: 2, assent, stateSha: hash(bytes), approvalBodySha: hash(approvedDoc.body) }
+      const record: MoveRecord = { move: 'openUp', interview }
+      const readers = {
+        readKitFile: async () => ({ entry: { sha: interview.stateSha, size: bytes.byteLength }, body: new Response(bytes).body! }),
+        latestDoc: async () => approvedDoc,
+      }
+      return { records: [...ledger, record], readers }
+    }
+    for (const final of [assent, 'No']) {
+      const { records, readers } = witnessFor(final)
+      const verified = await verifiedInterviewsForAudit(records, 'root', 'abc', readers)
+      expect(auditFrame(records, 'root', verified).gaps).toHaveLength(final === assent ? 0 : 1)
+    }
+  })
+  it('passes the retained chat receipt using its real answers, approval and charge', async () => {
+    const records = [{ move: 'wakeUp', cites: [`ticket:${SEED_TICKET}`] } as MoveRecord, seedRec]
+    const verified = await verifiedInterviewsForAudit(records, 'root', SEED_TICKET, chatReaders)
+    expect(auditFrame(records, 'root', verified).gaps).toEqual([])
+  })
+  it('keeps the gap on wrong ticket, missing state, changed approval or failed read', async () => {
+    const records = [...ledger, rec]
+    for (const [ticket, readers] of [
+      ['another', kitReaders],
+      ['abc', { ...kitReaders, readKitFile: async () => null }],
+      ['abc', { ...kitReaders, latestDoc: async () => ({ ...approval, body: 'changed' }) }],
+      ['abc', { ...kitReaders, readKitFile: async () => { throw new Error('unavailable') } }],
+    ] as const) {
+      const verified = await verifiedInterviewsForAudit(records, 'root', ticket, readers)
+      expect(auditFrame(records, 'root', verified).gaps).toHaveLength(1)
+    }
+  })
+  it('does not let one verified receipt bless a different record or a mixed Open Up', async () => {
+    const other = { ...rec, interview: { ...w, goal: 'changed' } }
+    const mixed = { ...rec, rolls: [] }
+    const records = [...ledger, rec, other, mixed]
+    const verified = await verifiedInterviewsForAudit(records, 'root', 'abc', kitReaders)
+    expect(auditFrame(records, 'root', verified).gaps).toHaveLength(2)
+    expect(auditFrame([{ ...rec }], 'root', verified).gaps).toHaveLength(1)
+  })
+  it('does not read out-of-frame interviews and does not trust caller verification flags', async () => {
+    const forged = { ...rec, frame: 'bar:abc', interviewVerified: true }
+    let reads = 0
+    const readers = { ...kitReaders, readKitFile: async (path: string) => { reads++; return kitReaders.readKitFile(path) } }
+    const verified = await verifiedInterviewsForAudit([forged], 'root', 'abc', readers)
+    expect(reads).toBe(0)
+    expect(auditFrame([forged], 'bar:abc', verified).gaps).toHaveLength(1)
+    const poisoned = { ...rec, interviewVerified: true }
+    const noRetainedState = { ...kitReaders, readKitFile: async () => null }
+    const unverified = await verifiedInterviewsForAudit([poisoned], 'root', 'abc', noRetainedState)
+    expect(auditFrame([poisoned], 'root', unverified).gaps).toHaveLength(1)
+  })
+  it('does not substitute owner evidence or caller flags for a named agent decision', async () => {
+    const interview = InterviewSchema.parse({
+      source: 'agent-ouroboros', sessionId: w.sessionId, statePath: w.statePath,
+      stateSha: w.stateSha, revision: w.revision, sourceRecord: 'source-record',
+      actorPlayerId: 'actor-player', goal: w.goal, decision: 'choose',
+    })
+    const record = { move: 'openUp' as const, interview, interviewVerified: true }
+    expect(await verifyRetainedInterview(interview, 'abc', kitReaders)).not.toBeNull()
+    const verified = await verifiedInterviewsForAudit([record], 'root', 'abc', kitReaders)
+    expect(auditFrame([record], 'root', verified).gaps).toHaveLength(1)
   })
 })

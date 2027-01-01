@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client'
 import { latestDoc } from '@/lib/board/store'
 import { fileAnswer } from './carrier'
+import { readWaiters, withWaiters } from './waiters'
 import { ticketFromAnswer, ticketFromLever, ticketFromStep, type AnswerDoc, type LeverDoc, type RowDoc, type StepDoc } from './ticket'
 
 /**
@@ -18,7 +19,7 @@ export async function ticketFromSave(db: PrismaClient, board: string, collection
       ? ticketFromStep(board, collection, docId, doc as StepDoc)
       : collection === 'positions'
         ? ticketFromLever(board, collection, docId, doc as LeverDoc, row)
-        : ticketFromAnswer(board, collection, docId, doc as AnswerDoc, row)
+        : ticketFromAnswer(board, collection, docId, doc as AnswerDoc, withWaiters(row, docId, await readWaiters(db)))
     if (!draft) return null
     const r = await fileAnswer(db, draft)
     if (!r) return null

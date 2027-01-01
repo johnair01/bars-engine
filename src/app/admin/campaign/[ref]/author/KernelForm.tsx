@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { saveNarrativeKernel } from './actions'
 
-export function KernelForm({ initialKernel }: { initialKernel: string | null }) {
+export function KernelForm({ campaignRef, initialKernel }: { campaignRef: string; initialKernel: string | null }) {
   const [kernel, setKernel] = useState(initialKernel ?? '')
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -13,7 +13,7 @@ export function KernelForm({ initialKernel }: { initialKernel: string | null }) 
     setSaved(false)
     setError(null)
     startTransition(async () => {
-      const r = await saveNarrativeKernel(kernel)
+      const r = await saveNarrativeKernel(campaignRef, kernel)
       if ('error' in r) setError(r.error)
       else setSaved(true)
     })

@@ -14,7 +14,6 @@ import {
   EVENT_CAMPAIGN_TYPE_AWARENESS_CONTENT_RUN,
   isCalendarEventCampaignType,
 } from '@/lib/event-campaign-types'
-import { getWorldVenueEntryForInstance } from '@/actions/spatial-maps'
 import { InviteButton } from './InviteButton'
 import { InviteToEventButton } from './InviteToEventButton'
 import {
@@ -107,7 +106,6 @@ export default async function EventPage() {
   const rootEvents = eventArtifacts.filter((e) => !e.parentEventArtifactId)
   const childrenOf = (parentId: string) =>
     eventArtifacts.filter((e) => e.parentEventArtifactId === parentId)
-  const worldVenue = await getWorldVenueEntryForInstance(instance.id)
   const wakeUpContent = instance.wakeUpContent ?? ''
   const showUpContent = instance.showUpContent ?? ''
   const refForDonate = instance.campaignRef?.trim() || instance.slug?.trim() || 'bruised-banana'
@@ -462,18 +460,6 @@ export default async function EventPage() {
             canSendEventInvites={canSendEventInvites}
           />
 
-          {/* World venue — admin view */}
-          {worldVenue && (
-            <div className="pt-2" style={{ borderTop: '1px solid var(--ep-border)' }}>
-              <Link
-                href={worldVenue.href}
-                className="text-xs hover:underline"
-                style={{ color: 'var(--ep-cyan)' }}
-              >
-                Pixel venue: {worldVenue.mapName}
-              </Link>
-            </div>
-          )}
         </EventAdminToolbar>
       )}
 

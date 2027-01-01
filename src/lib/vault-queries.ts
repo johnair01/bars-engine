@@ -3,6 +3,7 @@
  * @see .specify/specs/vault-page-experience/spec.md
  */
 import { dbBase } from '@/lib/db'
+import { looseBars } from '@/lib/live/bench-bars'
 import { CAPTURE_BAR_TYPES, daysAgoDate, VAULT_ROOM_LIST_CAP, VAULT_SERVER_LIST_CAP, VAULT_STALE_DAYS } from '@/lib/vault-ui'
 import { whoContactGrammarOrFilter } from '@/lib/vault-who-contacts'
 
@@ -14,6 +15,8 @@ export const draftWhere = (playerId: string) => ({
     archivedAt: null,
     type: { not: 'quest' as const },
     inviteId: null,
+    // A workbench BAR is on its creation. It is not a draft, and never counts toward how many drafts a player may hold.
+    AND: [looseBars],
 })
 
 /** Private drafts that are not on the Who / contacts ledger (see `whoContactVaultWhere`). */
