@@ -1,5 +1,5 @@
-// UI Bible: global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001
-// and ui-aesthetic-sheet003-controls-b: distinct deliberate recovery action.
+// @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001
+// @ui-bible ui-aesthetic-sheet003-controls-b: distinct deliberate recovery action.
 // Authenticated receiver for the existing Homestead scene. No URL-save mutation represents an owner action.
 import '/live/village-homestead-002/candidate/bridge-live-placement.js';
 const VH = window.VH;
