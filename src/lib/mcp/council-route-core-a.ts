@@ -185,7 +185,7 @@ export const LOOP_TOOL_NAMES = new Set<string>(LOOP_TOOLS.map((t) => t.name))
 /** A lane token reads the board and calls the four work loop tools for its own lane; it never writes anything else. */
 export const toolAllowedForWho = (who: Principal, tool: string): boolean => {
   if (who.via === 'lane-token') return READ_ONLY_TOOLS.includes(tool) || LOOP_TOOL_NAMES.has(tool)
-  // A world steward (newcomer or member) also reaches the live-store tools; stewardRefusal holds them to the world.
+  // A world steward (newcomer or member) also reaches world-local tools; stewardRefusal holds them to that world.
   if (isWorldSteward(who) && STEWARD_TOOLS.includes(tool)) return true
   if (who.via === 'oauth' && who.scope === SCOPE_NEWCOMER) return toolAllowedFor(SCOPE_NEWCOMER, tool)
   if (who.via === 'oauth' && who.access === 'member') return memberToolAllowed(tool, who.memberRole)

@@ -31,7 +31,7 @@ vi.mock('@/lib/council/access', async (orig) => ({
 import { setBackend, type ContentBackend } from '@/lib/board/content-store'
 import { POST } from '@/app/api/mcp/route'
 import { createCode, exchangeCode, NEWCOMER_TOOLS, STEWARD_TOOLS } from '@/lib/mcp-oauth'
-import { nextGrant, openInvite, stewardRefusal, worldsFrom } from '@/lib/live/world-stewards'
+import { createInvite, nextGrant, openInvite, stewardRefusal, worldsFrom } from '@/lib/live/world-stewards'
 import { GET as claimGet, POST as claimPost } from '@/app/steward/claim/[world]/route'
 
 const ORIGIN = 'http://localhost'
@@ -73,6 +73,7 @@ beforeEach(() => {
   store.saved = []
   store.players = new Map([
     ['p-pragya', { account: { email: 'pragya@example.test', emailVerifiedAt: new Date() } }],
+    ['p-wendell', { account: { email: 'wendell@example.test', emailVerifiedAt: new Date() } }],
     ['p-other', { account: { email: 'other@example.test', emailVerifiedAt: null } }],
   ])
   session.player = null
@@ -94,6 +95,7 @@ describe('who a grant names', () => {
     expect(worldsFrom(grants, 'p-b', 'pragya@example.test')).toEqual(['mail-world'])
     // A password signup leaves the email unproved, so the same typed address claims nothing.
     expect(worldsFrom(grants, 'p-b', null)).toEqual([])
+    expect(worldsFrom([{ world: 'owned-world', owner: 'p-b', stewards: [] }], 'p-b', null)).toEqual(['owned-world'])
   })
   it('adds and removes one steward without touching the others', () => {
     const doc = { world: 'w', stewards: [{ player: 'p-a', grantedBy: 'x', at: 't' }] }
@@ -167,8 +169,10 @@ describe('a world steward on a newcomer connection', () => {
     expect(outside.text).toContain('goes to the world\'s creator')
     expect(files.has('live/orientation-quest-004/candidate/x.json')).toBe(false)
     expect((await call(token, 'list_live_files', {})).isError).toBe(true)
-    for (const tool of ['list_tickets', 'read_rows', 'put_kit_files', 'post_rows', 'steward_world', 'query_custom_bars', 'list_bars'])
+    for (const tool of ['list_tickets', 'read_rows', 'put_kit_files', 'post_rows', 'query_custom_bars', 'list_bars'])
       expect((await rpc(token, 'tools/call', { name: tool, arguments: {} })).status, tool).toBe(403)
+    expect((await call(token, 'steward_world', { world: 'gift-world' })).isError).toBe(false)
+    expect((await call(token, 'steward_world', { world: 'orientation-quest-004' })).isError).toBe(true)
   })
 
   it('counts an email grant only for an account that proved that email', async () => {
@@ -225,7 +229,7 @@ describe('a claim link', () => {
     session.player = { id: 'p-pragya', name: 'Pragya' }
     const signedIn = await open('gift-world', token)
     const signedInHtml = await signedIn.text()
-    expect(signedInHtml).toContain('Take my world')
+    expect(signedInHtml).toContain('Join this world')
     // Both the header and document policy matter: a conflicting no-referrer meta overrides the header
     // and Chrome sends `Origin: null` on the native form POST. Keep the token/path out of Referer, not Origin.
     expect(signedIn.headers.get('referrer-policy')).toBe('strict-origin')
@@ -273,10 +277,40 @@ describe('a claim link', () => {
     try { expect(await (await claim('gift-world', fresh.token)).text()).toContain('expired') } finally { vi.useRealTimers() }
   })
 
-  it('is the owner\'s alone to make or cancel', async () => {
+  it('lets a local steward make or cancel a link only in their own world', async () => {
     await seedWorld()
     const token = newcomerToken('p-pragya')
     expect((await rpc(token, 'tools/call', { name: 'steward_world', arguments: { world: 'gift-world', invite: true } })).status).toBe(403)
+    expect((await call(KEY, 'steward_world', { world: 'gift-world', player: 'p-pragya' })).isError).toBe(false)
+    const invited = await call(token, 'steward_world', { world: 'gift-world', invite: true })
+    expect(invited.isError).toBe(false)
+    const id = (invited.out.invite as { id: string }).id
+    expect((await call(token, 'steward_world', { world: 'gift-world', cancel: id })).isError).toBe(false)
+    expect((await call(token, 'steward_world', { world: 'other-world', invite: true })).isError).toBe(true)
+  })
+
+  it('makes the gift claimant owner and the issuer a co-steward with local admin access', async () => {
+    await seedWorld()
+    const link = await createInvite({ world: 'gift-world', owner: true }, 'player:p-wendell', async () => true)
+    expect(link.ok).toBe(true)
+    if (!link.ok) return
+    expect(link.invite.role).toBe('owner')
+    session.player = { id: 'p-pragya', name: 'Pragya' }
+    expect(await (await open('gift-world', link.token)).text()).toContain('This world is yours')
+    expect((await claim('gift-world', link.token)).status).toBe(303)
+    const view = await call(KEY, 'steward_world', { world: 'gift-world' })
+    expect(view.out.owner).toBe('p-pragya')
+    expect((view.out.stewards as { player: string }[]).map((s) => s.player)).toEqual(['p-pragya', 'p-wendell'])
+    for (const player of ['p-pragya', 'p-wendell']) {
+      const token = newcomerToken(player)
+      expect((await rpc(token, 'tools/list')).body.result!.tools!.map((t) => t.name)).toContain('steward_world')
+      expect((await call(token, 'steward_world', { world: 'gift-world', invite: true })).isError).toBe(false)
+      expect((await call(token, 'steward_world', { world: 'gift-world', player: 'p-other' })).isError).toBe(false)
+      expect((await call(token, 'steward_world', { world: 'gift-world', player: 'p-other', remove: true })).isError).toBe(false)
+      expect((await call(token, 'steward_world', { world: 'other-world', invite: true })).isError).toBe(true)
+    }
+    expect((await call(newcomerToken('p-wendell'), 'steward_world', { world: 'gift-world', player: 'p-pragya', remove: true })).text).toContain('owner cannot be removed')
+    expect((await call(KEY, 'steward_world', { world: 'gift-world', invite: true, owner: true })).text).toContain('already has an owner')
   })
 
   it('refuses a claim that a signed-out visitor posts, or a form from another site', async () => {
