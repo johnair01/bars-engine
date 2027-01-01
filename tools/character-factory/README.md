@@ -61,5 +61,12 @@ averages. Boots and bracers are their own material (brown leather), read by thei
 longer counted as shin wrap. Run with `BEFORE=<last kept views-score.json>` and `parts-compare.json` names every part
 that scored worse than last time (roll it back) and every part that held or improved (keep it).
 
+## The six close views (`detail_views.py`)
+`python3 detail_views.py views.json <turnaround-dir> <out-dir>` judges our slender front and back renders against the
+construction sheet `A2-details.png` (sha256 checked): collar, sash knot and boots with shin wraps, front and back. Both
+are read into the same materials, and each part scores on how much of each material it holds. It cannot see layout:
+a shin that is one tan sleeve and a shin with crossed tan straps over brown leather hold a similar mix, so read
+`detail-views.jpg` beside the number.
+
 Turnaround pictures are not kept in git. Pass their folder with `--turnarounds`; `views.json` names each file, its sha256 and
 where each figure stands.
