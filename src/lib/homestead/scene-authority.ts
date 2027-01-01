@@ -80,16 +80,42 @@ export async function sceneState(db:Db,owner:string,session:unknown) {
   const current=await owned(db,owner,session)
   return current ? project(current.s) : null
 }
-export async function stepScene(db:Db,owner:string,session:unknown,direction:unknown) {
+export async function stepScene(db:Db,owner:string,session:unknown,direction:unknown,expectedTick?:unknown) {
   const current=await owned(db,owner,session);if(!current)return refuse('Enter your owned Homestead again.')
   const {soil,prev,s}=current,t=now()
   if(typeof direction!=='string'||!Object.hasOwn(dirs,direction))return refuse('Choose a walking direction.')
+  // Older cached scene clients may omit this field. The recovery-capable
+  // client always pins its observed tick; a delayed/repeated packet cannot
+  // move the owner after its tick has been consumed or fenced.
+  if(expectedTick!==undefined&&(!Number.isSafeInteger(expectedTick)||expectedTick!==s.tick))return refuse('The Homestead movement tick changed; reconnect here.')
   if(s.event)return refuse('Finish or cancel the current plot action before walking.')
   if(t-s.lastAt<STEP_MS)return {ok:true as const,scene:project(s)}
   const pos=directionStep(s.pos,direction as Dir)
   const next={...s,pos,tick:s.tick+1,moved:s.moved+distance(pos,s.pos),lastAt:t}
   if(!await save(db,soil.homeId,owner,prev,next))return refuse('The Homestead position changed; enter again.')
   return {ok:true as const,scene:project(next)}
+}
+/** Resolve exactly one uncertain walking command without replaying it.
+ * If it committed, return the same owner's authoritative position. If it has
+ * not, consume its expected tick with a no-motion CAS. A still-in-flight
+ * step then either loses its CAS or refuses its now-stale expected tick.
+ * No mana, movement distance, lastAt, plot, or placement event changes.
+ */
+export async function recoverSceneStep(db:Db,owner:string,session:unknown,expectedTick:unknown) {
+  if(typeof expectedTick!=='number'||!Number.isSafeInteger(expectedTick)||expectedTick<0||expectedTick>=Number.MAX_SAFE_INTEGER)
+    return refuse('Read your current Homestead movement tick.')
+  for(let attempt=0;attempt<3;attempt++){
+    const current=await owned(db,owner,session)
+    if(!current)return {...refuse('Enter your owned Homestead again.'),code:'scene-session-missing' as const}
+    const {soil,prev,s}=current
+    if(s.event)return refuse('Finish or cancel the current plot action before reconnecting.')
+    if(s.tick===expectedTick+1)return {ok:true as const,scene:project(s),recovery:'observed' as const}
+    if(s.tick!==expectedTick)return refuse('Your Homestead movement tick no longer matches.')
+    const next={...s,tick:s.tick+1}
+    if(await save(db,soil.homeId,owner,prev,next))return {ok:true as const,scene:project(next),recovery:'fenced' as const}
+    // A concurrent step or another recovery won. Read its committed result.
+  }
+  return refuse('Your Homestead position is changing; reconnect here.')
 }
 export async function beginScenePlacement(db:Db,owner:string,session:unknown,input:{act:Act;slot:number;barId:string;digest:string;sourceRevision:string;soilRevision:string}) {
   const current=await owned(db,owner,session);if(!current)return refuse('Enter your owned Homestead again.')
