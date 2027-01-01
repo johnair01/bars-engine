@@ -1077,7 +1077,7 @@ export const TOOLS = [
         email: { type: 'string' },
         remove: { type: 'boolean' },
         invite: { type: 'boolean' },
-        owner: { type: 'boolean', description: 'With invite: true, the first claimant becomes the world owner. Refused once an owner exists.' },
+        owner: { type: 'boolean', description: 'With invite: the first claimant owns the world. Default for an unowned gift. Refused once owned.' },
         hours: { type: 'number' },
         cancel: { type: 'string' },
       },
