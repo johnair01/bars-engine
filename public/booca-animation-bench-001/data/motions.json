@@ -1,0 +1,270 @@
+{
+ "source": "https://github.com/marcohildebrandmh-ops/booca-all-sports",
+ "credit": "Motions and muscle data: Booca All Sports, booca.org, CC BY 4.0",
+ "totals": {
+  "motions": 1928,
+  "sports": 414,
+  "Verified": 90,
+  "Partly backed": 487,
+  "Calculated": 1351
+ },
+ "motions": [
+  {
+   "key": "sprint",
+   "sport": "Sprint",
+   "name": "Sprint Stride",
+   "nameDe": "Laufzyklus",
+   "sportDe": "Sprint",
+   "label": "Verified",
+   "source": "gemischt",
+   "recording": "16_46",
+   "frames": 28,
+   "fps": 60,
+   "seconds": 0.467,
+   "cyclic": true,
+   "phases": [
+    "kontakt",
+    "schwung_1",
+    "schwung_2",
+    "schwung_3"
+   ],
+   "file": "data/clips/sprint.bin"
+  },
+  {
+   "key": "fit_knielauf",
+   "sport": "Fitness",
+   "name": "High Knees",
+   "nameDe": "Kniehebelauf",
+   "sportDe": "Fitness",
+   "label": "Verified",
+   "source": "nachgebaut",
+   "recording": "",
+   "frames": 43,
+   "fps": 60,
+   "seconds": 0.717,
+   "cyclic": true,
+   "phases": [
+    "rechts",
+    "links"
+   ],
+   "file": "data/clips/fit_knielauf.bin"
+  },
+  {
+   "key": "tk_dollyo",
+   "sport": "Taekwondo",
+   "name": "Dollyo-Chagi to the Head",
+   "nameDe": "Dollyo-Chagi zum Kopf",
+   "sportDe": "Taekwondo",
+   "label": "Verified",
+   "source": "nachgebaut",
+   "recording": "",
+   "frames": 139,
+   "fps": 60,
+   "seconds": 2.317,
+   "cyclic": false,
+   "phases": [
+    "stand",
+    "anheben",
+    "strecken",
+    "rueckzug",
+    "zurueck"
+   ],
+   "file": "data/clips/tk_dollyo.bin"
+  },
+  {
+   "key": "la_wende",
+   "sport": "Football",
+   "name": "Running Turn",
+   "nameDe": "Wende im Lauf",
+   "sportDe": "Fußball",
+   "label": "Verified",
+   "source": "gemischt",
+   "recording": "143_42",
+   "frames": 139,
+   "fps": 60,
+   "seconds": 2.317,
+   "cyclic": false,
+   "phases": [
+    "anlauf",
+    "bremsen",
+    "drehen",
+    "antritt"
+   ],
+   "file": "data/clips/la_wende.bin"
+  },
+  {
+   "key": "ka_gedan",
+   "sport": "Karate",
+   "name": "Gedan-Barai and Counter",
+   "nameDe": "Gedan-Barai mit Konter",
+   "sportDe": "Karate",
+   "label": "Partly backed",
+   "source": "nachgebaut",
+   "recording": "",
+   "frames": 181,
+   "fps": 60,
+   "seconds": 3.017,
+   "cyclic": false,
+   "phases": [
+    "bereit",
+    "ausholen",
+    "block",
+    "konter",
+    "halten"
+   ],
+   "file": "data/clips/ka_gedan.bin"
+  },
+  {
+   "key": "judo",
+   "sport": "Judo",
+   "name": "Shoulder Throw",
+   "nameDe": "Schulterwurf",
+   "sportDe": "Judo",
+   "label": "Partly backed",
+   "source": "nachgebaut",
+   "recording": null,
+   "frames": 163,
+   "fps": 60,
+   "seconds": 2.717,
+   "cyclic": false,
+   "phases": [
+    "kuzushi",
+    "eindrehen",
+    "wurf",
+    "ausklang"
+   ],
+   "file": "data/clips/judo.bin"
+  },
+  {
+   "key": "kf_schmetterling",
+   "sport": "Kung Fu",
+   "name": "Butterfly Kick",
+   "nameDe": "Schmetterlingstritt",
+   "sportDe": "Kung Fu",
+   "label": "Partly backed",
+   "source": "nachgebaut",
+   "recording": "",
+   "frames": 175,
+   "fps": 60,
+   "seconds": 2.917,
+   "cyclic": false,
+   "phases": [
+    "stand",
+    "schwung",
+    "schritt",
+    "absprung",
+    "flug",
+    "landung"
+   ],
+   "file": "data/clips/kf_schmetterling.bin"
+  },
+  {
+   "key": "fit_burpee",
+   "sport": "Fitness",
+   "name": "Burpee",
+   "nameDe": "Burpee",
+   "sportDe": "Fitness",
+   "label": "Partly backed",
+   "source": "nachgebaut",
+   "recording": "",
+   "frames": 198,
+   "fps": 60,
+   "seconds": 3.3,
+   "cyclic": true,
+   "phases": [
+    "hocken",
+    "strecken",
+    "liegestuetz",
+    "anhocken",
+    "sprung",
+    "landung"
+   ],
+   "file": "data/clips/fit_burpee.bin"
+  },
+  {
+   "key": "ta_salsa",
+   "sport": "Dance",
+   "name": "Salsa Basic Step",
+   "nameDe": "Salsa-Grundschritt",
+   "sportDe": "Tanzen",
+   "label": "Calculated",
+   "source": "aufnahme",
+   "recording": "60_15",
+   "frames": 174,
+   "fps": 60,
+   "seconds": 2.9,
+   "cyclic": true,
+   "phases": [
+    "vor",
+    "zurueck"
+   ],
+   "file": "data/clips/ta_salsa.bin"
+  },
+  {
+   "key": "ta_pirouette",
+   "sport": "Dance",
+   "name": "Double Pirouette",
+   "nameDe": "Doppelte Pirouette",
+   "sportDe": "Tanzen",
+   "label": "Calculated",
+   "source": "nachgebaut",
+   "recording": "",
+   "frames": 223,
+   "fps": 60,
+   "seconds": 3.717,
+   "cyclic": false,
+   "phases": [
+    "position",
+    "plie",
+    "drehung",
+    "schliessen",
+    "ausklang"
+   ],
+   "file": "data/clips/ta_pirouette.bin"
+  },
+  {
+   "key": "ju_rad",
+   "sport": "Football",
+   "name": "Cartwheel",
+   "nameDe": "Radschlag",
+   "sportDe": "Fußball",
+   "label": "Calculated",
+   "source": "gemischt",
+   "recording": "144_01",
+   "frames": 159,
+   "fps": 60,
+   "seconds": 2.65,
+   "cyclic": false,
+   "phases": [
+    "ausholen",
+    "stuetz_1",
+    "ueberkopf",
+    "stuetz_2",
+    "stand"
+   ],
+   "file": "data/clips/ju_rad.bin"
+  },
+  {
+   "key": "ba_jete",
+   "sport": "Ballet",
+   "name": "Grand Jeté",
+   "nameDe": "Grand Jeté",
+   "sportDe": "Ballett",
+   "label": "Calculated",
+   "source": "nachgebaut",
+   "recording": "",
+   "frames": 253,
+   "fps": 60,
+   "seconds": 4.217,
+   "cyclic": false,
+   "phases": [
+    "anlauf",
+    "absprung",
+    "spagat",
+    "landung",
+    "ausklang"
+   ],
+   "file": "data/clips/ba_jete.bin"
+  }
+ ]
+}

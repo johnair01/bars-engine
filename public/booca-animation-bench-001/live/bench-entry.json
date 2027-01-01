@@ -1,0 +1,5 @@
+{
+  "title": "Animation bench: Booca motions on village bodies",
+  "text": "Pick a village body. Pick a motion from Booca All Sports (1,928 motions, trust label shown). Tune speed, size, start and loop. Swap the body in place from the 78-bone village character to the 66-bone Booca figure on the same tuned motion. Motions and muscle data: Booca All Sports, booca.org, CC BY 4.0.",
+  "url": "https://bars-engine.vercel.app/booca-animation-bench-001/index.html"
+}
