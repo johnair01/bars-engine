@@ -37,6 +37,10 @@ jobs:
         run: npm ci
 
       - name: Check (generate + verify + lint + tsc)
+        env:
+          # tsc over this repo outgrew Node's default 4 GB heap on 2026-12-31 (main 82084ad6, exit 134, no type errors).
+          # The same setting scripts/local/check.sh uses.
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npm run check
 
       - name: Native private BAR OAuth replay and inheritance boundaries

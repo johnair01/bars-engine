@@ -557,15 +557,16 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     ? putLiveFiles({ ...args, by: `steward:${who.playerId}` }, { steward: true })
     : putLiveFiles(args)
   if (name === 'steward_world') {
-    // Only the owner's connection reaches this tool (toolAllowedForWho: not on any read, member, newcomer or lane list).
+    // A local admin can manage only their own world; the global owner may still open an unclaimed gift world.
     const grantedBy = who.via === 'oauth' ? `player:${who.playerId}` : who.via
     const exists = async (world: string) => Object.keys((await listLiveFiles(world)).files ?? {}).length > 0
     const world = typeof args.world === 'string' ? args.world.trim() : ''
+    if (isWorldSteward(who) && !stewardWorldsOf(who).includes(world)) return bad(`${world} is outside your worlds`)
     if (args.invite === true) {
       const r = await createInvite(args, grantedBy, exists)
       if (!r.ok) return bad(r.error)
       return ok({ board: 'council', world, link: `${publicOrigin()}/steward/claim/${world}?t=${r.token}`, invite: r.invite,
-        note: 'This link is shown once. The first person who signs in through it becomes the steward of this world, then it stops working.' })
+        note: `This link is shown once. The first person who signs in through it becomes the ${r.invite.role === 'owner' ? 'owner' : 'steward'} of this world, then it stops working.` })
     }
     if (typeof args.cancel === 'string' && args.cancel.trim()) {
       const r = await cancelInvite(world, args.cancel.trim(), grantedBy)
@@ -574,9 +575,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     if (args.player === undefined && args.email === undefined) return ok({ board: 'council', ...(await worldGrantView(world)) })
     const r = await stewardWorld(args, grantedBy, exists)
     if (!r.ok) return bad(r.error)
-    return ok({ board: 'council', world: r.doc.world, changed: r.changed, stewards: r.doc.stewards, invites: (r.doc.invites ?? []).map(inviteView),
-      reaches: 'list_live_files, read_live_file, put_live_files, revert_live_file and remove_live_file, for paths under '
-        + `${r.doc.world}/ only, on the steward's own newcomer or member connection. Nothing else opens.` })
+    return ok({ board: 'council', world: r.doc.world, owner: r.doc.owner ?? null, changed: r.changed, stewards: r.doc.stewards, invites: (r.doc.invites ?? []).map(inviteView),
+      reaches: 'World-local live-file tools and steward_world for this world only, on the steward\'s own newcomer or member connection. No global Council access opens.' })
   }
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)

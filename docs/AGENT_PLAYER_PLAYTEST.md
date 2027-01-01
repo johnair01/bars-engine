@@ -37,6 +37,21 @@ identity result, not a plant, till, harvest or other play result. Keep prior and
 The checker refuses a mismatch. Beyond this structural gate, retain native before/after source, plot and inventory
 readbacks; the reviewer must verify those retained identities before crediting resumed cultivation.
 
+## When the page needs a graphics card
+
+Most agent browsers have none, and some phones lose theirs. The live server handles it: `src/lib/live/no-card.ts` goes first
+in every live HTML page. When the browser has no card, it points the page's import map at
+`/live/no-graphics-card-001/three.js`, which draws on the processor. The world, its rules and its people are unchanged. Shadows,
+shine and bump are left out, and so is any colour a page makes only in its own shader, so judge looks on a phone.
+
+- Open the live page at its own address and play it. There is nothing to turn on.
+- To see the errors a page meets, open `/live/no-graphics-card-001/candidate/open.html?page=<game>/<file>.html`. A page that must
+  be signed in, like the homestead, opens at its own address instead.
+- To ask what is at a point of the picture and how the scene is lit, add `#ask=0,-0.5` to the page's address and wait 20 seconds.
+- The village takes up to 50 seconds to open this way, and a bench can take 10 or more. Wait for the text you expect before you
+  call something stuck.
+- When a surface comes out wrong, fix `three.js` in that folder. Every page gets the fix at once.
+
 ## Play the newcomer connection, with no browser
 
 `play_as_test_player` (owner OAuth only) calls one board tool as a checked-out `wa-test` player under the newcomer
