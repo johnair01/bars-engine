@@ -134,3 +134,16 @@ export async function plantSeedAct(
     return { ok: true as const }
   })
 }
+
+/** Same original BAR can arrive via a parcel, or already be in the player's own inventory. */
+export async function sourceParcelState(db: Tx, gardenId: string, playerId: string, barId: string) {
+  const [world, seeds] = await Promise.all([loadWorld(db, gardenId, playerId), loadSeeds(db, gardenId, playerId)])
+  const parcels = world.parcels.filter(p => p.captureId === barId)
+  if (parcels.length === 0) return { mode: 'direct' as const }
+  if (parcels.length !== 1) return { mode: 'unavailable' as const }
+  const parcel = parcels[0]
+  if (parcel.state === 'sealed') return { mode: 'sealed' as const, parcelId: parcel.id }
+  const matching = seeds.filter(s => s.parcelId === parcel.id && s.captureId === barId)
+  if (parcel.state !== 'opened' || matching.length !== 1) return { mode: 'unavailable' as const }
+  return { mode: 'carried' as const, parcelId: parcel.id, seedId: matching[0].id }
+}

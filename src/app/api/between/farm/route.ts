@@ -20,7 +20,7 @@ import { currentPlayer, ensureHome } from '@/lib/between/store'
 import { mintVibulon } from '@/actions/economy'
 import * as F from '@/lib/between/farm'
 import { plantSeedAct, worldAndSeeds } from '@/lib/between/farm-world-store'
-import { loadFarm, saveFarm } from '@/lib/between/farm-store'
+import { readFarmSave, writeFarmSave } from '@/lib/between/farm-store'
 import { shippedNotice } from '@/lib/founder-gate/shipped-notice'
 
 export const dynamic = 'force-dynamic'
@@ -30,10 +30,11 @@ const localDay = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/
 async function load(playerId: string) {
   const { home } = await ensureHome(playerId)
   if (!home) return null
-  return { gardenId: home.id, farm: await loadFarm(db, home.id, playerId) }
+  return await readFarmSave(db, home.id, playerId)
 }
 
-const save = (gardenId: string, playerId: string, farm: F.Farm, tx: Pick<typeof db, 'betweenPrivate'> = db) => saveFarm(tx, gardenId, playerId, farm)
+class FarmChanged extends Error {}
+const changed = () => NextResponse.json({ error: 'Farm changed. Read it again.' }, { status: 409 })
 
 export async function GET(req: NextRequest) {
   const player = await currentPlayer()
@@ -64,14 +65,15 @@ export async function POST(req: NextRequest) {
     let planted: F.Farm | null = null
     const out = await plantSeedAct(fn => db.$transaction(tx => fn(tx)), s.gardenId, player.id, seedId, async (tx, seed) => {
       // Read the farm inside the transaction so two tabs cannot plant the same seed twice.
-      const row = await tx.betweenPrivate.findUnique({ where: { gardenId_playerId_key: { gardenId: s.gardenId, playerId: player.id, key: 'farm' } } })
-      const raw = row?.data as Partial<F.Farm> | undefined
-      const cur: F.Farm = raw && typeof raw === 'object' ? { ...F.newFarm(), ...raw } : F.newFarm()
-      const pr = F.plant(F.settle(cur, today), i, seed.captureId, seed.label, now, today)
+      const observed = await readFarmSave(tx, s.gardenId, player.id)
+      const pr = F.plant(F.settle(observed.farm, today), i, seed.captureId, seed.label, now, today)
       if (!pr.ok) return { ok: false, why: pr.why }
-      await save(s.gardenId, player.id, pr.farm, tx)
+      if (!await writeFarmSave(tx, observed, pr.farm)) throw new FarmChanged()
       planted = pr.farm
       return { ok: true }
+    }).catch(error => {
+      if (error instanceof FarmChanged) return { ok: false as const, why: 'Farm changed. Read it again.' }
+      throw error
     })
     if (!out.ok || !planted) return NextResponse.json({ error: out.why ?? 'That did not work', farm: base }, { status: 422 })
     const sat = await worldAndSeeds(db, s.gardenId, player.id)
@@ -84,15 +86,16 @@ export async function POST(req: NextRequest) {
     let picked: F.Result
     try {
       picked = await db.$transaction(async tx => {
-        const current = F.settle(await loadFarm(tx, s.gardenId, player.id), today)
+        const observed = await readFarmSave(tx, s.gardenId, player.id)
+        const current = F.settle(observed.farm, today)
         const result = F.pick(current, i, today, harvestId)
         if (!result.ok) return result
         const credited = { ...result, farm: F.credit(result.farm, result.mint, today) }
-        await save(s.gardenId, player.id, credited.farm, tx)
+        if (!await writeFarmSave(tx, observed, credited.farm)) throw new FarmChanged()
         return credited
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
     } catch (error) {
-      if ((error as { code?: string }).code === 'P2034') {
+      if (error instanceof FarmChanged || (error as { code?: string }).code === 'P2034') {
         return NextResponse.json({ error: 'Farm changed while picking. Read it again.' }, { status: 409 })
       }
       throw error
@@ -120,7 +123,7 @@ export async function POST(req: NextRequest) {
   }
   if (!r.ok) return NextResponse.json({ error: r.why, farm: base }, { status: 422 })
   r = { ...r, farm: F.credit(r.farm, r.mint, today) }
-  await save(s.gardenId, player.id, r.farm)
+  if (!await writeFarmSave(db, s, r.farm)) return changed()
   if (r.mint > 0) {
     const title = b.act === 'reclear' ? 'Farm return' : 'Farm aligned action'
     await mintVibulon(player.id, r.mint, { source: 'farm', id: `farm-${i}-${today}`, title })

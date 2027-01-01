@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { GET as readSatchel } from '@/app/api/creations/owned-bars/route'
 import { GET as invites, POST } from '@/app/api/creations/insight-grants/route'
@@ -21,7 +22,7 @@ const origin = 'https://local.test'
 const request = (body: object, from = origin) => POST(new Request(origin + '/api/creations/insight-grants', {
   method: 'POST', headers: { origin: from }, body: JSON.stringify({ scope: 'satchel-read', ...body }),
 }))
-const eligible = { creatorId, type: 'insight', status: 'active', visibility: 'private', archivedAt: null,
+const eligible = { creatorId, status: 'active', visibility: 'private', archivedAt: null,
   mergedIntoId: null, isSystem: false, claimedById: null, gardenId: null }
 beforeEach(() => {
   vi.resetAllMocks()
@@ -30,13 +31,55 @@ beforeEach(() => {
   bar.findMany.mockResolvedValue([])
   player.findUnique.mockResolvedValue({ id: recipientId })
 })
-describe('private insight satchel permission', () => {
+describe('private BAR satchel permission', () => {
   it('creates only an owner-authorized, recipient-bound, revision-pinned permission', async () => {
     grant.upsert.mockResolvedValue({ id: 'receipt', includePrivatePhotos: false })
     expect(await satchelPermission(creatorId, { ...key, scope: 'satchel-read', action: 'grant' })).toEqual({ ok: true, id: 'receipt', includePrivatePhotos: false, accepted: false })
     expect(bar.findFirst.mock.calls[0][0].where).toEqual({ id: barId, ...eligible })
     expect(grant.upsert.mock.calls[0][0].create).toEqual({ ...key, includePrivatePhotos: false })
     expect(grant.upsert.mock.calls[0][0].update).toEqual({})
+  })
+  // Observed native writer tags, sampled as otherwise eligible sources; never a production allowlist.
+  it.each(['insight', 'quest', 'vibe', 'story', 'bar', 'promise_move', 'event_invite', 'charge_capture', 'appreciation', 'campaign_kernel', 'claim', 'doc', 'image', 'move', 'outer_news', 'select', 'self_report', 'text', 'textarea', 'tutorial'])('grants and accepts the exact %s source read-only, without changing type or owner', async (type) => {
+    const source = { ...original, type }
+    const revision = satchelCard(source).revision
+    bar.findFirst.mockResolvedValue(source)
+    grant.upsert.mockResolvedValue({ id: 'receipt', includePrivatePhotos: false })
+    expect(await satchelPermission(creatorId, { ...key, revision, scope: 'satchel-read', action: 'grant' })).toMatchObject({ok:true})
+    expect(bar.findFirst.mock.calls[0][0].where).toEqual({ id: barId, ...eligible })
+    expect(grant.upsert.mock.calls[0][0].create).toEqual({ ...key, revision, includePrivatePhotos: false })
+    session.mockResolvedValue({id:recipientId})
+    grant.findFirst.mockResolvedValue({ creatorId, revision, bar: source })
+    grant.updateMany.mockResolvedValue({count:1})
+    expect((await request({action:'accept', id:'receipt'})).status).toBe(200)
+    grant.findMany.mockResolvedValue([{ creatorId, revision, bar: source }])
+    expect((await (await readSatchel()).json()).bars).toEqual([{ ...satchelCard(source), custody:'satchel-read' }])
+    expect(await satchelPermission(creatorId, { ...key, revision, scope:'plant', action:'grant' })).toMatchObject({status:400})
+  })
+  it('honors an existing insight grant without reauthorization, but never after a type change', async () => {
+    const priorRevision = createHash('sha256').update(JSON.stringify([
+      original.id, original.title, original.description, original.createdAt.toISOString(),
+      original.seedMetabolization, original.inputs, original.assets,
+    ])).digest('hex')
+    expect(revision).toBe(priorRevision)
+    session.mockResolvedValue({id:recipientId})
+    grant.findMany.mockResolvedValue([{ creatorId, revision:priorRevision, bar:original },
+      { creatorId, revision:priorRevision, bar:{...original, type:'quest'} }])
+    expect((await (await readSatchel()).json()).bars).toEqual([{...satchelCard(original),custody:'satchel-read'}])
+    grant.findFirst.mockResolvedValue({creatorId,revision:priorRevision,bar:{...original,type:'quest'}})
+    expect((await request({action:'accept',id:'receipt'})).status).toBe(409)
+    expect(grant.updateMany).not.toHaveBeenCalled()
+  })
+  it('keeps non-type eligibility and type revision fences intact for quests', async () => {
+    expect(satchelCard({...original, type:'quest'}).revision).not.toBe(revision)
+    for (const disallowed of [{visibility:'public'}, {visibility:'campaign'}, {status:'draft'},
+      {archivedAt:new Date(1)}, {mergedIntoId:'merged'}, {isSystem:true}, {claimedById:'other'},
+      {gardenId:'personal:'+creatorId}, {creatorId:'other'}]) {
+      const source = {...original, ...eligible, type:'quest', ...disallowed}
+      bar.findFirst.mockImplementationOnce(({where}) => Object.entries(where).every(([k,v]) => Reflect.get(source,k) === v) ? source : null)
+      expect(await satchelPermission(creatorId, { ...key, scope:'satchel-read', action:'preview' })).toMatchObject({status:409})
+    }
+    expect(grant.upsert).not.toHaveBeenCalled()
   })
   it('refuses cross-origin, unsigned, wrong principal and stale grants', async () => {
     const create = { ...key, action: 'grant' }
@@ -67,9 +110,9 @@ describe('private insight satchel permission', () => {
   })
   it('projects exactly the active accepted original and drops edited content', async () => {
     session.mockResolvedValue({ id: recipientId })
-    grant.findMany.mockResolvedValue([{ creatorId:'wrong', bar:original, revision }, { creatorId, bar: original, revision }, { creatorId, bar: { ...original, inputs: '[1]' }, revision }])
+    grant.findMany.mockResolvedValue([{ creatorId:'wrong', bar:original, revision }, { creatorId, bar: original, revision }, { creatorId, bar: { ...original, inputs: '[1]' }, revision }, { creatorId, bar: { ...original, type:'quest' }, revision }])
     const response = await readSatchel()
-    expect(grant.findMany.mock.calls[0][0].where).toMatchObject({ recipientId, acceptedAt: { not: null }, revokedAt: null, bar: { type: 'insight', visibility: 'private' } })
+    expect(grant.findMany.mock.calls[0][0].where).toMatchObject({ recipientId, acceptedAt: { not: null }, revokedAt: null, bar: { status: 'active', visibility: 'private' } })
     expect((await response.json()).bars).toEqual([{ ...satchelCard(original), custody: 'satchel-read' }])
     expect(response.headers.get('Cache-Control')).toBe('private, no-store')
   })
@@ -95,7 +138,7 @@ it('permits only an exact private image on the accepted revision and rejects cha
   expect((await (await readSatchel()).json()).bars[0].media).toEqual([photo])
   expect(await grantedPhotoOwner(recipientId, id)).toBe(creatorId)
   expect(grant.findMany.mock.calls[1][0].where).toMatchObject({
-    recipientId, revokedAt: null, acceptedAt: { not: null }, bar: { type:'insight',
+    recipientId, revokedAt: null, acceptedAt: { not: null }, bar: { status:'active', visibility:'private',
       assets: { some: { id, type: 'bar_attachment' } } },
   })
   expect(await grantedPhotoOwner(recipientId, 'photo-' + 'b'.repeat(64))).toBeNull()

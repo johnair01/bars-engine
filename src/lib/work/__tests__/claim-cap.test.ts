@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { claimTicket, MAX_ATTEMPTS, returnLapsed, steerTicket, unholdTicket } from '../queue'
 import { ticketBoundary } from '../recovery'
 import { claimChatgptWork, checkpointChatgptWork, inheritChatgptContext, type LaneWho } from '../chatgpt-lane'
-import { CAP_LIVE_MS, FREEBB_LEASE_MS, LANE_WORKERS, LEASE_MS, lanePullRefusal, leaseMs } from '../lanes'
+import { CAP_LIVE_MS, FREEBB_LEASE_MS, LANES, LANE_WORKERS, LEASE_MS, lanePullRefusal, leaseMs } from '../lanes'
 
 const now = new Date('2026-11-19T00:00:00Z')
 function db(live: number) {
@@ -63,6 +63,12 @@ describe('the Freebuff lane is its own', () => {
     expect(lanePullRefusal('freebuff', 'lane')).toBeNull()
     expect(lanePullRefusal('claude', 'council')).toBeNull()
     expect(lanePullRefusal('deepai', 'council')).toBeNull()
+  })
+  it('gives the FreeMilk lane the same fence, and the six-hour lease', () => {
+    expect(LANES).toContain('freemilk')
+    expect(leaseMs('freemilk')).toBe(LEASE_MS)
+    expect(lanePullRefusal('freemilk', 'council') ?? '').toMatch(/^The freemilk lane is pulled only from FreeMilk itself/)
+    expect(lanePullRefusal('freemilk', 'lane')).toBeNull()
   })
 })
 

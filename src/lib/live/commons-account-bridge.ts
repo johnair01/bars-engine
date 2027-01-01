@@ -1,6 +1,6 @@
 /** The Commons scene the signed-in host opens. `?workbench=1` opens the one whose exhibits work as benches. */
 export function commonsScene({ playtest = false, workbench = false }: { playtest?: boolean; workbench?: boolean } = {}) {
-  const page = workbench ? 'workbench-commons.html' : 'first-adventure-owned-bars.html'
+  const page = workbench ? 'workbench-commons.html' : 'first-adventure-owned-bars-boot-portal.html'
   return `/live/commons-shared-foundation-001/candidate/${page}?native=1${playtest ? '&playtest=1' : ''}`
 }
 
@@ -24,7 +24,7 @@ export function allowedCommonsRequest(method: unknown, path: unknown, body?: unk
   if (path === '/api/creations/quest-seed') return method === 'GET' || method === 'POST'
   if (path === '/api/creations/quest-seed/play') return method === 'POST'
   if (/^\/api\/creations\/quest-seed\/play\?seedId=commons-seed-[a-f0-9]{32}$/.test(path)) return method === 'GET'
-  return method === 'PATCH' && /^\/api\/creations\/creation-[a-f0-9]{32}$/.test(path)
+  return (method === 'GET' || method === 'PATCH') && /^\/api\/creations\/creation-[a-f0-9]{32}$/.test(path)
 }
 
 export function commonsTarget(id: unknown): id is string {

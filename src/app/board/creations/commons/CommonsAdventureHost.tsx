@@ -3,10 +3,13 @@
 import { useEffect, useRef } from 'react'
 import { allowedCommonsRequest, commonsReport, commonsScene } from '@/lib/live/commons-account-bridge'
 
+import { isHomesteadPortalEvent, ownedHomesteadPath } from '@/lib/live/commons-homestead-entrance'
+
 // @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001
-// The pinned scene (commonsScene) lets the character inspect and carry the same owned BAR separately.
+// The pinned scene lets the character inspect and carry the same owned BAR separately.
 export default function CommonsAdventureHost({ playtest = false, workbench = false }: { playtest?: boolean; workbench?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null)
+  const scene = commonsScene({ playtest, workbench })
   useEffect(() => {
     // @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001
     // A private image enters the scene only after this host has read its authorized BAR.
@@ -57,11 +60,20 @@ export default function CommonsAdventureHost({ playtest = false, workbench = fal
       }
       if (frame.current?.contentWindow === source) source?.postMessage({ kind: 'commons-account-response-v1', requestId, status, body: reply }, '*')
     }
+    const enter = (event: MessageEvent) => {
+      const child = frame.current
+      if (!child || !isHomesteadPortalEvent(event, child.contentWindow, window.location.origin, child.getAttribute('src'), scene)) return
+      window.location.assign(ownedHomesteadPath)
+    }
     window.addEventListener('message', receive)
-    return () => window.removeEventListener('message', receive)
-  }, [])
+    window.addEventListener('message', enter)
+    return () => {
+      window.removeEventListener('message', receive)
+      window.removeEventListener('message', enter)
+    }
+  }, [scene])
   // @ui-bible ui-aesthetic-sheet003-material-b — keep the game above the site navigation.
   return <main style={{ position: 'fixed', inset: 0, zIndex: 51, background: 'var(--ui-lacquer, #1d2422)' }}>
-    <iframe ref={frame} src={commonsScene({ playtest, workbench })} title="Your Commons adventure" style={{ width: '100%', height: '100%', border: 0 }} />
+    <iframe ref={frame} src={scene} title="Your Commons adventure" style={{ width: '100%', height: '100%', border: 0 }} />
   </main>
 }

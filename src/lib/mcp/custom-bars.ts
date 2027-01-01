@@ -247,7 +247,7 @@ export const CUSTOM_BAR_MCP_TOOLS = [
   },
   {
     name: 'satchel_insight_grant',
-    description: 'Original creator Council OAuth only. Preview a private insight with barId and recipientId. Grant that exact preview revision for read-only satchel use. Pinned private photos require explicit includePrivatePhotos=true from both parties. Recipient accepts in their own account. Revoke by grant id. Never copies or plants a BAR.',
+    description: 'Original creator Council OAuth only. Preview an eligible private BAR of any type with barId and recipientId. Grant that exact preview revision for read-only satchel use. Pinned private photos require explicit includePrivatePhotos=true from both parties. Recipient accepts in their own account. Revoke by grant id. Never copies or plants a BAR.',
     inputSchema: {
       type: 'object', required: ['action', 'scope'],
       properties: {

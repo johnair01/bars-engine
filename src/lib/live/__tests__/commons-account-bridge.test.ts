@@ -21,6 +21,9 @@ describe('Commons account bridge', () => {
     expect(allowedCommonsRequest('POST', '/api/creations/quest-seed/play?seedId=commons-seed-'+'a'.repeat(32))).toBe(false)
     expect(allowedCommonsRequest('GET', '/api/creations/quest-seed/play')).toBe(false)
     expect(allowedCommonsRequest('PATCH', '/api/creations/creation-'+'a'.repeat(32))).toBe(true)
+    expect(allowedCommonsRequest('GET', '/api/creations/creation-'+'a'.repeat(32))).toBe(true)
+    expect(allowedCommonsRequest('GET', '/api/creations/creation-'+'a'.repeat(32)+'/more')).toBe(false)
+    expect(allowedCommonsRequest('DELETE', '/api/creations/creation-'+'a'.repeat(32))).toBe(false)
     expect(allowedCommonsRequest('DELETE', '/api/creations')).toBe(false)
     expect(allowedCommonsRequest('POST', '/api/mcp')).toBe(false)
     expect(allowedCommonsRequest('PATCH', '/api/creations/../../admin')).toBe(false)
@@ -42,7 +45,7 @@ it('keeps repair notes explicit and restricts reads to the four modeled targets'
 
 it('opens the everyday Commons unless the workbench trial is asked for', () => {
   const at = '/live/commons-shared-foundation-001/candidate/'
-  expect(commonsScene()).toBe(at + 'first-adventure-owned-bars.html?native=1')
-  expect(commonsScene({ playtest: true })).toBe(at + 'first-adventure-owned-bars.html?native=1&playtest=1')
+  expect(commonsScene()).toBe(at + 'first-adventure-owned-bars-boot-portal.html?native=1')
+  expect(commonsScene({ playtest: true })).toBe(at + 'first-adventure-owned-bars-boot-portal.html?native=1&playtest=1')
   expect(commonsScene({ workbench: true })).toBe(at + 'workbench-commons.html?native=1')
 })
