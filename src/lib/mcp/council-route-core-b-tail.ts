@@ -12,6 +12,7 @@ import {
   removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
 } from '@/lib/live/store'
 import { MAX_LIVE_FILES } from '@/lib/mcp/council-tools'
+import { fillStaged, signSlip, slipRefusal, SLIP_HEADER, SLIP_MINUTES } from '@/lib/live/upload-slip'
 import { viewablePicture } from '@/lib/board/reference-resolver'
 import { pipelineOrderLines, pipelineNext, pipelineStatus, nextLines, refusalLines, statusLines, readLoop, assetBrief, verifyRound, canonBlock, ontologyProfile, evaluateMechanic, faceLens } from '@/lib/board/pipeline'
 import { ATLAS_IDS_MAX } from '@/lib/board/ontology-seal'
@@ -209,8 +210,11 @@ export async function postTicketTool(args: Record<string, unknown>, who: Princip
  * gate do not read them. The inheritance gate still does.
  */
 export async function putLiveFiles(args: Record<string, unknown>, opts: { steward?: boolean } = {}): Promise<ToolResult> {
-  const files = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
-  if (files.length === 0) return bad('put_live_files needs files: [{path, text} or {path, base64}]')
+  const sent = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
+  if (sent.length === 0) return bad('put_live_files needs files: [{path, text}, {path, base64} or {path, sha}]')
+  const filled = await fillStaged(sent, isText)
+  if (!filled.ok) return bad(filled.error)
+  const files = filled.files
   const by = byOf(args)
   const { ticketLock } = await import('@/lib/live/ticket-lock')
   const lock = opts.steward ? { ok: true as const, ticket: undefined } : await ticketLock('put_live_files',
@@ -300,9 +304,29 @@ export async function removeLiveFileTool(args: Record<string, unknown>): Promise
   try { return ok(await removeLiveFile(path)) } catch (e) { return bad(errText(e)) }
 }
 
+/** One slip per file, so a shell can send bytes a tool call cannot carry (src/lib/live/upload-slip.ts). */
+export function openUpload(args: Record<string, unknown>): ToolResult {
+  const files = Array.isArray(args.files) ? args.files : []
+  if (files.length === 0 || files.length > MAX_LIVE_FILES) return bad(`open_upload needs files: [{sha, size}], 1 to ${MAX_LIVE_FILES}`)
+  const url = `${process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') || 'https://bars-engine.vercel.app'}/api/live/upload`
+  try {
+    const slips = files.map((raw) => {
+      const f = (raw ?? {}) as Record<string, unknown>
+      const why = slipRefusal(f.sha, f.size)
+      if (why) throw new Error(why)
+      return { sha: f.sha as string, slip: signSlip(f.sha as string, f.size as number) }
+    })
+    return ok({ url, header: SLIP_HEADER, minutes: SLIP_MINUTES, slips,
+      send: `curl -fsS -T FILE -H "${SLIP_HEADER}: SLIP" ${url}`, then: 'Publish with put_live_files or put_kit_files, files: [{path, sha}].' })
+  } catch (e) { return bad(errText(e)) }
+}
+
 export async function putKitFiles(args: Record<string, unknown>): Promise<ToolResult> {
-  const files = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
-  if (files.length === 0) return bad('put_kit_files needs files: [{path, text} or {path, base64}]')
+  const sent = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
+  if (sent.length === 0) return bad('put_kit_files needs files: [{path, text}, {path, base64} or {path, sha}]')
+  const filled = await fillStaged(sent, isKitText)
+  if (!filled.ok) return bad(filled.error)
+  const files = filled.files
   const by = byOf(args)
   const kept: KitPutResult[] = [], refused: string[] = []
   for (const raw of files) {
