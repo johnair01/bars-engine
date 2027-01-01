@@ -19,6 +19,24 @@ the same native receipt. A Board write can describe a defect or authorize repair
    Read the offered actions and current state; submit only an offer that the scene presents, with its current digest
    and any required position, inventory and plot custody. Capture the native response and read the next state.
 
+## Recheck out the same retained actor
+
+For an authorized multi-day playtest, retain the disposable account while its game rows are still required. Before a
+later run, call the Board owner's full-scope OAuth `recheckout_test_player({ email, playerId })` with the **exact**
+email and player ID from the previous checkout receipt. Do not ask a real player for credentials, mint a replacement
+actor, or delete the retained account. The server checks one exact generated test account and invite, records an audit
+entry, rotates the old password hash, and issues a five-minute, one-use link. Prior unused links become invalid; an
+existing browser session is not renewed by this operation. No inventory, world, player or story rows are changed.
+An incorrect or stale identity, a non-owner grant, or an identity race refuses without a link.
+
+Open the new link in a fresh browser context, again visit `GET /api/wa/test-accounts/checkout`, and require its
+`playerId` and email to match the prior receipt. Save a new timestamped checkout receipt (not its link or session
+cookie) and read the retained native game state before continuing the offered action. A same-actor checkout is an
+identity result, not a plant, till, harvest or other play result. Keep prior and resumed play evidence together: set `checkout.mode: "recheckout"` and attach the original
+`previousCheckout` receipt (same email, playerId and environment, earlier timestamp) to the evidence envelope.
+The checker refuses a mismatch. Beyond this structural gate, retain native before/after source, plot and inventory
+readbacks; the reviewer must verify those retained identities before crediting resumed cultivation.
+
 ## When the page needs a graphics card
 
 Most agent browsers have none, and some phones lose theirs. The live server handles it: `src/lib/live/no-card.ts` goes first
@@ -71,7 +89,7 @@ Example evidence envelope (the screenshot must exist on disk; no secrets in this
 
 If the game offers no route from the character's current state, stop there, keep the refusal/screenshot, and mark a
 weed naming the missing player action. Developers may repair that seam outside the game, then repeat the test with a
-new disposable player. Do not advance the character's story through a privileged tool to hide the gap.
+new disposable player (or the same retained disposable actor when the test contract requires its prior state). Do not advance the character's story through a privileged tool to hide the gap.
 
 ## Release
 

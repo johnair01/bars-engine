@@ -3,7 +3,7 @@ import type { Principal } from '@/lib/mcp/council-route-core-a'
 import { boardOwnerId } from '@/lib/board/owner'
 import { WA_ADMIN_API_TOKEN, WA_ADMIN_API_URL } from '@/lib/wa/config'
 import { isTestAccountEmail } from '@/lib/wa/test-accounts'
-import { createDisposableTestPlayer, deleteDisposableTestPlayer, disposablePlayerId } from '@/lib/wa/test-account-checkout'
+import { createDisposableTestPlayer, deleteDisposableTestPlayer, disposablePlayerId, reissueDisposableTestPlayer } from '@/lib/wa/test-account-checkout'
 import type { ToolResult } from '@/lib/mcp/council-route-core-a'
 
 export const TEST_PLAYER_CHECKOUT_TOOL = {
@@ -11,6 +11,14 @@ export const TEST_PLAYER_CHECKOUT_TOOL = {
   title: 'Check out a disposable test player',
   description: 'Create one fresh wa-test account for actual browser play. Only the full-scope Board owner OAuth grant may call this. Open the returned one-use sign-in link in a fresh browser, then prove the player identity in that session before claiming play. The link expires in five minutes; do not post it to a Board record.',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+}
+
+export const TEST_PLAYER_RECHECKOUT_TOOL = {
+  name: 'recheckout_test_player',
+  title: 'Recheck out a retained disposable test player',
+  description: 'Issue a new five-minute one-use browser sign-in link for the exact existing disposable actor. Board owner full-scope OAuth only. Requires the retained checkout email and playerId, refuses mismatches and non-disposable accounts, and rotates the previous link. Does not create a new actor or modify play state. Open in a fresh browser and confirm the same playerId via the checkout endpoint; do not store the link in records.',
+  inputSchema: { type: 'object', properties: { email: { type: 'string' }, playerId: { type: 'string' } }, required: ['email', 'playerId'], additionalProperties: false },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
 }
 
@@ -30,7 +38,7 @@ export const TEST_PLAYER_PLAY_TOOL = {
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
 }
 
-const OWNER_TEST_TOOLS = new Set([TEST_PLAYER_CHECKOUT_TOOL.name, TEST_PLAYER_RELEASE_TOOL.name, TEST_PLAYER_PLAY_TOOL.name])
+const OWNER_TEST_TOOLS = new Set([TEST_PLAYER_CHECKOUT_TOOL.name, TEST_PLAYER_RECHECKOUT_TOOL.name, TEST_PLAYER_RELEASE_TOOL.name, TEST_PLAYER_PLAY_TOOL.name])
 
 /** What the route lends play_as_test_player: the newcomer principal of a player, the grant check, and the call itself. */
 export interface PlayDeps {
@@ -77,6 +85,16 @@ export async function checkoutTestPlayer(who: Principal) {
   if (!WA_ADMIN_API_TOKEN) return { ok: false as const, error: 'WA test account sign-in is not configured.' }
   const { email, playerId, signInUrl } = await createDisposableTestPlayer(WA_ADMIN_API_URL)
   return { ok: true as const, email, playerId, signInUrl, expiresInSeconds: 300 }
+}
+
+export async function recheckoutTestPlayer(who: Principal, email: string, playerId: string) {
+  if (!mayCheckoutTestPlayer(who) || who.via !== 'oauth') return { ok: false as const, error: 'Only the Board owner OAuth grant may recheck out a test player.' }
+  if (!WA_ADMIN_API_TOKEN) return { ok: false as const, error: 'WA test account sign-in is not configured.' }
+  const target = email.trim().toLowerCase()
+  if (!isTestAccountEmail(target) || !playerId || playerId === who.playerId) return { ok: false as const, error: 'A retained disposable email and its exact player ID are required.' }
+  const result = await reissueDisposableTestPlayer(WA_ADMIN_API_URL, target, playerId, who.playerId)
+  if (!result) return { ok: false as const, error: 'Retained disposable identity not found or changed; no link was issued.' }
+  return { ok: true as const, email: result.email, playerId: result.playerId, signInUrl: result.signInUrl, expiresInSeconds: 300 }
 }
 
 export async function releaseTestPlayer(who: Principal, email: string) {
