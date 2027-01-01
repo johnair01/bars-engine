@@ -1,0 +1,35 @@
+diff --git a/src/app/editor.ts b/src/app/editor.ts
+index 8451be9..a4fe744 100644
+--- a/src/app/editor.ts
++++ b/src/app/editor.ts
+@@ -1155,13 +1155,15 @@ export class Editor {
+   useNinja(renderer: WebGLRenderer): Promise<void> { return this.useExample('ninja', renderer) }
+   /** The jack-o'-lantern on a spring: a game item with few keys, where springs do the rest. */
+   usePumpkin(renderer: WebGLRenderer): Promise<void> { return this.useExample('pumpkin', renderer) }
+-  private async useExample(name: 'ninja' | 'pumpkin', renderer: WebGLRenderer): Promise<void> {
++  /** Commons vendoring: the sect cultivator the author passed in Casting 002 (uaf:glb-sect-man-a revision b6b28a74). */
++  useSectMan(renderer: WebGLRenderer): Promise<void> { return this.useExample('sect-man-a', renderer) }
++  private async useExample(name: 'ninja' | 'pumpkin' | 'sect-man-a', renderer: WebGLRenderer): Promise<void> {
+     const [data, moves] = await Promise.all(['glb', 'json'].map(async (type) => {
+       const r = await fetch(`characters/${name}.${type}`)
+       if (!r.ok) throw new Error(`The ${name} could not be loaded. Check the connection and try again.`)
+       return r.arrayBuffer()
+     })) as [ArrayBuffer, ArrayBuffer]
+-    await this.restore({ name: `${name[0]!.toUpperCase()}${name.slice(1)}.glb`, data }, checkState(JSON.parse(new TextDecoder().decode(moves)) as Record<string, unknown>), new Map(), renderer)
++    await this.restore({ name: name === 'sect-man-a' ? 'sect-man-a.glb' : `${name[0]!.toUpperCase()}${name.slice(1)}.glb`, data }, checkState(JSON.parse(new TextDecoder().decode(moves)) as Record<string, unknown>), new Map(), renderer)
+   }
+   private useModel(model: LoadedModel, state?: ProjectState, files: PropFiles = new Map()): void {
+     this.playing = false
+diff --git a/src/app/main.ts b/src/app/main.ts
+index 3f8d178..c14b4ae 100644
+--- a/src/app/main.ts
++++ b/src/app/main.ts
+@@ -170,7 +170,7 @@ function topBar(): void {
+     h('button', { type: 'button', role: 'menuitem', onclick: () => { list.hidePopover(); void openExample(open, tip) } }, h('b', {}, label), h('span', {}, about))
+   const list = h('div', { id: 'examples', popover: 'auto', role: 'menu' },
+     example('Mannequin', 'A plain body to start with', () => ed.useMannequin(), () => 'The mannequin. Click a joint and turn it.'),
+-    example('Ninja', 'With a sword and seven animations', () => ed.useNinja(view.renderer), () => `The ninja and ${ed.clips.length} animations. Choose one at the top, then press Space.`),
++    example('Sect cultivator', 'A Calrunian body from the Commons', () => ed.useSectMan(view.renderer), () => 'The sect cultivator. Pin his feet, then drag a hip or a hand.'),
+     example('Machine', 'A little walker on springs', () => ed.useMachine(), () => 'A walker that swings by itself. Press Space, then try “Fire” at the top.'),
+     example('Pumpkin', 'A game item that pops out of its box', () => ed.usePumpkin(view.renderer), () => 'A jack-o’-lantern on a spring. Press Space, then click its head and change Speed and Bounce.'))
+   const examples = h('button', { type: 'button', title: 'Start with something that comes with the app. All of it is free to use (MIT)' }, 'Examples')
