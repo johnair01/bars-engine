@@ -555,6 +555,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const exists = async (world: string) => Object.keys((await listLiveFiles(world)).files ?? {}).length > 0
     const world = typeof args.world === 'string' ? args.world.trim() : ''
     if (isWorldSteward(who) && !stewardWorldsOf(who).includes(world)) return bad(`${world} is outside your worlds`)
+    // A steward of a world nobody owns yet could hand the whole world to anyone. Giving a world away is the global owner's.
+    if (args.owner === true && isWorldSteward(who)) return bad(`only the Council's owner can make an owner link; a steward of ${world} can invite other stewards`)
     if (args.invite === true) {
       const r = await createInvite(args, grantedBy, exists)
       if (!r.ok) return bad(r.error)
