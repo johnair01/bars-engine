@@ -19,6 +19,24 @@ the same native receipt. A Board write can describe a defect or authorize repair
    Read the offered actions and current state; submit only an offer that the scene presents, with its current digest
    and any required position, inventory and plot custody. Capture the native response and read the next state.
 
+## When the page needs a graphics card
+
+Most agent browsers have none, and some phones lose theirs. A live page then stops at "Error creating WebGL context". Fix the
+page, so it draws for everyone:
+
+- `/live/commons-shared-foundation-001/candidate/no-card.js` answers `hasCard()` and, when there is none, `withoutCard(page)`
+  changes the page's import map so three.js 0.170.0 draws on the processor
+  (`three-without-a-graphics-card.js`, beside it). The world, its rules and its people are unchanged. Shadows, shine and
+  bump are left out, so judge looks on a phone.
+- `workbench-commons.html` in the same folder is the example. Its signed-in door is
+  `/board/creations/commons?workbench=1`.
+- The village takes up to 50 seconds to open this way, and a bench can take 10 or more. Wait for the text you expect before
+  you call something stuck.
+- Keys reach the village once something in it has focus: open and close the satchel first. Then hold `w`, `a`, `s` or `d`.
+
+First walked this way on production on 2026-12-31: a test player took a seed, planted it, made a die, reloaded and read both
+BARs in the die's history.
+
 ## Play the newcomer connection, with no browser
 
 `play_as_test_player` (owner OAuth only) calls one board tool as a checked-out `wa-test` player under the newcomer
