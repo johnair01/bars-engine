@@ -6,6 +6,7 @@
  *   button. Pressing it (POST) makes them the world's owner or steward as the link specifies, spends the link, and lands
  *   them in the world. GET never
  *   claims, so a link preview or prefetch cannot spend it. src/lib/live/world-stewards.ts holds the rules.
+ *   An owner link to a world with a gift.json opens on the giver's own page instead (src/lib/live/gift-page.ts).
  * @permissions public (the token is the permission; a signed-in player claims)
  * @energyCost 0
  * @dimensions WHO:playerId, WHAT:PLAYER, WHERE:live world, ENERGY:N/A
@@ -17,6 +18,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { publicOrigin } from '@/lib/mcp-oauth'
 import { checkInvite, claimInvite } from '@/lib/live/world-stewards'
+import { giftOf, giftPage } from '@/lib/live/gift-page'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -24,11 +26,14 @@ export const dynamic = 'force-dynamic'
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 function page(status: number, title: string, body: string): Response {
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
+  return send(status, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
     + `<meta name="referrer" content="strict-origin"><title>${esc(title)}</title><style>body{font:16px/1.5 system-ui,sans-serif;background:#0b0b0d;color:#eee;margin:0;padding:24px;`
     + `display:grid;place-items:center;min-height:100vh}main{max-width:30rem}h1{font-size:1.3rem}`
     + `button,.btn{font:inherit;display:inline-block;padding:.6em 1.2em;border-radius:6px;border:1px solid #888;background:#eee;color:#111;margin:.3em .6em .3em 0;cursor:pointer;text-decoration:none}`
-    + `.btn.no{background:none;color:#eee}a{color:#c4b5fd}</style></head><body><main>${body}</main></body></html>`
+    + `.btn.no{background:none;color:#eee}a{color:#c4b5fd}</style></head><body><main>${body}</main></body></html>`)
+}
+
+function send(status: number, html: string): Response {
   // strict-origin, never no-referrer: under no-referrer Chrome posts the claim form with `Origin: null`, which the
   // origin check below refuses, so nobody could take a world. strict-origin still keeps the token out of any Referer.
   return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin' } })
@@ -51,6 +56,15 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   if (!open.ok) return refused(open.why)
   const player = await getCurrentPlayer()
   const here = `/steward/claim/${encodeURIComponent(world)}?t=${encodeURIComponent(token)}`
+  const gift = open.invite.role === 'owner' ? await giftOf(world) : null
+  if (gift) {
+    // Signing in comes back to the step where the world is taken, so nobody sits through the opening twice.
+    const back = encodeURIComponent(`${here}&at=take`)
+    return send(200, giftPage(gift, {
+      action: here, token, signedInAs: player?.name ?? null, atTake: req.nextUrl.searchParams.get('at') === 'take',
+      signup: `/signup?returnTo=${back}`, login: `/login?returnTo=${back}`, setup: `/live/${open.invite.landing}?steward=1`,
+    }))
+  }
   if (!player) {
     const back = encodeURIComponent(here)
     return page(200, 'A world for you', `<h1>${open.invite.role === 'owner' ? 'Someone is giving you a world' : 'You are invited to steward a world'}</h1><p>Make an account, or sign in, and you come straight back here to take it.</p>`
@@ -70,6 +84,9 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   const form = await req.formData()
   const token = String(form.get('t') ?? '')
   const r = await claimInvite(world, token, player.id)
-  if (!r.ok) return refused(r.why)
+  const asJson = req.headers.get('accept') === 'application/json'
+  if (!r.ok) return asJson ? NextResponse.json({ why: r.why }, { status: 410 }) : refused(r.why)
+  // A gift walks into the world itself. Its Claude Code setup stays one link away on the gift's last card.
+  if (asJson) return NextResponse.json({ landing: `/live/${r.landing}` }, { headers: { 'Cache-Control': 'no-store' } })
   return NextResponse.redirect(new URL(`/live/${r.landing}?steward=1`, publicOrigin()), 303)
 }

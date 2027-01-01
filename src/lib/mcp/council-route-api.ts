@@ -105,7 +105,7 @@ import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as B
 import { workLoopGate } from '@/lib/mcp/work-gate'
 import { postFeedbackTool } from '@/lib/mcp/feedback-tools'
 import { MCP_CORS_HEADERS } from '@/lib/mcp/cors'
-import { checkoutTestPlayer, playAsTestPlayer, releaseTestPlayer } from '@/lib/mcp/test-player-checkout'
+import { checkoutTestPlayer, playAsTestPlayer, recheckoutTestPlayer, releaseTestPlayer } from '@/lib/mcp/test-player-checkout'
 
 import {
   BOARD_DOC_COLLECTIONS,
@@ -234,6 +234,13 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       const result = await checkoutTestPlayer(who)
       return result.ok ? ok(result) : bad(result.error)
     } catch { return bad('Test player checkout failed without creating a playable session.') }
+  }
+  if (name === 'recheckout_test_player') {
+    if (Object.keys(args).length !== 2 || typeof args.email !== 'string' || typeof args.playerId !== 'string') return bad('recheckout_test_player needs only the retained disposable email and exact playerId')
+    try {
+      const result = await recheckoutTestPlayer(who, args.email, args.playerId)
+      return result.ok ? ok(result) : bad(result.error)
+    } catch { return bad('Test player recheckout failed without issuing a playable link.') }
   }
   if (name === 'release_test_player') {
     if (Object.keys(args).length !== 1 || typeof args.email !== 'string') return bad('release_test_player needs only the disposable email')
@@ -555,6 +562,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const exists = async (world: string) => Object.keys((await listLiveFiles(world)).files ?? {}).length > 0
     const world = typeof args.world === 'string' ? args.world.trim() : ''
     if (isWorldSteward(who) && !stewardWorldsOf(who).includes(world)) return bad(`${world} is outside your worlds`)
+    // A steward of a world nobody owns yet could hand the whole world to anyone. Giving a world away is the global owner's.
+    if (args.owner === true && isWorldSteward(who)) return bad(`only the Council's owner can make an owner link; a steward of ${world} can invite other stewards`)
     if (args.invite === true) {
       const r = await createInvite(args, grantedBy, exists)
       if (!r.ok) return bad(r.error)

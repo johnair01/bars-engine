@@ -6,7 +6,7 @@ import { repairAdventureFor, repairAdventureView, repairAdventurePick } from './
 import { ordinarySourceId, isHomesteadPlacementOffer, requestsHiddenHomesteadPlacement, HOMESTEAD_PLACEMENT_REFUSAL } from '@/lib/cultivation/chat/source-game'
 import { readOrdinarySource, ordinarySourceRevision } from '@/lib/cultivation/chat/native-bar'
 import { playReadStored, playSayStored, recordPlayReading } from '@/lib/cultivation/chat/store'
-import { enterScene, stepScene, beginScenePlacement, cancelScenePlacement, readScenePlacement, sceneState } from '@/lib/homestead/scene-authority'
+import { enterScene, stepScene, recoverSceneStep, beginScenePlacement, cancelScenePlacement, readScenePlacement, sceneState } from '@/lib/homestead/scene-authority'
 import { readOwnedSavedSoil } from '@/lib/between/farm-store'
 import type { PlayAnswer } from '@/lib/cultivation/chat/play'
 import { acceptPickedMoveFruit, resolveAcceptedFruit } from '@/lib/fruit/receipts'
@@ -70,7 +70,8 @@ export async function POST(req: Request) {
     try {
       const answer = (r: { ok: boolean; status?: number }) => json(r, r.ok ? 200 : r.status ?? 409)
       if (b.op === 'enter') return answer(await enterScene(db, player.id))
-      if (b.op === 'step') return answer(await stepScene(db, player.id, b.session, b.direction))
+      if (b.op === 'step') return answer(await stepScene(db, player.id, b.session, b.direction, b.expectedTick))
+      if (b.op === 'recover_step') return answer(await recoverSceneStep(db, player.id, b.session, b.expectedTick))
       if (b.op === 'cancel') return answer(await cancelScenePlacement(db, player.id, b.session, b.event))
       if (b.op === 'begin') {
         const game = gameFor(b.barId), soil = await readOwnedSavedSoil(db, player.id)

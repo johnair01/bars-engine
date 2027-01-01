@@ -91,8 +91,6 @@ src/app/lenses/onboarding/LensesOnboardingClient.tsx|5
 src/app/lenses/page.tsx|1
 src/app/listen/ListenForms.tsx|1
 src/app/listen/page.tsx|6
-src/app/lobby/new/InstanceCreationWizard.tsx|1
-src/app/lobby/page.tsx|1
 src/app/login/page.tsx|3
 src/app/mastering-allyship/PortraitSlot.tsx|1
 src/app/mastering-allyship/book-tour/help/page.tsx|3
@@ -274,11 +272,6 @@ src/components/superpowers/StewardNeedAuthor.tsx|1
 src/components/valkyrie-party/AltarApp.tsx|6
 src/components/valkyrie-party/PartyApp.tsx|29
 src/components/wake-up/WakeUpCheck.tsx|2
-src/components/world/AnchorModal.tsx|1
-src/components/world/FaceNpcModal.tsx|1
-src/components/world/GiacomoNpcModal.tsx|2
-src/components/world/NationEmbassyModal.tsx|1
-src/components/world/NurseryActivityModal.tsx|2
 public/ally-gate/figure.html|1
 public/between/journey-diary-sheet.html|5
 public/between/land.html|1

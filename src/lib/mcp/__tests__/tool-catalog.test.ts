@@ -231,3 +231,20 @@ it('attaches identical private JPEG bytes only from the creator via full Council
     setBackend(undefined)
   }
 })
+
+it('publishes recheckout only to full-scope Board owner OAuth, and rejects extra identity overrides', async () => {
+  const name = 'recheckout_test_player'
+  const args = { email: 'wa-test-aabbccddeeff@test.invalid', playerId: 'retained-test-actor' }
+  vi.stubEnv('BOARD_OWNER_PLAYER_ID', 'p-admin')
+  const owner = oauth('p-admin', 'other-client', 'council')
+  for (const token of ['menu', 'fb-lane-key', oauth('p-admin', 'other-client', 'council:read'), oauth('p-member', 'other-client', 'council')]) {
+    expect((await listed(token)).some(t => t.name === name)).toBe(false)
+    const denied = await post(token, 'tools/call', { name, arguments: args })
+    expect(!!denied.error || denied.result?.isError).toBe(true)
+  }
+  expect((await listed(owner)).find(t => t.name === name)).toMatchObject({ inputSchema: {
+    required: ['email', 'playerId'], additionalProperties: false,
+  } })
+  expect((await post(owner, 'tools/call', { name, arguments: { ...args, ownerId: 'other' } })).result.isError).toBe(true)
+  expect((await post(owner, 'tools/call', { name, arguments: { email: args.email } })).result.isError).toBe(true)
+})

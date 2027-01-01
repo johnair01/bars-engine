@@ -289,6 +289,55 @@ describe('a claim link', () => {
     expect((await call(token, 'steward_world', { world: 'other-world', invite: true })).isError).toBe(true)
   })
 
+  it('refuses an owner link from a steward of a world nobody owns yet, and keeps the steward link open to them', async () => {
+    await seedWorld()
+    expect((await call(KEY, 'steward_world', { world: 'gift-world', player: 'p-wendell' })).isError).toBe(false)
+    const token = newcomerToken('p-wendell')
+    const r = await call(token, 'steward_world', { world: 'gift-world', invite: true, owner: true })
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain('only the Council')
+    expect((await call(KEY, 'steward_world', { world: 'gift-world' })).out.invites).toEqual([])
+    expect((await call(token, 'steward_world', { world: 'gift-world', invite: true })).isError).toBe(false)
+    expect((await call(KEY, 'steward_world', { world: 'gift-world', invite: true, owner: true })).isError).toBe(false)
+  })
+
+  const GIFT = { from: 'Wendell', to: 'Ada <b>', open: { title: 'Something is growing.', body: 'Put your hand down.', button: 'Touch the ground' },
+    lights: ['One.', 'Two.', 'Three.'], ask: 'Who made these?', answer: 'You did.', note: 'I grew you a world.', kept: { title: 'It is yours.', body: 'I tend it with you.' } }
+  const giveGift = (gift: unknown) => call(KEY, 'put_live_files', { files: [{ path: 'gift-world/candidate/gift.json', text: JSON.stringify(gift) }] })
+
+  it('opens an owner link on the giver\'s own page, signed out or in, and claims only on a press', async () => {
+    await seedWorld()
+    expect((await giveGift(GIFT)).isError).toBe(false)
+    const { token } = await makeLink({ owner: true })
+    const out = await open('gift-world', token)
+    const html = await out.text()
+    expect(out.headers.get('referrer-policy')).toBe('strict-origin')
+    expect(html).toContain('From Wendell, to Ada &lt;b&gt;')
+    expect(html).not.toContain('Ada <b>')
+    expect(html).toContain(`data-signup="/signup?returnTo=${encodeURIComponent(`/steward/claim/gift-world?t=${token}&at=take`)}"`)
+    session.player = { id: 'p-pragya', name: 'Pragya' }
+    const back = await (await claimGet(new NextRequest(`${ORIGIN}/steward/claim/gift-world?t=${token}&at=take`), ctx('gift-world'))).text()
+    expect(back).toContain('data-at="2"')
+    expect(back).toContain('You are signed in as Pragya.')
+    expect(back).not.toContain('data-signup')
+    expect((await call(KEY, 'steward_world', { world: 'gift-world' })).out.owner).toBeNull()
+    const press = () => claimPost(new NextRequest(`${ORIGIN}/steward/claim/gift-world?t=${token}`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN, accept: 'application/json' }, body: new URLSearchParams({ t: token }).toString(),
+    }), ctx('gift-world'))
+    expect(await (await press()).json()).toEqual({ landing: '/live/gift-world/candidate/index.html' })
+    expect((await call(KEY, 'steward_world', { world: 'gift-world' })).out.owner).toBe('p-pragya')
+    expect((await press()).status).toBe(410)
+  })
+
+  it('keeps the plain page for a steward link, and for a gift file that fails its check', async () => {
+    await seedWorld()
+    session.player = { id: 'p-pragya', name: 'Pragya' }
+    await giveGift(GIFT)
+    expect(await (await open('gift-world', (await makeLink()).token)).text()).toContain('Join this world')
+    await giveGift({ ...GIFT, lights: ['Only one.'] })
+    expect(await (await open('gift-world', (await makeLink({ owner: true })).token)).text()).toContain('This world is yours')
+  })
+
   it('makes the gift claimant owner and the issuer a co-steward with local admin access', async () => {
     await seedWorld()
     const link = await createInvite({ world: 'gift-world', owner: true }, 'player:p-wendell', async () => true)

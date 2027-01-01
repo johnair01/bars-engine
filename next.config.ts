@@ -92,6 +92,13 @@ const nextConfig: NextConfig = {
       // /play is the current guided creative loop.
       { source: "/game", destination: "/play", permanent: false },
       { source: "/game/:path*", destination: "/play", permanent: false },
+      // The Pixi lobby, its /world rooms and the profile room pages were retired for the Commons (council ticket
+      // cmyda8tjo060s34gpu01d9bgh); an old link lands in the Commons. Temporary, so the Commons can move.
+      { source: "/lobby", destination: "/commons/play", permanent: false },
+      { source: "/lobby/:path*", destination: "/commons/play", permanent: false },
+      { source: "/world", destination: "/commons/play", permanent: false },
+      { source: "/world/:path*", destination: "/commons/play", permanent: false },
+      { source: "/profile/:path*", destination: "/commons/play", permanent: false },
       { source: "/hand", destination: "/vault", permanent: true },
       { source: "/hand/:path*", destination: "/vault/:path*", permanent: true },
       // wendell.masteringallyship.com is on this Vercel project and showed the home page. Its

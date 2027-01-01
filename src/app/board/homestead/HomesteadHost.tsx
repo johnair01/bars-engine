@@ -13,6 +13,6 @@ export default function HomesteadHost({ restoreBarId }: { restoreBarId?: string 
     return disconnect
   }, [])
   return <main style={{ position: 'fixed', inset: 0, background: '#1d2422' }}>
-    <iframe ref={frame} src={connected ? ('/live/village-homestead-002/candidate/home-authenticated-placement.html' + (restoreBarId ? '?barId=' + encodeURIComponent(restoreBarId) : '')) : 'about:blank'} title="Your Homestead" style={{ width: '100%', height: '100%', border: 0 }} />
+    <iframe ref={frame} src={connected ? ('/live/village-homestead-002/candidate/home-authenticated-walk-recovery-001.html' + (restoreBarId ? '?barId=' + encodeURIComponent(restoreBarId) : '')) : 'about:blank'} title="Your Homestead" style={{ width: '100%', height: '100%', border: 0 }} />
   </main>
 }

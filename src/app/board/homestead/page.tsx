@@ -1,19 +1,30 @@
 import { getCurrentPlayer } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { readHomesteadEntrance } from '@/lib/between/farm-store'
 import HomesteadHost from './HomesteadHost'
 
 export const dynamic = 'force-dynamic'
 
-export default async function HomesteadPage({ searchParams }: { searchParams: Promise<{ barId?: string }> }) {
+export default async function HomesteadPage({ searchParams }: { searchParams: Promise<{ barId?: string; entrance?: string }> }) {
   const player = await getCurrentPlayer()
   if (!player) return <main><h1>Your Homestead</h1><p>Sign in to tend your own plots.</p><a href="/login">Sign in</a></main>
-  // A unique owner home is the minimum entrance anchor. It is not a physical
-  // scene/plot authority; planting remains gated until that binding exists.
-  const homes = await db.betweenGarden.findMany({
-    where: { startedById: player.id, data: { path: ['kind'], equals: 'home' } },
-    select: { id: true }, take: 2,
-  })
-  if (homes.length !== 1) return <main><h1>Your Homestead</h1><p>Your account needs one registered Homestead entrance.</p><a href="/board/creations/commons">Return to Commons</a></main>
-  const { barId } = await searchParams
-  return <HomesteadHost restoreBarId={typeof barId === 'string' && /^c[a-z0-9]{24}$/.test(barId) ? barId : undefined} />
+  const { barId, entrance } = await searchParams
+  const restoreBarId = typeof barId === 'string' && /^c[a-z0-9]{24}$/.test(barId) ? barId : undefined
+  // GET remains read-only, even on a fresh account. Only the explicit entrance
+  // form below registers the signed-in owner's home and starter saved soil.
+  const status = await readHomesteadEntrance(db, player.id).catch(() => null)
+  if (status?.status === 'ready') return <HomesteadHost restoreBarId={restoreBarId} />
+  if (!status || status.status === 'blocked') {
+    return <main><h1>Your Homestead</h1><p>{status ? 'Your Homestead entrance needs reconciliation. Your land remains as it was.' : 'Your Homestead is temporarily unavailable. Please try again.'}</p><a href="/board/creations/commons">Return to Commons</a></main>
+  }
+  return <main>
+    <h1>Your Homestead</h1>
+    <p>{status.status === 'needs-home' ? 'Your own land awaits. Open your Homestead to create your private home and empty starter soil.' : 'Your home is here. Open your Homestead to prepare your empty starter soil.'}</p>
+    {entrance === 'retry' && <p role="status">Try opening your Homestead again.</p>}
+    <form method="post" action="/board/homestead/enter">
+      {restoreBarId && <input type="hidden" name="barId" value={restoreBarId} />}
+      <button type="submit">Open my Homestead</button>
+    </form>
+    <a href="/board/creations/commons">Return to Commons</a>
+  </main>
 }
