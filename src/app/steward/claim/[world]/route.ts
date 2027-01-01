@@ -3,7 +3,8 @@
  * @entity PLAYER
  * @description A world's claim link (Wendell, 2026-12-29: "She signs with a link I give her that makes her the owner
  *   of the world"). A signed-out visitor is sent to sign up or sign in and comes back here; a signed-in one sees one
- *   button. Pressing it (POST) makes them the world's steward, spends the link, and lands them in the world. GET never
+ *   button. Pressing it (POST) makes them the world's owner or steward as the link specifies, spends the link, and lands
+ *   them in the world. GET never
  *   claims, so a link preview or prefetch cannot spend it. src/lib/live/world-stewards.ts holds the rules.
  * @permissions public (the token is the permission; a signed-in player claims)
  * @energyCost 0
@@ -52,12 +53,12 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   const here = `/steward/claim/${encodeURIComponent(world)}?t=${encodeURIComponent(token)}`
   if (!player) {
     const back = encodeURIComponent(here)
-    return page(200, 'A world for you', `<h1>Someone is giving you a world</h1><p>Make an account, or sign in, and you come straight back here to take it.</p>`
+    return page(200, 'A world for you', `<h1>${open.invite.role === 'owner' ? 'Someone is giving you a world' : 'You are invited to steward a world'}</h1><p>Make an account, or sign in, and you come straight back here to take it.</p>`
       + `<p><a class="btn" href="/signup?returnTo=${back}">Make an account</a><a class="btn no" href="/login?returnTo=${back}">I already have one</a></p>`)
   }
-  return page(200, 'A world for you', `<h1>This world is yours to tend</h1><p>You are signed in as <strong>${esc(player.name)}</strong>. `
+  return page(200, 'A world for you', `<h1>${open.invite.role === 'owner' ? 'This world is yours' : 'You can steward this world'}</h1><p>You are signed in as <strong>${esc(player.name)}</strong>. `
     + `Once you take it, you can plant and tend anything in it, in the game and from your own Claude Code.</p>`
-    + `<form method="post" action="${esc(here)}"><input type="hidden" name="t" value="${esc(token)}"><button>Take my world</button></form>`)
+    + `<form method="post" action="${esc(here)}"><input type="hidden" name="t" value="${esc(token)}"><button>${open.invite.role === 'owner' ? 'Take my world' : 'Join this world'}</button></form>`)
 }
 
 export async function POST(req: NextRequest, ctx: Ctx) {

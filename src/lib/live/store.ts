@@ -13,6 +13,7 @@
  * Kit files keep their own manifest, `kit/manifest.json`, share the `sha/` bytes and versions, and are never served at
  * /live: only the board's MCP tools read them, so a game's source stays with the people who hold a board key.
  */
+import { NO_CARD_SHIM } from './no-card'
 import { createHash } from 'node:crypto'
 import { backend } from '@/lib/board/content-store'
 
@@ -243,8 +244,9 @@ export const STORAGE_SHIM = '<script>(function(){function M(){var d={};return{ge
   + 'get length(){return Object.keys(d).length}}}["localStorage","sessionStorage"].forEach(function(n){try{window[n].length}catch(e){'
   + 'try{Object.defineProperty(window,n,{value:M(),configurable:true})}catch(_){}}})})()</script>'
 
-/** The page with the storage shim before its first script: after <head> when it has one, else at the very start. */
+/** The page with the storage and no-graphics-card scripts before its first script: after <head> when it has one, else at the
+ * very start. A <header> is not a <head>: a page with only a header used to get them after its import map, too late. */
 export function withShim(html: string): string {
-  const head = /<head[^>]*>/i.exec(html)
-  return head ? html.slice(0, head.index + head[0].length) + STORAGE_SHIM + html.slice(head.index + head[0].length) : STORAGE_SHIM + html
+  const head = /<head(?:\s[^>]*)?>/i.exec(html), at = head ? head.index + head[0].length : 0
+  return html.slice(0, at) + STORAGE_SHIM + NO_CARD_SHIM + html.slice(at)
 }

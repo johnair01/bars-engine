@@ -23,7 +23,8 @@ import { spendableWhere } from '@/lib/economy/bar-mint'
 type Tx = Prisma.TransactionClient | PrismaClient
 
 /** Whole vibeulons a tried proof mints (data/vibeulons.json: three for each quest, one id per unit). */
-export const PROOF_COIN_COUNT = 3
+/** Wendell, 2026-12-30: vibeulons are earned for campaign milestones and campaign quests; practice earns nothing. Set above 0 to pay practice proofs again. */
+export const PROOF_COIN_COUNT = 0
 export const PRACTICE_PROOF_SOURCE = 'practice_proof'
 export const PLACE = 'commons-iching'
 
@@ -95,11 +96,13 @@ export async function saveProof(tx: Tx, playerId: string, raw: ProofInput): Prom
             face: coinFace(null, null, null) as unknown as Prisma.InputJsonValue,
         })),
     )
-    await tx.vibulon.createMany({ data: coins })
-    await markCoins(tx, coins, 'minted', { playerId, place: PLACE, barId: bar.id })
-    await tx.vibulonEvent.create({
-        data: { playerId, source: PRACTICE_PROOF_SOURCE, amount: PROOF_COIN_COUNT, notes: `Proved a practice: ${v.practiceKey}`, questId: bar.id },
-    })
+    if (PROOF_COIN_COUNT > 0) {
+        await tx.vibulon.createMany({ data: coins })
+        await markCoins(tx, coins, 'minted', { playerId, place: PLACE, barId: bar.id })
+        await tx.vibulonEvent.create({
+            data: { playerId, source: PRACTICE_PROOF_SOURCE, amount: PROOF_COIN_COUNT, notes: `Proved a practice: ${v.practiceKey}`, questId: bar.id },
+        })
+    }
     await tx.proofClaim.update({ where: { playerId_proofKey: { playerId, proofKey } }, data: { barId: bar.id, coinCount: PROOF_COIN_COUNT } })
     return { ok: true, duplicate: false, barId: bar.id, minted: PROOF_COIN_COUNT }
 }

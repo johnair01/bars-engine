@@ -1,0 +1,1 @@
+{"format": "neko-animation", "version": 1, "clips": [{"id": "clip-myd8vzvv-3", "name": "Pose", "fps": 30, "length": 60, "loop": true, "tracks": {}, "pins": []}], "active": "clip-myd8vzvv-3", "ik": ["left-hand", "right-hand", "left-foot", "right-foot"], "customTips": [], "props": [], "springs": [], "natural": true, "joints": {}}
