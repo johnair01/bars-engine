@@ -63,6 +63,7 @@ import { liveBuiltBy } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { agentOfSource, buildAward } from '@/lib/board/award'
 import { boardOwnerId } from '@/lib/board/owner'
+import { readRefPath, refPathOf } from '@/lib/board/ref-read'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSavedAt, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -692,7 +693,31 @@ function seenPicture(bytes: Uint8Array, type: string, sha?: string): ToolResult 
   }
 }
 
-export async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
+/** Who may read the refs namespace: the people /board/refs serves, the council token and the board owner's grant. */
+const readsRefs = (who?: Principal): boolean => !!who && (who.via === 'council-token' || (who.via === 'oauth' && who.access === 'admin'))
+
+export async function readPicture(args: Record<string, unknown>, who?: Principal): Promise<ToolResult> {
+  // A look's reference (sheet 05A, a walk's frames) lives in the refs namespace, which only /board/refs served, so a
+  // session whose network refused bars-engine.vercel.app could list it and never read it (2027-01-01, ticket
+  // cmyc9nxgr03sp34gpwrkke7kc). The path, or its /board/refs link, reads it here behind the same gate.
+  const refAsked = [args.path, args.id, args.sha].find((v): v is string => typeof v === 'string' && !!refPathOf(v))
+  if (refAsked || args.namespace === 'refs') {
+    const p = refAsked ? refPathOf(refAsked) : null
+    if (!p) return bad('A reference is read by its path, council/callsheets/stills/<look>/refs/<file>, as path.')
+    if (!readsRefs(who)) return bad('A reference is read by the board owner or a council session, as /board/refs is.')
+    const got = await readRefPath(p)
+    if (!got) return bad(`${p}: that reference has not been pushed.`)
+    const bytes = Buffer.from(await new Response(got.body).arrayBuffer())
+    const view = await viewablePicture(bytes, got.type)
+    if (!view.preview) return seenPicture(view.bytes, view.type)
+    return {
+      content: [
+        text(`${p}: a ${view.edge}px WebP view of the ${bytes.length}-byte original (sha256 ${sha256Of(bytes)}).`),
+        pictureContent(view.bytes, view.type),
+      ],
+      isError: false,
+    }
+  }
   const asked = typeof args.sha === 'string' ? args.sha.trim() : ''
   const id = typeof args.id === 'string' ? args.id.trim() : ''
   const docId = typeof args.docId === 'string' ? args.docId.trim() : ''

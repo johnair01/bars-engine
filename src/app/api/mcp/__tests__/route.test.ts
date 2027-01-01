@@ -190,6 +190,24 @@ describe('the board MCP server', () => {
     docs.delete(`records/${docId}`)
   })
 
+  it('reads a look reference by its path or its /board/refs link, for a council session only', async () => {
+    // Sheet 05A sat in the refs namespace with no read but /board/refs, so a session whose network refused the host
+    // could list it and never read it (2027-01-01, ticket cmyc9nxgr03sp34gpwrkke7kc).
+    const { setEntries } = await import('@/lib/board/content-store')
+    const { readPicture } = await import('@/lib/mcp/council-route-core-a')
+    const path = 'council/callsheets/stills/character-bible-v1/refs/05a.png'
+    const sha = createHash('sha256').update(PNG).digest('hex')
+    mem.files.set(`refs/${sha}`, PNG)
+    await setEntries({ [path]: { sha, type: 'image/png', size: PNG.length } })
+    const image = { type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }
+    expect((await call('read_picture', { path })).result?.content?.[0]).toEqual(image)
+    expect((await call('read_picture', { id: `https://bars-engine.vercel.app/board/refs/${path}` })).result?.content?.[0]).toEqual(image)
+    const stranger = await readPicture({ path })
+    expect(stranger.isError).toBe(true)
+    expect((await call('read_picture', { sha })).result?.isError).toBe(true)
+    expect((await call('read_picture', { path: 'council/callsheets/stills/x/refs/missing.png' })).result?.isError).toBe(true)
+  })
+
   it('answers a stored model as an embedded resource, and never as an image block', async () => {
     // A GLB cannot come back as image content, so a receiving session was left with a receipt it could not manufacture
     // from. The model is answered as a resource holding the exact bytes the receipt hashed.
