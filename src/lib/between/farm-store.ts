@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { newFarm, type Farm } from './farm'
+import { enter, newFarm, type Farm } from './farm'
+import { plantedHome } from './rules'
 
 /**
  * The server-side store of one player's farm (hole H-farm-store): the BetweenPrivate row with key "farm" on the player's
@@ -56,6 +58,106 @@ export async function updatePlayerFarm(playerId: string, change: (farm: Farm) =>
   const { home } = await ensureHome(playerId)
   if (!home) return null
   return updateFarm(db, home.id, playerId, change)
+}
+
+/**
+ * Owner entrance, not placement authority. The owner on the garden row, the
+ * one owner membership, and the home document must agree. A foreign home
+ * membership or a second historical home is a reconciliation problem, never
+ * a reason to guess a plot, join a home, or create another one.
+ */
+type HomeDb = Pick<PrismaClient, 'betweenGarden' | 'betweenPrivate'>
+type Blocked = { status: 'blocked' }
+type OwnerHome = Blocked | { status: 'missing' } | { status: 'owned'; homeId: string }
+export type HomesteadEntrance = Blocked | { status: 'needs-home' } |
+  { status: 'needs-soil' | 'ready'; homeId: string }
+
+async function readOwnerHome(db: HomeDb, playerId: string): Promise<OwnerHome> {
+  const homes = await db.betweenGarden.findMany({
+    where: {
+      data: { path: ['kind'], equals: 'home' },
+      OR: [{ startedById: playerId }, { members: { some: { playerId } } }],
+    },
+    select: { id: true, startedById: true, data: true, members: { select: { playerId: true }, take: 2 } },
+    take: 2,
+  })
+  if (!homes.length) return { status: 'missing' }
+  if (homes.length !== 1) return { status: 'blocked' }
+  const home = homes[0]
+  const data = home.data as { startedBy?: unknown }
+  if (home.startedById !== playerId || home.members.length !== 1 ||
+      home.members[0].playerId !== playerId ||
+      (data.startedBy !== undefined && data.startedBy !== playerId)) return { status: 'blocked' }
+  return { status: 'owned', homeId: home.id }
+}
+
+function validPersistedSoil(saved: Awaited<ReturnType<typeof readFarmSave>>) {
+  return saved.revision !== null && !!saved.raw && typeof saved.raw === 'object' && !Array.isArray(saved.raw) &&
+    !!saved.farm.slots && typeof saved.farm.slots === 'object' && !Array.isArray(saved.farm.slots) &&
+    Array.isArray(saved.farm.harvests)
+}
+
+/** Read only: rendering or reloading a page never creates or changes a home. */
+export async function readHomesteadEntrance(db: HomeDb, playerId: string): Promise<HomesteadEntrance> {
+  const owner = await readOwnerHome(db, playerId)
+  if (owner.status === 'blocked') return owner
+  if (owner.status === 'missing') return { status: 'needs-home' }
+  const saved = await readFarmSave(db, owner.homeId, playerId)
+  if (!saved.revision) return { status: 'needs-soil', homeId: owner.homeId }
+  if (!validPersistedSoil(saved)) return { status: 'blocked' }
+  return { status: 'ready', homeId: owner.homeId }
+}
+
+/**
+ * There is no home-kind uniqueness column on historical BetweenGarden rows.
+ * Every home creation path shares this owner-keyed transaction lock, then
+ * reads again at ReadCommitted so a concurrent entrance's commit is visible.
+ * Normal social garden creation doesn't use this owner-home path.
+ */
+async function withOwnedHome<T>(db: Pick<PrismaClient, '$transaction'>, playerId: string,
+  run: (tx: Prisma.TransactionClient, homeId: string) => Promise<T>): Promise<T | Blocked> {
+  return db.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'owner-homestead:' + playerId}, 0))`
+    const owner = await readOwnerHome(tx, playerId)
+    if (owner.status === 'blocked') return owner
+    const homeId = owner.status === 'owned' ? owner.homeId : (await tx.betweenGarden.create({
+      data: {
+        startedById: playerId, inviteToken: randomBytes(18).toString('base64url'),
+        data: plantedHome(playerId) as Prisma.InputJsonValue,
+        members: { create: { playerId } },
+      },
+      select: { id: true },
+    })).id
+    return run(tx, homeId)
+  }, { isolationLevel: 'ReadCommitted' })
+}
+
+/** The Between's legacy home door shares the same registration guard. */
+export async function ensureOwnerHomeRecord(db: Pick<PrismaClient, '$transaction' | 'betweenGarden' | 'betweenPrivate'>,
+  playerId: string): Promise<OwnerHome> {
+  const owner = await readOwnerHome(db, playerId)
+  if (owner.status !== 'missing') return owner
+  return withOwnedHome(db, playerId, async (_tx, homeId) => ({ status: 'owned' as const, homeId }))
+}
+
+/**
+ * Explicit authenticated first entry only. Initialize the existing native
+ * farm save with its normal starter mana and EMPTY slots; no source BAR,
+ * scene session, placed seed, or material is created. Replays preserve the
+ * existing row exactly, including its revision, gifts, plots, and harvests.
+ */
+export async function initializeOwnerHomestead(db: Pick<PrismaClient, '$transaction'>,
+  playerId: string): Promise<HomesteadEntrance> {
+  return withOwnedHome(db, playerId, async (tx, homeId): Promise<HomesteadEntrance> => {
+    let saved = await readFarmSave(tx, homeId, playerId)
+    if (!saved.revision) {
+      const starter = enter(newFarm(), new Date().toISOString())
+      // A legacy farm/gift write can still win this key. Never overwrite it.
+      await writeFarmSave(tx, saved, starter)
+      saved = await readFarmSave(tx, homeId, playerId)
+    }
+    return validPersistedSoil(saved) ? { status: 'ready', homeId } : { status: 'blocked' }
+  })
 }
 
 /** The existing character-owned home and its persisted soil. Reading never creates a home or slot. */
