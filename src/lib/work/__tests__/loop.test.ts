@@ -147,6 +147,7 @@ const fullContract = {
   contract: { repo: 'johnair01/bars-engine', files: ['src/a.ts'], done: 'The check passes.', goal: 'work' },
 }
 const fbTicket = (id: string, over: Row = {}) => ticket(id, { lane: 'freebuff', lanes: ['freebuff'], basis: fullContract, ...over })
+const fmTicket = (id: string, over: Row = {}) => ticket(id, { lane: 'freemilk', lanes: ['freemilk'], basis: fullContract, ...over })
 
 describe('work loop service', () => {
   it('begins one per-chat session, claims one ticket, opens Wake Up and resumes without a second claim', async () => {
@@ -349,6 +350,12 @@ describe('work loop lane access', () => {
     expect(claimed.slots.alwaysOpen).toBe(true)
     expect(attended.tickets[0]).toMatchObject({ state: 'claimed', attempts: 1 })
     expect(attended.claims).toHaveLength(1)
+
+    // FreeMilk is attended on the same terms: its ticket starts from this signed-in session with no heartbeat at all.
+    const milk = fakeLoopDb([fmTicket('m1')])
+    const began = await beginLoopWork(milk.db, { ticketId: 'm1', who: WHO, by: 'freemilk: the phone', now: NOW, env: {} }, milk.deps)
+    expect(began).toMatchObject({ ok: true, nextStage: 'wakeUp', slots: { lane: 'freemilk', kind: 'attended', alwaysOpen: true, limiter: null } })
+    expect(milk.tickets[0]).toMatchObject({ state: 'claimed', attempts: 1 })
 
     // DeepAI is automated with a standing worker: a missing heartbeat still fences it through the slot check.
     const automated = fakeLoopDb([ticket('d1', { lane: 'deepai', lanes: ['deepai'], basis: fullContract })])

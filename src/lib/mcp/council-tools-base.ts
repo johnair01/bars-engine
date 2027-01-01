@@ -309,7 +309,7 @@ export const TOOLS = [
     name: 'list_tickets',
     title: 'List work tickets',
     description: 'List the work tickets the lanes hold (newest first, up to 100), so a client can find the id to steer. '
-      + 'Filter by `lane` (claude, freebuff, deepai) and `state` (ready, claimed, held, done, failed), and by `query`, '
+      + 'Filter by `lane` (claude, freebuff, freemilk, deepai) and `state` (ready, claimed, held, done, failed), and by `query`, '
       + 'words every title must hold. When more match, `next` is the cursor to pass for the next page. read_ticket '
       + 'answers one ticket whole.',
     inputSchema: {
@@ -500,7 +500,7 @@ export const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team and gemini are claimed only by a session signed in to that lane\'s own allowlisted identity.' },
+        lane: { type: 'string', description: 'claude, freebuff, freemilk, deepai, zo, calrunian, chatgpt, claude-team, gemini, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team and gemini are claimed only by a session signed in to that lane\'s own allowlisted identity.' },
         waitsOn: { type: 'array', items: { type: 'string' }, description: 'With hold: ticket:, record:, row: or goal: ids it waits on. A hold needs this or holdReason.' },
         holdReason: { type: 'string', description: 'With hold and no blocker: owner-choice, no-worker, retry-limit or run-failed.' } },
       required: ['id', 'lane'],
@@ -641,7 +641,7 @@ export const TOOLS = [
         from: { type: 'string', description: 'Found work, no ruling: the id of the ticket whose work turned this up. Needs by and done.' },
         source: { type: 'string', description: 'With ruling: where he said it, the thread or chat and the message id.' },
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
-        lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
+        lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff and FreeMilk take work only by a steer).' },
         by: { type: 'string', description: 'The session posting it.' },
         manifest: { type: 'array', description: 'Optional inheritance manifest: the existing artifacts the receiving worker must resolve before it works. Each {ref: records/<id>, digest: 64 hex, profile: record-json-v1 | body-utf8-v1, maxBytes, required, scope: [receiving worker names]}. Bound to the ticket with its digest in basis.manifestDigest; the worker resolves and receipts it.', items: { type: 'object' } },
         undertaking: { type: 'string', description: 'With a manifest: the undertaking it belongs to (name and parent ticket id).' },
@@ -1402,7 +1402,7 @@ export const TOOLS = [
   {
     name: 'lane_availability',
     title: 'Read lane availability and capacity',
-    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt, claude-team and gemini lanes report pull-only and their own-identity requirement; a closed session is never counted as a running worker. Read only.',
+    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions, which are attended pull lanes and which are unattended workers. The chatgpt, claude-team and gemini lanes report pull-only and their own-identity requirement; Freebuff and FreeMilk are attended and always open; a closed session is never counted as a running worker. Read only.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },

@@ -112,7 +112,7 @@ export const LOOP_TOOLS = [
   {
     name: 'work_begin',
     title: 'Begin a chat session and claim a ticket',
-    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or signed-in operator session works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists. Freebuff is an attended pull lane: always open, no heartbeat needed. ' + LANE_SLOT_RULE + ' A chat holds one live claim. A lane at its ceiling or a reported usage limit refuses with no_slots_available and says why, who holds claims and when a slot frees. Returns the private sessionKey, claim id, fencing token, context, ticket contract, open move and live slots. Call again with sessionKey within the 30-minute lease to resume and renew the claim.',
+    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or signed-in operator session works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists. Freebuff and FreeMilk are attended pull lanes: always open, no heartbeat needed. ' + LANE_SLOT_RULE + ' A chat holds one live claim. A lane at its ceiling or a reported usage limit refuses with no_slots_available and says why, who holds claims and when a slot frees. Returns the private sessionKey, claim id, fencing token, context, ticket contract, open move and live slots. Call again with sessionKey within the 30-minute lease to resume and renew the claim.',
     inputSchema: {
       type: 'object',
       properties: {
