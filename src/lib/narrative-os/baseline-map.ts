@@ -151,7 +151,7 @@ export const NARRATIVE_SPACE_SECTIONS: NarrativeSpaceSection[] = [
         id: 'for-commons',
         label: 'Commons',
         description: 'Walk the Commons and visit its exhibits and benches.',
-        href: '/commons/play',
+        href: '/board/creations/commons',
         accent: 'border-teal-700/50 hover:border-teal-500/60',
         tag: 'text-teal-400',
         moveTag: 'Show Up',

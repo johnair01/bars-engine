@@ -1,6 +1,6 @@
 import { markMoveLogged } from '@/lib/work/progress'
 import { compostLivingArchitecture1A } from '@/lib/board/foundry-visual-compost'
-import { signatureFor } from '@/lib/work/worker'
+import { signatureByName, UNSIGNED_MOVE } from '@/lib/work/worker'
 import { reviewedBibleAssociation } from '@/lib/board/foundry-bible-backfill'
 import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-registration'
 /**
@@ -444,7 +444,11 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
 
   // Who answers for the move, what carried it and who called him, from the live claim (src/lib/work/worker.ts).
   const provenance = built.data.provenance as Record<string, unknown>
-  const signature = typeof provenance.agentPlayerId === 'string' ? await signatureFor(store, built.ticket, provenance.agentPlayerId, new Date()) : null
+  const signature = await signatureByName(store, built.ticket, args.agent,
+    typeof provenance.agentPlayerId === 'string' ? provenance.agentPlayerId : undefined, new Date())
+  // The named-worker gate: an agent's move that no named worker's live claim answers for is not written (record
+  // named-worker-gate-ouroboros-openup-001). A person playing his own moves, as in native cultivation play, is not an agent.
+  if (actor === 'agent' && !signature && !agentScope) return bad(`log_move refused, nothing written: ${UNSIGNED_MOVE}`)
   if (signature) Object.assign(provenance, signature)
   if (agentScope) Object.assign(provenance, { namedClaimId: agentScope.claimId })
 
@@ -736,5 +740,5 @@ export async function chatgptTool(name: string, args: Record<string, unknown>, w
   return r.ok ? ok({ board: 'council', ...r }) : bad(r.error)
 }
 
-export { closeTool, pipelineStatusTool, pipelineNextTool, loopChecks, assetBriefTool, assetVerify, canonLookup, ontologyProfileTool, mechanicEval, facesLens, shamanIntake, type DoubtTheme, putContentTool, postTicketTool, putLiveFiles, readLiveFileTool, revertLiveFileTool, removeLiveFileTool, putKitFiles, readKitFileTool, revertKitFileTool, removeKitFileTool, DOUBT_THEMES, DOUBT_OTHER } from './council-route-core-b-tail'
+export { closeTool, pipelineStatusTool, pipelineNextTool, loopChecks, assetBriefTool, assetVerify, canonLookup, ontologyProfileTool, mechanicEval, facesLens, shamanIntake, type DoubtTheme, putContentTool, postTicketTool, putLiveFiles, readLiveFileTool, revertLiveFileTool, removeLiveFileTool, openUpload, putKitFiles, readKitFileTool, revertKitFileTool, removeKitFileTool, DOUBT_THEMES, DOUBT_OTHER } from './council-route-core-b-tail'
 

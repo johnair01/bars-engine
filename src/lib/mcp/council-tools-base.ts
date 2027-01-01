@@ -203,16 +203,15 @@ export const TOOLS = [
     name: 'put_picture',
     title: 'Store a board picture',
     description: 'Store one picture under its sha256 and answer the link the board serves it at: '
-      + '`https://bars-engine.vercel.app/board/stills/sha/<sha256>.<ext>`, which the seal accepts. One picture per call, '
-      + 'under 3 MB decoded, as png, jpeg, gif or webp. With from, it copies a picture the store already holds.',
+      + '`https://bars-engine.vercel.app/board/stills/sha/<sha256>.<ext>`, which the seal accepts. One per call, under 3 MB '
+      + 'decoded: png, jpeg, gif or webp.',
     inputSchema: {
       type: 'object',
       properties: {
         data: { type: 'string', description: 'The picture as base64, or as a data:image/...;base64 URI.' },
         from: {
           type: 'string',
-          description: 'Instead of data: a picture the store already holds (a foundry-image- ID, a stills URL or a sha256). '
-            + 'The server copies its bytes onto the stills path, hash checked, so they never pass through you. '
+          description: 'Instead of data: a picture the store holds (a foundry-image- ID, a stills URL or a sha256), copied by the server. '
             + 'Copy a private crop only when Wendell has ruled that it may be downloaded by exact link.',
         },
         type: { type: 'string', description: 'image/png, image/jpeg, image/gif or image/webp; read from a data URI when absent.' },
@@ -598,14 +597,11 @@ export const TOOLS = [
   {
     name: 'put_content',
     title: 'Push callsheets, loops, spec kits and ledger files',
-    description: 'What board/push_content.py does for named files, with no shell: store each file in the board content '
-      + 'store and point its repo path at the hash, so pipeline_status and the other pipeline tools read it. The paths are '
-      + 'the script\'s own allow list (callsheets, loops, ledger, mechanics, faces.yaml and the rest), and a quest\'s spec '
-      + 'kit at .specify/specs/<strand>/spec.md (plan.md, tasks.md, handoff.md and the rest), whose Signed lines '
-      + 'pipeline_status counts '
-      + 'beside the callsheet\'s, so a quest moves through spec with no push to the repo; the two board pages '
-      + 'and any other path are refused. Each answer is written, same or refused, and a written one names the sha it '
-      + 'replaced, so a push can be undone by pushing the old text. It never removes a path. dry checks and writes nothing.',
+    description: 'Store named files in the board content store, as board/push_content.py does, so pipeline_status reads them. Paths are '
+      + 'the script\'s allow list (callsheets, loops, ledger, mechanics, faces.yaml and the rest) and a quest\'s spec kit at '
+      + '.specify/specs/<strand>/ (spec.md, plan.md, tasks.md, handoff.md), whose Signed lines pipeline_status counts; the two '
+      + 'board pages and other paths are refused. Each answer is written, same or refused; a written one names the sha it '
+      + 'replaced, so it can be undone. It never removes a path. dry writes nothing.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1040,9 +1036,9 @@ export const TOOLS = [
   {
     name: 'put_live_files',
     title: 'Publish live game files',
-    description: 'Publish a game prototype\'s files so they are live at once at https://bars-engine.vercel.app/live/<game>/<file>, '
-      + 'with no pull request, no lint and no build. Each file is text or base64. Each answer names the earlier version, '
-      + 'which revert_live_file brings back. The page runs sandboxed: it cannot use a player\'s sign-in. '
+    description: 'Publish a game prototype\'s files, live at once at https://bars-engine.vercel.app/live/<game>/<file> with no pull request '
+      + 'or build. Each file is text, base64 or an uploaded sha. revert_live_file brings back the earlier version each answer '
+      + 'names. The page runs sandboxed: it cannot use a player\'s sign-in. '
       + 'An .html or .js page whose copy hits the voice scan (scripts/copy-scan.py rules) is refused; pages under <game>/candidate/ are not read.',
     inputSchema: {
       type: 'object',
@@ -1054,14 +1050,15 @@ export const TOOLS = [
           items: {
             type: 'object',
             properties: {
-              path: { type: 'string', description: '`<game>/<file>`, e.g. `lantern-walk/index.html` or `lantern-walk/js/walk.js`.' },
-              text: { type: 'string', description: 'The file as text (html, js, css, json, tmj, md, svg).' },
+              path: { type: 'string', description: '`<game>/<file>`, e.g. `lantern-walk/index.html`.' },
+              text: { type: 'string', description: 'The file as text.' },
               base64: { type: 'string', description: 'The file as base64, for pictures, models, sound and wasm.' },
+              sha: { type: 'string', description: 'Or the sha256 of bytes sent with open_upload.' },
             },
             required: ['path'],
           },
         },
-        by: { type: 'string', description: 'Who published it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
+        by: { type: 'string', description: 'Who published it, e.g. a thread name.' },
         ticket: { type: 'string', description: 'The open ticket it serves. Required, except under <game>/candidate/.' },
         inheritance: { type: 'object', description: 'A governed game (orientation or GM encounter) publishes canonical files only with this submission (`<game>/candidate/` needs none; inheritance_check shows gaps): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
       },
@@ -1080,7 +1077,7 @@ export const TOOLS = [
         email: { type: 'string' },
         remove: { type: 'boolean' },
         invite: { type: 'boolean' },
-        owner: { type: 'boolean', description: 'With invite: true, the first claimant becomes the world owner. Refused once an owner exists.' },
+        owner: { type: 'boolean', description: 'With invite: the first claimant owns the world. Default for an unowned gift. Refused once owned.' },
         hours: { type: 'number' },
         cancel: { type: 'string' },
       },
@@ -1136,12 +1133,32 @@ export const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: 'open_upload',
+    title: 'Open an upload',
+    description: 'For files too big to type: a 15-minute slip each. PUT the bytes from your shell, then publish with '
+      + 'put_live_files or put_kit_files as {path, sha}.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        files: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { sha: { type: 'string' }, size: { type: 'integer', description: 'Bytes, to 3 MiB.' } },
+            required: ['sha', 'size'],
+          },
+        },
+      },
+      required: ['files'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'put_kit_files',
     title: 'Add to a game\'s kit',
-    description: 'Keep a game\'s source in its kit: the scripts, frames, maps and style files that build what put_live_files '
-      + 'serves, so another person or agent can extend the game. Kit files are never served at /live; only these tools '
-      + 'read them. Same paths and versions as live files, and a kit also takes py, ts, yaml, yml, toml, csv and sh. '
-      + 'A game\'s kit holds a GUIDE.md that says how to work on it: read that first.',
+    description: 'Keep a game\'s source in its kit: the scripts, frames, maps and style files behind what put_live_files serves, so '
+      + 'others can extend it. Never served at /live. Same paths and versions as live files, and a kit also takes py, ts, '
+      + 'yaml, yml, toml, csv and sh. Read the kit\'s GUIDE.md first.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1152,14 +1169,15 @@ export const TOOLS = [
           items: {
             type: 'object',
             properties: {
-              path: { type: 'string', description: '`<game>/<file>`, e.g. `sect-battle/dev/pix.py` or `sect-battle/frames/idle.png`.' },
-              text: { type: 'string', description: 'The file as text (py, html, js, json, md, yaml and the like).' },
+              path: { type: 'string', description: '`<game>/<file>`, e.g. `sect-battle/dev/pix.py`.' },
+              text: { type: 'string', description: 'The file as text.' },
               base64: { type: 'string', description: 'The file as base64, for pictures, models and sound.' },
+              sha: { type: 'string', description: 'Or the sha256 of bytes sent with open_upload.' },
             },
             required: ['path'],
           },
         },
-        by: { type: 'string', description: 'Who changed it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
+        by: { type: 'string', description: 'Who changed it, e.g. a thread name.' },
       },
       required: ['files'],
     },

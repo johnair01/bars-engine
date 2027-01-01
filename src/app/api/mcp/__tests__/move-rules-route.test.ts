@@ -72,6 +72,14 @@ const { state, fakeDb } = vi.hoisted(() => {
 
 vi.mock('@/lib/db', () => ({ db: fakeDb }))
 
+// These tests read the move rules. The named-worker gate is read in named-worker-gate.test.ts; here every move is signed
+// by a worker holding the claim unless a test says otherwise.
+const signing = vi.hoisted(() => ({ signed: true }))
+vi.mock('@/lib/work/worker', async (orig) => ({
+  ...(await orig<object>()),
+  signatureByName: async () => (signing.signed ? { worker: { id: 'p-surveyor', name: 'Surveyor' }, lane: 'claude', summoner: 'Wendell', claimId: 'c-test' } : null),
+}))
+
 import { logMoveTool } from '@/lib/mcp/council-route-core-b'
 import { callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
 import { callLoopMcpTool } from '@/lib/mcp/loop-tools'
@@ -219,6 +227,19 @@ describe('next_move', () => {
     const other = { provenance: { source: 'log_move', move: 'showUp', ticket: `${TICKET}-b`, agent: 'zo' } }
     await fakeDb.boardSave.create({ data: { board: 'council', collection: 'records', docId: `move-${TICKET}-b-showup-2026-12-18-bbbbbbbbbb`, data: other } })
     expect(await next()).toMatchObject({ frame: 'root', next: 'wakeUp', frames: [] })
+  })
+})
+
+describe('log_move refuses a move no named worker signs (the named-worker gate)', () => {
+  it('writes nothing, and says how to call a worker', async () => {
+    signing.signed = false
+    try {
+      const r = await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], agent: 'claude/some-chat', dry: false }, WHO)
+      expect(r.isError).toBe(true)
+      expect(text(r)).toContain('nothing written')
+      expect(text(r)).toContain('named worker who holds a live claim')
+      expect(moveSaves()).toHaveLength(0)
+    } finally { signing.signed = true }
   })
 })
 

@@ -18,7 +18,9 @@ contract has a goal. The six-face read of the batch (row ship-align-1, answer B)
     python3 scripts/ship-queue.py --join      # for the chat that labelled a pull request: files the batch ticket when due
     python3 scripts/ship-queue.py --apply     # the hourly run: the same, and clears dead entries
 
-Needs `gh`, and one of: the hourly job's GitHub sign-in, COUNCIL_MENU_TOKEN, or a proxy that adds it.
+Needs `gh`. The board is read with the GitHub job's own sign-in, COUNCIL_MENU_TOKEN, or a proxy that adds it. A chat that
+has none of them asks GitHub to run the same count (steward-queue.yml on main) and prints that run's answer, which takes
+about a minute (record weed-ship-queue-count-needs-a-key-20270101-001).
 """
 import json
 import os
@@ -72,6 +74,39 @@ def fetch(req, opener=urllib.request.urlopen, sleep=time.sleep):
 
 def gh(path):
     return json.loads(subprocess.check_output(['gh', 'api', path]))
+
+
+BEGIN, END = '[ship-queue answer]', '[end of ship-queue answer]'
+WORKFLOW = f'repos/{REPO}/actions/workflows/steward-queue.yml'
+
+
+def answer_in(log):
+    """The lines this script printed in a GitHub job's log, timestamps off, or None."""
+    lines = [re.sub(r'^\S+Z ', '', line) for line in log.splitlines()]
+    return '\n'.join(lines[lines.index(BEGIN) + 1:lines.index(END)]) if BEGIN in lines and END in lines else None
+
+
+def ask_github(mode, read=None, start=None, log=None, sleep=time.sleep, tries=40):
+    """Have GitHub run this count with its own sign-in. Answers (what it printed, whether it counted), or raises."""
+    read = read or gh
+    start = start or (lambda: subprocess.run(['gh', 'api', '-X', 'POST', f'{WORKFLOW}/dispatches', '-f', 'ref=main',
+                                             '-f', f"inputs[mode]={'apply' if mode else 'count'}"], check=True, stdout=subprocess.DEVNULL))
+    log = log or (lambda job: subprocess.check_output(['gh', 'api', f'repos/{REPO}/actions/jobs/{job}/logs'], text=True))
+    runs = lambda: read(f'{WORKFLOW}/runs?event=workflow_dispatch&per_page=10')['workflow_runs']
+    seen = max([r['id'] for r in runs()], default=0)
+    start()
+    for _ in range(tries):
+        sleep(6)
+        # The newest run answers: a run that a later one replaced is cancelled, and the later one counts the same queue.
+        new = [r for r in runs() if r['id'] > seen and r['conclusion'] != 'cancelled']
+        if not new or max(new, key=lambda r: r['id'])['status'] != 'completed':
+            continue
+        job = next(j for j in read(f"repos/{REPO}/actions/runs/{max(r['id'] for r in new)}/jobs")['jobs'] if j['name'] == 'ship-queue')
+        said = answer_in(log(job['id']))
+        if said is None:
+            raise Refused(f"GitHub's ship-queue job ended {job['conclusion']} with no count in its log")
+        return said, job['conclusion'] == 'success'
+    raise Refused('GitHub did not finish the count in four minutes')
 
 
 class Refused(Exception):
@@ -254,7 +289,7 @@ def read_pull(n):
 def main(mode):
     now = datetime.now(timezone.utc)
     numbers = [i['number'] for i in gh(f'repos/{REPO}/issues?labels=ship-next&state=open&per_page=100') if 'pull_request' in i]
-    entries, pulls, reachable, goals = [], {}, True, {}
+    entries, pulls, reachable, goals, no_key = [], {}, True, {}, False
     def goal_of(ticket_id):
         if ticket_id not in goals:
             goals[ticket_id] = ticket_goal(ticket_id)
@@ -265,11 +300,21 @@ def main(mode):
             why = blocker(pull, goal_of)
         except (OSError, KeyError, ValueError) as error:
             why, reachable = f'board unreachable ({type(error).__name__})', False
+            no_key = no_key or (isinstance(error, urllib.error.HTTPError) and error.code == 401)
         entries.append((n, why, labelled_hours(n, now)))
         pulls[n] = pull
         print(f"#{n} {'counts' if why is None else why}: {pull['title'][:70]}")
     counted, dead, _ = judge(entries)
     state = verdict(entries, reachable)
+    if no_key and not os.environ.get('GITHUB_ACTIONS'):
+        print('\nThis chat holds no council key, so GitHub is counting instead. About a minute.')
+        try:
+            said, counted_there = ask_github(mode)
+        except (Refused, OSError, subprocess.CalledProcessError, KeyError, ValueError, StopIteration) as error:
+            print(f'GitHub did not count it either: {error}. Ask the whats_next tool, which gives the count to any signed-in chat.')
+        else:
+            print(said)
+            return 0 if counted_there else 1
     if state == 'unknown':
         print('\nUNKNOWN: the queue could not be counted, so nothing was written.')
         print('::error::The ship queue count is unknown. Challenged means Vercel blocked the call; HTTPError usually means '
@@ -301,4 +346,10 @@ if __name__ == '__main__':
     args = sys.argv[1:]
     if args not in ([], ['--join'], ['--apply']):
         sys.exit('usage: python3 scripts/ship-queue.py [--join | --apply]')
-    sys.exit(main(args[0] if args else ''))
+    print(BEGIN, flush=True)
+    code = 1
+    try:
+        code = main(args[0] if args else '')
+    finally:
+        print(END, flush=True)
+    sys.exit(code)

@@ -130,3 +130,68 @@ export async function listWorkers(db: Db): Promise<{ name: string; visits: numbe
     .map(r => ({ name: name.get(r.playerId)!, visits: r._count._all, last: r._max.claimedAt! }))
     .sort((a, b) => b.last.getTime() - a.last.getTime())
 }
+
+/**
+ * The named-worker gate (ticket cmyddb26s06px34gpnka1xqbk, record named-worker-gate-ouroboros-openup-001).
+ *
+ * Wendell, 2027-01-01, through Ouroboros: every claim in every lane is held by a named worker. A chat that names none is
+ * refused and shown the workers whose past work fits; if none fits, it names a new one. Freebuff and FreeMilk check out a
+ * worker the same way. A move logged with no live named claim is refused. Who may create a new agent, and his master and
+ * level, wait on ticket cmydf3nw6076z34gp7vajqnn4 (record master-and-game-master-ruling-20270101-001).
+ */
+export interface FittingWorker { name: string; visits: number; why: 'this ticket' | 'same goal' | 'called lately' }
+
+/** The workers whose past work fits a ticket: those who held it, then those who worked tickets of its goal, then the last called. */
+export async function fittingWorkers(db: Db, ticketId: string | undefined, limit = 5): Promise<FittingWorker[]> {
+  const claims = await db.workLoopClaim.findMany({
+    where: { NOT: { playerId: { startsWith: 'chat-' } } }, orderBy: { claimedAt: 'desc' }, take: 500,
+    select: { playerId: true, ticketId: true },
+  })
+  if (!claims.length) return []
+  const players = await db.player.findMany({
+    where: { id: { in: [...new Set(claims.map(c => c.playerId))] }, contactType: 'agent' }, select: { id: true, name: true },
+  })
+  const name = new Map(players.map(p => [p.id, titled(p.name)]))
+  const goalOf = async (ids: string[]) => {
+    const rows = ids.length ? await db.workTicket.findMany({ where: { id: { in: ids } }, select: { id: true, basis: true } }) : []
+    return new Map(rows.map(r => [r.id, text(obj(obj(r.basis).contract).goal)]))
+  }
+  const goals = await goalOf([...new Set([...claims.map(c => c.ticketId), ...(ticketId ? [ticketId] : [])])])
+  const goal = ticketId ? goals.get(ticketId) ?? '' : ''
+  const rank = new Map<string, FittingWorker & { order: number }>()
+  claims.forEach((c, i) => {
+    const who = name.get(c.playerId)
+    if (!who) return
+    const why: FittingWorker['why'] = c.ticketId === ticketId ? 'this ticket' : goal && goals.get(c.ticketId) === goal ? 'same goal' : 'called lately'
+    const order = ({ 'this ticket': 0, 'same goal': 1, 'called lately': 2 })[why]
+    const held = rank.get(who)
+    if (!held) rank.set(who, { name: who, visits: 1, why, order: order * 10_000 + i })
+    else { held.visits += 1; if (order * 10_000 + i < held.order) Object.assign(held, { why, order: order * 10_000 + i }) }
+  })
+  return [...rank.values()].sort((a, b) => a.order - b.order).slice(0, limit).map(({ name, visits, why }) => ({ name, visits, why }))
+}
+
+/** What a claim with no worker is told: who fits, and how to call him or name a new one. */
+export function workerRequired(fitting: FittingWorker[]): string {
+  const list = fitting.length ? fitting.map(w => `${w.name} (${w.why}, ${w.visits} visit${w.visits === 1 ? '' : 's'})`).join('; ') : 'none yet'
+  return `Every claim is held by a named worker. Workers whose past work fits this ticket: ${list}. `
+    + 'Call one with work_begin again, adding worker: "<his name>" and summoner: "<who called him>". '
+    + 'If none fits, give a new worker a name of his own in worker; a chat\'s name or a lane\'s is not one.'
+}
+
+/** What a move or BAR is told when no named worker holds a live claim on its ticket. */
+export const UNSIGNED_MOVE = 'a move is signed by the named worker who holds a live claim on this ticket. '
+  + 'Call work_begin with ticketId, worker: "<his name>" and summoner, then pass that same name as agent and the '
+  + 'returned sessionKey, claimId and fencingToken as workSession.'
+
+/** The live named signature for this ticket, found from an agent's name when the caller has no player id for it. */
+export async function signatureByName(db: Db, ticketId: string, agent: unknown, playerId: string | undefined, now: Date): Promise<Signature | null> {
+  let id = playerId
+  if (!id && typeof agent === 'string' && agent.trim()) {
+    const player = await db.player.findUnique({
+      where: { contactType_contactValue: { contactType: 'agent', contactValue: normalizeAgentName(agent) } }, select: { id: true },
+    })
+    id = player?.id
+  }
+  return id ? signatureFor(db, ticketId, id, now) : null
+}
