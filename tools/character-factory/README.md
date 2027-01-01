@@ -54,5 +54,12 @@ The drawn male figures wear our female head and frame, which costs points that n
 Bodies come from Face Lab in `vendor/face-lab`. Where players see them, show: "Anime Character AI Guide by toyxyz,
 https://github.com/toyxyz/Anime-Character-AI-Guide, CC BY 4.0."
 
+## Close views, one sheet per view, and part by part rounds
+Each view also writes `sheets/<view>.jpg`: the view and its materials on top, then the collar, sash knot, shin wraps and
+boots cut at the same box from the drawing and from our render, each with its own score. Look at these sheets, not the
+averages. Boots and bracers are their own material (brown leather), read by their slight yellow, so a drawn boot is no
+longer counted as shin wrap. Run with `BEFORE=<last kept views-score.json>` and `parts-compare.json` names every part
+that scored worse than last time (roll it back) and every part that held or improved (keep it).
+
 Turnaround pictures are not kept in git. Pass their folder with `--turnarounds`; `views.json` names each file, its sha256 and
-where each figure stands. Known misread: the judge counts a drawn brown boot as shin wrap, and ours as dark leather.
+where each figure stands.

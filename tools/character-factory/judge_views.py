@@ -17,9 +17,11 @@ def scale(v):
     """small figures are blown up four times, so both kinds are judged at about 800 pixels tall"""
     return 1 if v['floor'] - v['chin'] >= 600 else 4
 
-CLASSES = ['cream', 'dark', 'leather', 'skin']
-OURS = {'cream': ['tunic', 'sleeve_r', 'sleeve_l'], 'dark': ['sash', 'tails', 'pants', 'collar', 'boot_r', 'boot_l', 'bracer_r', 'bracer_l'],
-        'leather': ['wrap_r', 'wrap_l'], 'skin': ['skin', 'head']}
+CLASSES = ['cream', 'dark', 'wrap', 'skin', 'brown']
+OURS = {'cream': ['tunic', 'sleeve_r', 'sleeve_l'], 'dark': ['sash', 'tails', 'pants', 'collar'],
+        'wrap': ['wrap_r', 'wrap_l'], 'skin': ['skin', 'head'], 'brown': ['boot_r', 'boot_l', 'bracer_r', 'bracer_l']}
+# close views, as boxes in fractions of chin-to-floor height: (top below the chin, bottom below the chin, half width)
+PARTS = {'collar': (-0.02, 0.13, 0.16), 'sash knot': (0.20, 0.42, 0.14), 'shin wraps': (0.70, 0.90, 0.20), 'boots': (0.88, 1.01, 0.22)}
 
 def lab(bgr): return cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
 
@@ -35,8 +37,11 @@ def drawn(sheet, v):
     L, A_, B_ = np.moveaxis(lab(cv2.bilateralFilter(crop, 9, 40, 7)), 2, 0); A_ = A_ - 128; B_ = B_ - 128
     skin = (A_ >= 20) & (B_ >= 25) & (L > 90)
     cream = ~skin & (A_ < 20) & (((L >= 105) & (B_ >= 15)) | ((L >= 85) & (A_ < 13) & (B_ >= 12)))
-    dark = ~skin & ~cream & (np.hypot(A_, B_) < 12)
-    cls = np.select([~fig, skin, cream, dark], [0, 4, 1, 2], 3).astype(np.uint8)
+    # dark cloth (trousers, sash) has no yellow in it; brown leather (boots, bracers) has a little; tan straps have a lot.
+    # sampled on A2-slender: trousers b 1, sash b 0, boots b 5, bracers b 9, straps b 24
+    dark = ~skin & ~cream & (np.hypot(A_, B_) < 14) & (B_ < 4)
+    brown = ~skin & ~cream & ~dark & (B_ < 16) & (L < 125)
+    cls = np.select([~fig, skin, cream, dark, brown], [0, 4, 1, 2, 5], 3).astype(np.uint8)
     low = int((v['floor'] - v['box'][1] - 0.22 * (v['floor'] - v['chin'])) * K)    # the shins: pale straps are wrap, not tunic
     cls[low:][cls[low:] == 1] = 3
     return crop, cv2.medianBlur(cls, 5)
@@ -99,14 +104,47 @@ def judge_view(sheet, v, out):
          'measures': {n: {'drawn': round(float(md[n]), 3), 'ours': round(float(mo[n]), 3)} for n in md}}
     R['overall'] = float(np.prod([max(R[k], 1) for k in ('zones', 'proportions', 'lines')]) ** (1 / 3))
     for k in ('zones', 'proportions', 'lines', 'overall'): R[k] = round(R[k], 1)
-    paint = np.uint8([(60, 56, 58), (170, 200, 225), (90, 70, 60), (60, 95, 140), (110, 150, 225)])     # BGR per material
+    R['parts'], closes = parts(crop, mine, d, o, chin, floor, ed, em)
+    paint = np.uint8([(60, 56, 58), (170, 200, 225), (90, 70, 60), (90, 160, 200), (110, 150, 225), (40, 60, 100)])     # BGR per material
     cell = [crop, mine, paint[d], paint[o]]
     cell = [cv2.resize(c, (int(c.shape[1] * 700 / c.shape[0]), 700), interpolation=cv2.INTER_AREA) for c in cell]
     pic = np.hstack(cell)
     bar = np.full((44, pic.shape[1], 3), (27, 28, 30), np.uint8)
     cv2.putText(bar, '%s  %.0f   zones %.0f  shape %.0f  lines %.0f' % (v['name'], R['overall'], R['zones'], R['proportions'], R['lines']),
                 (10, 30), cv2.FONT_HERSHEY_SIMPLEX, .62, (215, 225, 235), 1, cv2.LINE_AA)
-    return R, np.vstack([bar, pic])
+    return R, np.vstack([bar, pic]), closes
+
+def parts(crop, mine, d, o, chin, floor, ed, em):
+    """each close view scored on its own (material agreement and line agreement in its box), and cut at 2.5x from
+    the drawing and from our render at the same box, so a person can see what the number saw"""
+    H = floor - chin; cx = int(np.median(np.nonzero(d[chin:] > 0)[1])); out = {}; rows = []
+    for name, (a, b, w) in PARTS.items():
+        y0, y1 = max(0, int(chin + a * H)), min(d.shape[0], int(chin + b * H)); x0, x1 = max(0, int(cx - w * H)), min(d.shape[1], int(cx + w * H))
+        D, O = d[y0:y1, x0:x1], o[y0:y1, x0:x1]; hit = D > 0
+        agree = 100 * float((D == O)[hit | (O > 0)].mean()) if (hit | (O > 0)).any() else 0.0
+        e1, e2 = ed[y0:y1, x0:x1], em[y0:y1, x0:x1]; near = lambda e: cv2.dilate(e.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+        rec = (e1 & near(e2)).sum() / max(1, e1.sum()); pre = (e2 & near(e1)).sum() / max(1, e2.sum())
+        lines = 100 * float(2 * rec * pre / max(1e-6, rec + pre))
+        out[name] = {'materials': round(agree, 1), 'lines': round(lines, 1), 'score': round(float(np.sqrt(max(agree, 1) * max(lines, 1))), 1), 'box': [x0, y0, x1, y1]}
+        k = 300 / max(1, y1 - y0)
+        A, B = [cv2.resize(c[y0:y1, x0:x1], None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC) for c in (crop, mine)]
+        for img, t in ((A, f'drawing: {name}'), (B, f'ours: {name}  {out[name]["score"]:.0f}')): cv2.putText(img, t, (6, 22), 0, .6, (235, 235, 235), 2, cv2.LINE_AA)
+        rows.append(np.hstack([A, np.full((A.shape[0], 6, 3), 27, np.uint8), B]))
+    w = max(r.shape[1] for r in rows); rows = [cv2.copyMakeBorder(r, 0, 6, 0, w - r.shape[1], cv2.BORDER_CONSTANT, value=(27, 28, 30)) for r in rows]
+    return out, np.vstack(rows)
+
+def compare(before, now):
+    """part by part, this run against the last kept one: a part that scores worse is named so its last version is kept"""
+    B = {v['view']: v for v in before['views']}; table = {'keep': [], 'roll_back': [], 'views': {}}
+    for v in now['views']:
+        b = B.get(v['view']);
+        if not b or 'parts' not in b: continue
+        row = {}
+        for p, s in v['parts'].items():
+            d = round(s['score'] - b['parts'][p]['score'], 1); row[p] = d
+            (table['roll_back'] if d < -2 else table['keep']).append(f"{v['view']}: {p} {d:+.1f}")
+        table['views'][v['view']] = row
+    return table
 
 def art_request(V, out):
     """what the drawings cannot settle: sides with no picture, and pictures too small to judge detail"""
@@ -150,11 +188,18 @@ if __name__ == '__main__':
             assert got == v['sha256'], f'{n} is not the picture the boxes were measured on'
             sheets[n] = cv2.imread(path)
     got = [judge_view(sheets[v.get('sheet')], v, out) for v in V['views']]
-    scores = [r for r, _ in got]
+    scores = [r for r, _, _ in got]
     mean = lambda keep: round(float(np.mean([r['overall'] for r, v in zip(scores, V['views']) if keep(v)])), 1) if any(map(keep, V['views'])) else None
     totals = {'overall': mean(lambda v: True), 'sheet': mean(lambda v: 'sheet' not in v), 'turnarounds': mean(lambda v: 'sheet' in v)}
     json.dump({**totals, 'views': scores}, open(f'{out}/views-score.json', 'w'), indent=1)
-    w = max(p.shape[1] for _, p in got); pics = [cv2.copyMakeBorder(p, 0, 6, 0, w - p.shape[1], cv2.BORDER_CONSTANT, value=(27, 28, 30)) for _, p in got]
+    for (r, p, c), v in zip(got, V['views']):
+        os.makedirs(f'{out}/sheets', exist_ok=True)
+        top = cv2.resize(p, (int(p.shape[1] * 520 / p.shape[0]), 520), interpolation=cv2.INTER_AREA); W = max(top.shape[1], c.shape[1])
+        pad = lambda im: cv2.copyMakeBorder(im, 0, 6, 0, W - im.shape[1], cv2.BORDER_CONSTANT, value=(27, 28, 30))
+        cv2.imwrite(f"{out}/sheets/{v['name']}.jpg", np.vstack([pad(top), pad(c)]), [cv2.IMWRITE_JPEG_QUALITY, 88])
+    prev = os.environ.get('BEFORE')
+    if prev and os.path.exists(prev): json.dump(compare(json.load(open(prev)), {'views': scores}), open(f'{out}/parts-compare.json', 'w'), indent=1)
+    w = max(p.shape[1] for _, p, _ in got); pics = [cv2.copyMakeBorder(p, 0, 6, 0, w - p.shape[1], cv2.BORDER_CONSTANT, value=(27, 28, 30)) for _, p, _ in got]
     n = 4 if turn else 2
     pics += [np.full_like(pics[0], (27, 28, 30))] * (-len(pics) % n)
     cv2.imwrite(f'{out}/judge-views.png', np.vstack([np.hstack(pics[i:i + n]) for i in range(0, len(pics), n)]))
