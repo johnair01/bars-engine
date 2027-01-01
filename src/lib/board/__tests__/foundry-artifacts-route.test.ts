@@ -53,6 +53,10 @@ describe('/api/board/foundry-artifacts and the chunk ingress it rests on (VRP-00
     publicPem = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString()
   })
   beforeEach(() => {
+    // The signed fixture windows below are fixed. Freeze Date only, not the real grant verifier
+    // or async timers, so the expired / future / revoked controls remain meaningful every year.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-07-01T00:00:00.000Z'))
     rows.clear(); blobs.clear(); owner.signedIn = false; grantSeq = 0
     process.env.COUNCIL_MENU_TOKEN = TOKEN
     process.env.FOUNDRY_GRANT_ISSUER = 'council-owner'
@@ -65,7 +69,10 @@ describe('/api/board/foundry-artifacts and the chunk ingress it rests on (VRP-00
       write: async (key, bytes, type) => { blobs.set(key, { bytes, type }) },
     })
   })
-  afterEach(() => setBackend(undefined))
+  afterEach(() => {
+    setBackend(undefined)
+    vi.useRealTimers()
+  })
 
   it('answers 401 to every verb with no token, a wrong token, or no sign-in', async () => {
     for (const [fn, req] of [
