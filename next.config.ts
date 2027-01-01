@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
       "./public/between/**",
       // Chapter 1's arrival aboard the ship and its models, loaded only by the browser.
       "./public/calrunia/**",
+      // The Neko Animator bench (tools/neko-bench/build.mjs), a static site loaded only by the browser.
+      "./public/vendor/neko-animation-bench-001/**",
       // Source art kept in git for the next round (the Between tea's .blend and its Blender build), never read at run
       // time. The first preview of the tea round 5 (bars-engine #463) pushed api/guidance to 250.91 MB without this line.
       "./art/**",
@@ -54,6 +56,17 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/tap-the-vein/embed", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] },
+      // The Neko Animator bench runs as a /live/ game does: sandboxed in an opaque origin, so a model a visitor opens
+      // in it cannot reach a player's cookies or the signed-in routes. Its own scripts, wasm and models then load as
+      // cross-origin requests, hence the open CORS header. Same values as src/lib/live/store.ts LIVE_CSP.
+      {
+        source: "/vendor/neko-animation-bench-001/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "sandbox allow-scripts allow-pointer-lock allow-popups allow-forms allow-modals allow-downloads" },
+          { key: "Access-Control-Allow-Origin", value: "*" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
       // WorkAdventure's WokaImage loads sheets with crossOrigin="use-credentials".
       // `Access-Control-Allow-Origin: *` is rejected for credentialed image loads, which
       // made every sheet "invalid for this world" and bounced players back to the picker.

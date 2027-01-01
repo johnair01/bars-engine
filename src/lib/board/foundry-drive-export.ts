@@ -28,9 +28,12 @@ export function driveExportConfig(env: NodeJS.ProcessEnv = process.env) {
 }
 
 async function googleUploader(credentials: string): Promise<DriveUploader> {
-  const { google } = await import('googleapis')
-  const auth = new google.auth.GoogleAuth({ credentials: JSON.parse(credentials), scopes: [DRIVE_EXPORT_SCOPE] })
-  const drive = google.drive({ version: 'v3', auth })
+  // Drive's own entry point, not the package root: the root's types hold all 323 Google APIs, and loading them pushed
+  // the Frontend check's type-check past its memory limit (council ticket cmyca6vez03x634gpgtunv8sf). Same `drive` and
+  // `auth` objects the root's `google.drive` and `google.auth` are.
+  const { drive: driveApi, auth: googleAuth } = await import('googleapis/build/src/apis/drive/index.js')
+  const auth = new googleAuth.GoogleAuth({ credentials: JSON.parse(credentials), scopes: [DRIVE_EXPORT_SCOPE] })
+  const drive = driveApi({ version: 'v3', auth })
   return async ({ name, mimeType, bytes, folderId, appProperties }) => {
     const res = await drive.files.create({
       requestBody: { name, parents: [folderId], appProperties },

@@ -8,6 +8,9 @@
   the sign-in URL in the playtest browser, then read `GET /api/wa/test-accounts/checkout` in that same browser session.
   The returned `playerId` is the actor for this attempt. An admin, Council OAuth identity, agent Player row, or a
   guessed cookie is not a substitute for this checkout.
+- Play on the live page, in the browser you already have (Wendell, 2026-12-31: "We don't do sandboxed we use the live pages").
+  A page that stops at "Error creating WebGL context" is a broken page to fix, and not a reason to hand him the walk or to
+  rent another machine. `docs/AGENT_PLAYER_PLAYTEST.md` ("When the page needs a graphics card") says how.
 - Play from the scene as that actor. Ask the game for its current legal offers, make only an offered action with its
   current digest and required position, inventory and plot custody, and read the resulting native receipt and next
   state. A Council record, direct database edit, reducer fixture, server tool call or source inspection may repair or
