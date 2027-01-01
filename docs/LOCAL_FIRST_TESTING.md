@@ -60,6 +60,10 @@ Scripts that are production tools by name (`prod:snapshot`, `db:prod-reset`, `di
    migration history is recorded as applied (`scripts/local/baseline.mjs`). The migration chain cannot build an empty
    database yet (legacy `db push` gaps, `docs/PRISMA_MIGRATE_STRATEGY.md` Path B). After that, every `up` runs
    `prisma migrate deploy`, so a branch's new migration is applied and tested the way production will apply it.
+   The schema-only baseline cannot encode SQL trigger functions: before declaring the workspace ready, `up` verifies
+   the canonical board-save head trigger and that every latest save resolves to its head. If missing or stale it
+   replays the original idempotent board-doc-head migration on that disposable database and checks again. This
+   repairs previously bootstrapped local databases as well as fresh ones; production migration history is untouched.
 4. **Seed.** A new database gets `prisma/seed.ts`: roles, nations, archetypes, the `PUBLIC` invite and the admin
    player. `RESEED=1 scripts/local/dev.sh up` seeds again; `scripts/local/dev.sh reset-db` starts over. Feature
    seeds run inside the local environment: `scripts/local/dev.sh run -- npm run seed:bb-campaign`.
