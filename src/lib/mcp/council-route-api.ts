@@ -34,6 +34,7 @@ import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, publicOrigin, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, STEWARD_TOOLS, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { cancelInvite, createInvite, inviteView, stewardRefusal, stewardWorld, stewardWorldsFor, worldGrantView } from '@/lib/live/world-stewards'
+import { giftOf } from '@/lib/live/gift-page'
 import { privatePlayAuthConfigured } from '@/lib/cultivation/chat/auth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, PLAY_TOOL_NAMES, ROW_DATA, STRAND } from '@/lib/mcp/council-tools'
 import { publishedTypesOf, serverVersion, toolsFor } from '@/lib/mcp/tool-catalog'
@@ -105,7 +106,7 @@ import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as B
 import { workLoopGate } from '@/lib/mcp/work-gate'
 import { postFeedbackTool } from '@/lib/mcp/feedback-tools'
 import { MCP_CORS_HEADERS } from '@/lib/mcp/cors'
-import { checkoutTestPlayer, playAsTestPlayer, releaseTestPlayer } from '@/lib/mcp/test-player-checkout'
+import { checkoutTestPlayer, playAsTestPlayer, recheckoutTestPlayer, releaseTestPlayer } from '@/lib/mcp/test-player-checkout'
 
 import {
   BOARD_DOC_COLLECTIONS,
@@ -175,6 +176,7 @@ import {
   privateReferenceRefused,
   publishResearchImage,
   putContentTool,
+  openUpload,
   putKitFiles,
   putLiveFiles,
   putPicture,
@@ -234,6 +236,13 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       const result = await checkoutTestPlayer(who)
       return result.ok ? ok(result) : bad(result.error)
     } catch { return bad('Test player checkout failed without creating a playable session.') }
+  }
+  if (name === 'recheckout_test_player') {
+    if (Object.keys(args).length !== 2 || typeof args.email !== 'string' || typeof args.playerId !== 'string') return bad('recheckout_test_player needs only the retained disposable email and exact playerId')
+    try {
+      const result = await recheckoutTestPlayer(who, args.email, args.playerId)
+      return result.ok ? ok(result) : bad(result.error)
+    } catch { return bad('Test player recheckout failed without issuing a playable link.') }
   }
   if (name === 'release_test_player') {
     if (Object.keys(args).length !== 1 || typeof args.email !== 'string') return bad('release_test_player needs only the disposable email')
@@ -550,15 +559,21 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     ? putLiveFiles({ ...args, by: `steward:${who.playerId}` }, { steward: true })
     : putLiveFiles(args)
   if (name === 'steward_world') {
-    // Only the owner's connection reaches this tool (toolAllowedForWho: not on any read, member, newcomer or lane list).
+    // A local admin can manage only their own world; the global owner may still open an unclaimed gift world.
     const grantedBy = who.via === 'oauth' ? `player:${who.playerId}` : who.via
     const exists = async (world: string) => Object.keys((await listLiveFiles(world)).files ?? {}).length > 0
     const world = typeof args.world === 'string' ? args.world.trim() : ''
+    if (isWorldSteward(who) && !stewardWorldsOf(who).includes(world)) return bad(`${world} is outside your worlds`)
+    // A steward of a world nobody owns yet could hand the whole world to anyone. Giving a world away is the global owner's.
+    if (args.owner === true && isWorldSteward(who)) return bad(`only the Council's owner can make an owner link; a steward of ${world} can invite other stewards`)
     if (args.invite === true) {
-      const r = await createInvite(args, grantedBy, exists)
+      // A world that holds a gift and has no owner is there to be given, so the owner's link gives it. A client with an
+      // older tool list drops `owner` without a word, and its gift links came out as steward links (2027-01-01).
+      const gives = args.owner === undefined && !isWorldSteward(who) && (await giftOf(world)) !== null && (await worldGrantView(world)).owner === null
+      const r = await createInvite(gives ? { ...args, owner: true } : args, grantedBy, exists)
       if (!r.ok) return bad(r.error)
       return ok({ board: 'council', world, link: `${publicOrigin()}/steward/claim/${world}?t=${r.token}`, invite: r.invite,
-        note: 'This link is shown once. The first person who signs in through it becomes the steward of this world, then it stops working.' })
+        note: `This link is shown once. The first person who signs in through it becomes the ${r.invite.role === 'owner' ? 'owner' : 'steward'} of this world, then it stops working.` })
     }
     if (typeof args.cancel === 'string' && args.cancel.trim()) {
       const r = await cancelInvite(world, args.cancel.trim(), grantedBy)
@@ -567,9 +582,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     if (args.player === undefined && args.email === undefined) return ok({ board: 'council', ...(await worldGrantView(world)) })
     const r = await stewardWorld(args, grantedBy, exists)
     if (!r.ok) return bad(r.error)
-    return ok({ board: 'council', world: r.doc.world, changed: r.changed, stewards: r.doc.stewards, invites: (r.doc.invites ?? []).map(inviteView),
-      reaches: 'list_live_files, read_live_file, put_live_files, revert_live_file and remove_live_file, for paths under '
-        + `${r.doc.world}/ only, on the steward's own newcomer or member connection. Nothing else opens.` })
+    return ok({ board: 'council', world: r.doc.world, owner: r.doc.owner ?? null, changed: r.changed, stewards: r.doc.stewards, invites: (r.doc.invites ?? []).map(inviteView),
+      reaches: 'World-local live-file tools and steward_world for this world only, on the steward\'s own newcomer or member connection. No global Council access opens.' })
   }
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
@@ -588,6 +602,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   }
   if (name === 'revert_live_file') return revertLiveFileTool(isWorldSteward(who) && who.via === 'oauth' ? { ...args, by: `steward:${who.playerId}` } : args)
   if (name === 'remove_live_file') return removeLiveFileTool(args)
+  if (name === 'open_upload') return openUpload(args)
   if (name === 'put_kit_files') return putKitFiles(args)
   if (name === 'read_kit_file') return readKitFileTool(args)
   if (name === 'list_kit_files') {

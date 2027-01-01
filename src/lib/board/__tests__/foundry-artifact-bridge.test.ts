@@ -45,6 +45,10 @@ describe('Foundry artifact bridge (VRP-001B)', () => {
     publicPem = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString()
   })
   beforeEach(() => {
+    // The signed fixture windows below are fixed. Freeze Date only, not the real grant verifier
+    // or async timers, so the expired / future / revoked controls remain meaningful every year.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-07-01T00:00:00.000Z'))
     rows.clear(); blobs.clear(); grantSeq = 0
     process.env.FOUNDRY_GRANT_ISSUER = 'council-owner'
     process.env.FOUNDRY_GRANT_PUBLIC_KEY = publicPem
@@ -59,7 +63,10 @@ describe('Foundry artifact bridge (VRP-001B)', () => {
       write: async (key, bytes, type) => { blobs.set(key, { bytes, type }) },
     })
   })
-  afterEach(() => setBackend(undefined))
+  afterEach(() => {
+    setBackend(undefined)
+    vi.useRealTimers()
+  })
 
   const issueGrant = (overrides: Partial<ArtifactGrant> = {}) => {
     grantSeq += 1

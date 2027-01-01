@@ -7,6 +7,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { PrismaClient } from '@prisma/client'
 
 vi.mock('server-only', () => ({}))
+// This suite reads the charge card. The named-worker gate is read in named-worker-gate.test.ts; here the move's agent holds the claim.
+vi.mock('@/lib/work/worker', async (orig) => ({
+  ...(await orig<object>()),
+  signatureByName: async () => ({ worker: { id: 'p-test', name: 'Test' }, lane: 'claude', summoner: 'Wendell', claimId: 'c-test' }),
+}))
 const URL = process.env.GRAPH_TEST_DATABASE_URL
 const LOCAL = !!URL && /@(127\.0\.0\.1|localhost)[:/]/.test(URL)
 const WHO = { via: 'council-token' } as never

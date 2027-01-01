@@ -23,7 +23,7 @@ export type Line = (typeof LINES)[number]
 /** The tools a worker grows into, by line. */
 export const SHED: Partial<Record<Line, readonly string[]>> = {
   creative: ['put_picture', 'compose_sprite', 'greybox_transform', 'greybox_insert', 'register_asset', 'instantiate_environment',
-    'put_live_files', 'revert_live_file', 'remove_live_file', 'put_kit_files', 'revert_kit_file', 'remove_kit_file'],
+    'open_upload', 'put_live_files', 'revert_live_file', 'remove_live_file', 'put_kit_files', 'revert_kit_file', 'remove_kit_file'],
   stewardship: ['farm_world_change', 'foundry_file_put_chunk', 'foundry_file_finalize', 'foundry_file_export_drive', 'ledger_edit',
     'ledger_publish', 'graph_backfill', 'reconcile_terminal_attribution', 'propose_bar_cross_link', 'open_campaign', 'steward_world'],
   authorship: ['put_content', 'post_board_docs', 'publish_research_image', 'register_existing_bible_reference', 'import_custom_bar'],
@@ -46,7 +46,7 @@ export const PERSONS_OWN: readonly string[] = [
   // A newcomer's own walk through the orientation quest (src/lib/orientation/checks.ts).
   'orientation_walk',
   // Only the Board owner's OAuth grant can check out and release a disposable test player.
-  'checkout_test_player', 'release_test_player', 'play_as_test_player',
+  'checkout_test_player', 'recheckout_test_player', 'release_test_player', 'play_as_test_player',
 ]
 
 /** A lane's own way to claim and hand back a ticket. Only that lane sees them, and they are how it does its work. */

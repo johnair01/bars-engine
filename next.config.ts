@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
       "./public/between/**",
       // Chapter 1's arrival aboard the ship and its models, loaded only by the browser.
       "./public/calrunia/**",
+      // The Neko Animator bench (tools/neko-bench/build.mjs), a static site loaded only by the browser.
+      "./public/vendor/neko-animation-bench-001/**",
       // Source art kept in git for the next round (the Between tea's .blend and its Blender build), never read at run
       // time. The first preview of the tea round 5 (bars-engine #463) pushed api/guidance to 250.91 MB without this line.
       "./art/**",
@@ -54,6 +56,17 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/tap-the-vein/embed", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] },
+      // The Neko Animator bench runs as a /live/ game does: sandboxed in an opaque origin, so a model a visitor opens
+      // in it cannot reach a player's cookies or the signed-in routes. Its own scripts, wasm and models then load as
+      // cross-origin requests, hence the open CORS header. Same values as src/lib/live/store.ts LIVE_CSP.
+      {
+        source: "/vendor/neko-animation-bench-001/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "sandbox allow-scripts allow-pointer-lock allow-popups allow-forms allow-modals allow-downloads" },
+          { key: "Access-Control-Allow-Origin", value: "*" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
       // WorkAdventure's WokaImage loads sheets with crossOrigin="use-credentials".
       // `Access-Control-Allow-Origin: *` is rejected for credentialed image loads, which
       // made every sheet "invalid for this world" and bounced players back to the picker.
@@ -79,6 +92,13 @@ const nextConfig: NextConfig = {
       // /play is the current guided creative loop.
       { source: "/game", destination: "/play", permanent: false },
       { source: "/game/:path*", destination: "/play", permanent: false },
+      // The Pixi lobby, its /world rooms and the profile room pages were retired for the Commons (council ticket
+      // cmyda8tjo060s34gpu01d9bgh); an old link lands in the Commons. Temporary, so the Commons can move.
+      { source: "/lobby", destination: "/board/creations/commons", permanent: false },
+      { source: "/lobby/:path*", destination: "/board/creations/commons", permanent: false },
+      { source: "/world", destination: "/board/creations/commons", permanent: false },
+      { source: "/world/:path*", destination: "/board/creations/commons", permanent: false },
+      { source: "/profile/:path*", destination: "/board/creations/commons", permanent: false },
       { source: "/hand", destination: "/vault", permanent: true },
       { source: "/hand/:path*", destination: "/vault/:path*", permanent: true },
       // wendell.masteringallyship.com is on this Vercel project and showed the home page. Its

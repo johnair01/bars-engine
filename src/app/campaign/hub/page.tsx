@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { getCurrentPlayer } from '@/lib/auth'
 import { resolveInstanceForCampaign } from '@/lib/campaign/instance-for-campaign'
-import { db, dbBase } from '@/lib/db'
+import { db } from '@/lib/db'
 import { get8PortalsForCampaign } from '@/actions/campaign-portals'
 import { CampaignHubView } from '@/components/campaign/CampaignHubView'
 import { getCampaignMilestoneGuidance } from '@/actions/campaign-milestone-guidance'
@@ -13,7 +13,7 @@ import { getBookMilestoneRollup } from '@/actions/chapter-spoke'
 /**
  * @page /campaign/hub
  * @entity CAMPAIGN
- * @description Campaign hub: Bruised Banana redirects to walkable octagon at `/world/{instanceSlug}/bb-campaign-clearing` when seeded (slug from instance); else 8 portals UI, milestone guidance, captures, intake
+ * @description Campaign hub: 8 portals UI, milestone guidance, captures, intake
  * @permissions authenticated
  * @searchParams ref:string (campaign reference, optional, defaults to 'bruised-banana')
  * @relationships CAMPAIGN (instance), QUEST (portals), BAR (captures), ADVENTURE (intake)
@@ -24,7 +24,6 @@ import { getBookMilestoneRollup } from '@/actions/chapter-spoke'
 
 const DEFAULT_CAMPAIGN_REF = 'bruised-banana'
 /** Walkable octagon hub (seed: `scripts/seed-bb-campaign-octagon-room.ts`). */
-const BB_SPATIAL_HUB_SLUG = 'bb-campaign-clearing'
 
 const PASSAGE_EMIT_ROOT_IDS = ['passage_WakeUp_Emit', 'passage_CleanUp_Emit', 'passage_ShowUp_Emit']
 
@@ -47,28 +46,6 @@ export default async function CampaignHubPage(props: {
 
   const player = await getCurrentPlayer()
   if (!player) redirect('/login')
-
-  if (campaignRef === DEFAULT_CAMPAIGN_REF) {
-    // Use dbBase: spatialMap / MapRoom reads are not reliable through Accelerate (`db`).
-    const spatialBb = await dbBase.instance.findFirst({
-      where: { OR: [{ campaignRef: DEFAULT_CAMPAIGN_REF }, { slug: DEFAULT_CAMPAIGN_REF }] },
-      select: {
-        slug: true,
-        spatialMap: {
-          select: {
-            rooms: {
-              where: { slug: BB_SPATIAL_HUB_SLUG },
-              take: 1,
-              select: { id: true },
-            },
-          },
-        },
-      },
-    })
-    if (spatialBb?.slug && (spatialBb.spatialMap?.rooms?.length ?? 0) > 0) {
-      redirect(`/world/${spatialBb.slug}/${BB_SPATIAL_HUB_SLUG}`)
-    }
-  }
 
   const isAdmin = player.roles.some((r: { role: { key: string } }) => r.role.key === 'admin')
   const instanceForSteward = await resolveInstanceForCampaign(db, campaignRef)

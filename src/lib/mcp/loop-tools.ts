@@ -15,7 +15,7 @@ import { goalOwners, reconcileTerminalAttribution } from '@/lib/board/context-re
 import { recall } from '@/lib/board/recall'
 import { findResearch } from '@/lib/board/store'
 import { LANE_SLOT_RULE } from '@/lib/work/lanes'
-import { readWorkerCard, workerHref } from '@/lib/work/worker'
+import { fittingWorkers, readWorkerCard, workerHref, workerRequired } from '@/lib/work/worker'
 import type { Proposed } from '@/lib/board/closing-read'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
@@ -121,7 +121,7 @@ export const LOOP_TOOLS = [
         ticketId: { type: 'string', description: "The ready ticket to claim; the lane's oldest if omitted." },
         lane: { type: 'string', description: 'The lane to claim from, e.g. claude. Optional with ticketId.' },
         by: { type: 'string', description: 'A short name for this chat or agent, kept on the session and receipts.' },
-        worker: { type: 'string', description: 'The named worker, e.g. Tiller. A used name brings him back. Log his moves with agent set to it.' },
+        worker: { type: 'string', description: 'Required: the named worker, e.g. Tiller; a used name brings him back. Log his moves as agent.' },
         summoner: { type: 'string', description: 'Who called him; by if omitted.' },
         sessionKey: { type: 'string', description: 'Resume this chat session and return its live claim.' },
       },
@@ -303,6 +303,13 @@ export async function callLoopMcpTool(
   const r = await (async () => {
     try {
     if (name === 'work_begin') {
+      // The named-worker gate: a new claim names its worker. A resumed session keeps the worker its claim already has.
+      const named = typeof args.worker === 'string' && args.worker.trim()
+      if (!named && typeof args.sessionKey !== 'string') {
+        const ticketId = typeof args.ticketId === 'string' ? args.ticketId.trim() : undefined
+        const fitting = await fittingWorkers(db, ticketId)
+        return { ok: false as const, status: 400, code: 'worker-required', error: workerRequired(fitting), details: { fitting } }
+      }
       return beginLoopWork(db, {
         who,
         ticketId: typeof args.ticketId === 'string' ? args.ticketId : undefined,

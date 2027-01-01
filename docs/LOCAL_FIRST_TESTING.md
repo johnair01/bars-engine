@@ -269,9 +269,13 @@ the number of production builds. To keep that number low, merges are batched:
      `waitsOn: ["row:ship-batch-<n>"]`. A release alone leaves it ready, and another thread would read the batch again. It
      closes when the batch has shipped, or when he says not yet and what he held back has lost its label. The next number
      opens then, not before.
-   - **The net.** The `steward-queue` workflow runs the count hourly, for a batch that fills with no thread running. It
-     needs the repository secret `COUNCIL_MENU_TOKEN`. When the board cannot be read the count is `UNKNOWN` and the run
-     fails, so a blind count never passes for an empty queue.
+   - **No council key.** Cloud chats do not hold `COUNCIL_MENU_TOKEN`. The same command then asks GitHub to run the count with
+     its own sign-in and prints that answer, in about a minute. Follow it as if the script had counted here. If GitHub cannot
+     count either, ask the `whats_next` tool.
+   - **The net.** `ship-queue-call.yml` starts a count when a pull request gets `ship-next`, leaves draft with it on, or turns
+     green with it on, so no chat has to be running. The `steward-queue` workflow also counts on a schedule; GitHub runs it
+     late, hours apart. GitHub signs these runs, so they need no secret. When the board cannot be read the count is
+     `UNKNOWN` and the run fails, so a blind count never passes for an empty queue.
    On his yes, one shipping session
    (Sonnet) takes those pull requests, oldest first, and merges them
    into a branch `ship/<YYYY-MM-DD>` cut from `main`. Branch builds are off, so this costs nothing on Vercel. A pull

@@ -200,6 +200,10 @@ describe('Artifact Registration 001B — authorized, discoverable, byte-exact in
     publicPem = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString()
   })
   beforeEach(() => {
+    // The signed fixture windows below are fixed. Freeze Date only, not the real grant verifier
+    // or async timers, so the expired / future / revoked controls remain meaningful every year.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-07-01T00:00:00.000Z'))
     registry.records.clear()
     registry.writes.length = 0
     blobs.clear()
@@ -211,7 +215,10 @@ describe('Artifact Registration 001B — authorized, discoverable, byte-exact in
     registry.records.set(STUDY, { kind: 'research', path: `council/research/${STUDY}.md`, body: '# Study', status: 'draft' })
     registry.records.set('study2', { kind: 'research', path: 'council/research/study2.md', body: '# Study two', status: 'draft' })
   })
-  afterEach(() => setBackend(undefined))
+  afterEach(() => {
+    setBackend(undefined)
+    vi.useRealTimers()
+  })
 
   // ── The complete lifecycle through the native receivers ────────────────────────────────────────────────
   it('deposits, registers, discovers and retrieves a PNG and a triangle GLB byte-exactly, then replays idempotently', async () => {

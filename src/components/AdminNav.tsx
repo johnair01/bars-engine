@@ -75,7 +75,6 @@ const SECTIONS: {
       { name: 'Launch leads', href: '/admin/launch-leads', icon: '📣' },
       { name: 'Podcast guests', href: '/admin/podcast-guests', icon: '🎙️' },
       { name: 'Patreon demo funnel', href: '/admin/patreon-demo', icon: '📊' },
-      { name: 'Game Lobby', href: '/lobby', icon: '🎂' },
     ],
   },
   {
@@ -107,7 +106,6 @@ function isQuestOpsClusterPath(pathname: string) {
 function matchItem(pathname: string, item: NavItem): boolean {
   if (item.questOpsCluster) return isQuestOpsClusterPath(pathname)
   if (item.href === '/admin') return pathname === '/admin'
-  if (item.href === '/lobby') return pathname === '/lobby' || pathname.startsWith('/lobby/')
   return pathname === item.href || pathname.startsWith(`${item.href}/`)
 }
 
