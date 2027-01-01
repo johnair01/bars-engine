@@ -1,5 +1,5 @@
 import { encounterErrors } from './encounter-beats'
-import { recordErrors } from './records'
+import { catalogErrors, recordErrors } from './records'
 import { rowErrors } from './rows'
 
 /**
@@ -72,8 +72,8 @@ export function validateSave(input: unknown): { ok: true; save: BoardSaveInput }
   }
   if (s.collection === 'records') { // the council's record-only files, stored not mirrored (store-only FR-001)
     if (s.board !== 'council') errors.push('records are the Council Board\'s')
-    if (s.mode === 'update') errors.push('a record is posted whole: mode set (a revision is a new docId)')
-    errors.push(...recordErrors(data))
+    // Text is posted whole (a revision is a new docId); an update may only re-catalog what is stored.
+    errors.push(...(s.mode === 'update' ? catalogErrors(data) : recordErrors(data)))
   }
   if (s.mode !== 'update') {
     const c = s.collection as string

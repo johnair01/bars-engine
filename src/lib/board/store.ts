@@ -280,8 +280,10 @@ export async function settledSeq(board: string, now = Date.now()): Promise<numbe
 }
 
 /** Current research records, including legacy drafts whose title is only in the Markdown body. */
-export async function findResearch(query: string, limit: number, offset: number) {
-  return db.$queryRaw<{ id: string; title: string; status: string | null; excerpt: string | null; score: number }[]>`
+export type ResearchHit = { id: string; title: string; status: string | null; excerpt: string | null; score: number
+  answer?: string | null; supersededBy?: string | null }
+export async function findResearch(query: string, limit: number, offset: number, client: Pick<typeof db, '$queryRaw'> = db) {
+  return client.$queryRaw<ResearchHit[]>`
     WITH heads AS (
       SELECT DISTINCT ON (doc_id) doc_id, data
       FROM board_saves WHERE board = 'council' AND collection = 'records'
@@ -294,9 +296,10 @@ export async function findResearch(query: string, limit: number, offset: number)
       SELECT doc_id,
         coalesce(nullif(data->>'title', ''), nullif(ltrim(split_part(data->>'body', chr(10), 1), '# '), ''), doc_id) AS title,
         data->>'status' AS status, data->>'body' AS body,
-        setweight(to_tsvector('english', concat_ws(' ', data->>'title', doc_id)), 'A')
+        nullif(data->>'answer', '') AS answer, nullif(data->>'supersededBy', '') AS heir,
+        setweight(to_tsvector('english', concat_ws(' ', data->>'title', doc_id, data->>'aliases')), 'A')
         || setweight(to_tsvector('english', concat_ws(' ', data->>'tags', data->>'strand', data->>'strands',
-             data->>'concepts', data->>'relatedConcepts', terms)), 'B')
+             data->>'concepts', data->>'relatedConcepts', data->>'answer', terms)), 'B')
         || setweight(to_tsvector('english', coalesce(data->>'body', '')), 'C') AS document
       FROM heads LEFT JOIN references_by_study ON study = doc_id
       WHERE data->>'kind' = 'research'
@@ -306,7 +309,9 @@ export async function findResearch(query: string, limit: number, offset: number)
       FROM unnest(tsvector_to_array(to_tsvector('english', ${query}))) AS word
     )
     SELECT doc_id AS id, left(title, 300) AS title, status, left(body, 360) AS excerpt,
-      ts_rank(document, words.query) AS score
+      -- A replaced study stays findable and sinks below whatever replaced it.
+      ts_rank(document, words.query) * (CASE WHEN heir IS NULL THEN 1 ELSE 0.2 END) AS score,
+      answer, heir AS "supersededBy"
     FROM studies CROSS JOIN words
     WHERE ${query} = '' OR document @@ words.query
     ORDER BY score DESC, lower(left(title, 300)), doc_id

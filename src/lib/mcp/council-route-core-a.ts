@@ -319,6 +319,8 @@ export const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture w
   + 'in a pull request. A round starts at pipeline_status and asset_brief, and asset_verify reads the judge receipt '
   + 'before its look posts. A character is composed with compose_sprite, from the parts list_sprite_parts answers: the '
   + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published. '
+  + 'Before a Wake Up, a build or a second try at a fix, call search_research with the subject in one or two plain words and read '
+  + 'what fits: the answer is often already stored. next_move and work_begin hand you a first `recall`. '
   + 'Play the five basic moves for real: each move is a create_custom_bar (moveType wakeUp, openUp, cleanUp, growUp or showUp, '
   + 'with `agent` naming you) first, then a log_move against the ticket; a vibeulon is a felt shift only the board owner '
   + 'awards. See docs/move-protocol.md. Close every move by showing him its charge card: call show_look with the `closingRead.id` '

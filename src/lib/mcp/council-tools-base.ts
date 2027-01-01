@@ -85,7 +85,7 @@ export const TOOLS = [
   {
     name: 'search_research',
     title: 'List or search Council research',
-    description: 'Discover research by ordinary-language terms in titles, text, tags, strands and related concepts. Omit query to list. Read a result with read_rows, collection records.',
+    description: 'Discover research by ordinary-language terms in titles, text, tags, strands and related concepts. Use it before a build or Wake Up. Omit query to list. Read a result with read_rows, collection records.',
     inputSchema: {
       type: 'object',
       properties: { query: { type: 'string', maxLength: 300 }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 } },
@@ -280,7 +280,8 @@ export const TOOLS = [
     name: 'post_board_docs',
     title: 'Write board documents',
     description: 'Write Your steps lists and steps, Outreach contacts and shows, and the council\'s records, through the '
-      + 'same sessionWrite call as POST /api/board/session-writes. Rows stay with post_rows.',
+      + 'same sessionWrite call as POST /api/board/session-writes. Rows stay with post_rows. On a record, '
+      + 'update sets only title, answer, tags, strands, concepts, aliases, supersededBy.',
     inputSchema: {
       type: 'object',
       properties: {
