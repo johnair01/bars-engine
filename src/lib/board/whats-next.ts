@@ -121,6 +121,9 @@ function ship(s: NextSnapshot): Move | null {
   if (b?.state === 'ready') return b.answered
     ? { do: `Ship batch ${b.n}.`, why: 'He answered its ship question.', blockedBy: null, ref: `ticket:${b.id}` }
     : { do: `Read ship batch ${b.n}.`, why: 'It is full and nobody holds it.', blockedBy: null, ref: `ticket:${b.id}` }
+  if (b?.state === 'held' && b.answered)
+    return { do: `Continue ship batch ${b.n} from its saved answer and close its carrier when its checks pass.`,
+      why: 'He already answered its ship question.', blockedBy: null, ref: `ticket:${b.id}` }
   if (b === null && s.queue && s.queue.counted >= SHIP_THRESHOLD)
     return { do: 'File and read the next ship batch: python3 scripts/ship-queue.py --join.', why: `${s.queue.counted} finished changes wait in the queue.`, blockedBy: null, ref: 'queue' }
   return null
@@ -129,7 +132,7 @@ function ship(s: NextSnapshot): Move | null {
 const pastDue = (s: NextSnapshot) => (s.steps ?? []).filter(t => t.due && s.today && t.due < s.today).sort((a, b) => a.due.localeCompare(b.due))
 
 function his(s: NextSnapshot): Move | null {
-  if (s.batch?.state === 'held')
+  if (s.batch?.state === 'held' && !s.batch.answered)
     return { do: `Answer the ship question for batch ${s.batch.n}.`, why: 'Finished work waits on it.', blockedBy: null, ref: `row:ship-batch-${s.batch.n}` }
   const late = pastDue(s)[0]
   if (late) return { do: `Do your step "${short(late.do)}".`, why: `It was due ${late.due}.`, blockedBy: null, ref: `step:${late.id}` }
