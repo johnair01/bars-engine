@@ -329,11 +329,27 @@ describe('a claim link', () => {
     expect((await press()).status).toBe(410)
   })
 
+  it('gives the world away when the owner links to an unowned gift, and never for a steward or an owned world', async () => {
+    await seedWorld()
+    const role = async (bearer: string, args: object = {}) => ((await call(bearer, 'steward_world', { world: 'gift-world', invite: true, ...args })).out.invite as { role: string }).role
+    expect(await role(KEY)).toBe('steward')
+    await giveGift(GIFT)
+    expect(await role(KEY, { owner: false })).toBe('steward')
+    await call(KEY, 'steward_world', { world: 'gift-world', player: 'p-wendell' })
+    expect(await role(newcomerToken('p-wendell'))).toBe('steward')
+    const { token } = await makeLink()
+    session.player = { id: 'p-pragya', name: 'Pragya' }
+    expect(await (await open('gift-world', token)).text()).toContain('From Wendell, to')
+    expect((await claim('gift-world', token)).status).toBe(303)
+    expect((await call(KEY, 'steward_world', { world: 'gift-world' })).out.owner).toBe('p-pragya')
+    expect(await role(KEY)).toBe('steward')
+  })
+
   it('keeps the plain page for a steward link, and for a gift file that fails its check', async () => {
     await seedWorld()
     session.player = { id: 'p-pragya', name: 'Pragya' }
     await giveGift(GIFT)
-    expect(await (await open('gift-world', (await makeLink()).token)).text()).toContain('Join this world')
+    expect(await (await open('gift-world', (await makeLink({ owner: false })).token)).text()).toContain('Join this world')
     await giveGift({ ...GIFT, lights: ['Only one.'] })
     expect(await (await open('gift-world', (await makeLink({ owner: true })).token)).text()).toContain('This world is yours')
   })

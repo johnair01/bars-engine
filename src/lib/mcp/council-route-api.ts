@@ -34,6 +34,7 @@ import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, publicOrigin, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, STEWARD_TOOLS, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { cancelInvite, createInvite, inviteView, stewardRefusal, stewardWorld, stewardWorldsFor, worldGrantView } from '@/lib/live/world-stewards'
+import { giftOf } from '@/lib/live/gift-page'
 import { privatePlayAuthConfigured } from '@/lib/cultivation/chat/auth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, PLAY_TOOL_NAMES, ROW_DATA, STRAND } from '@/lib/mcp/council-tools'
 import { publishedTypesOf, serverVersion, toolsFor } from '@/lib/mcp/tool-catalog'
@@ -565,7 +566,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     // A steward of a world nobody owns yet could hand the whole world to anyone. Giving a world away is the global owner's.
     if (args.owner === true && isWorldSteward(who)) return bad(`only the Council's owner can make an owner link; a steward of ${world} can invite other stewards`)
     if (args.invite === true) {
-      const r = await createInvite(args, grantedBy, exists)
+      // A world that holds a gift and has no owner is there to be given, so the owner's link gives it. A client with an
+      // older tool list drops `owner` without a word, and its gift links came out as steward links (2027-01-01).
+      const gives = args.owner === undefined && !isWorldSteward(who) && (await giftOf(world)) !== null && (await worldGrantView(world)).owner === null
+      const r = await createInvite(gives ? { ...args, owner: true } : args, grantedBy, exists)
       if (!r.ok) return bad(r.error)
       return ok({ board: 'council', world, link: `${publicOrigin()}/steward/claim/${world}?t=${r.token}`, invite: r.invite,
         note: `This link is shown once. The first person who signs in through it becomes the ${r.invite.role === 'owner' ? 'owner' : 'steward'} of this world, then it stops working.` })
