@@ -191,7 +191,6 @@ export async function updateDefaultLobbyMap(formData: FormData) {
     })
 
     revalidatePath('/admin/config')
-    revalidatePath('/lobby')
     revalidatePath('/game-map')
     return { success: true }
 }

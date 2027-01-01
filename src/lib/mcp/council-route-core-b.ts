@@ -1,6 +1,6 @@
 import { markMoveLogged } from '@/lib/work/progress'
 import { compostLivingArchitecture1A } from '@/lib/board/foundry-visual-compost'
-import { signatureFor } from '@/lib/work/worker'
+import { signatureByName, UNSIGNED_MOVE } from '@/lib/work/worker'
 import { reviewedBibleAssociation } from '@/lib/board/foundry-bible-backfill'
 import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-registration'
 /**
@@ -29,6 +29,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { witnessPickedMove } from '@/lib/fruit/move-source'
 import { verifyCommonsPickedSource } from '@/lib/fruit/commons-picked-source'
+import { ordinarySourceId } from '@/lib/cultivation/chat/source-game'
 import { COMMONS_SEED_ID } from '@/lib/cultivation/chat/native-bar'
 import { characterRigRefusal } from '@/lib/board/character-rig'
 import { GPU_TOOL_NAMES } from '@/lib/work/remote-gpu/gateway'
@@ -57,8 +58,9 @@ import { authorStamp, chatVia } from '@/lib/board/author'
 import { workLaneGrant } from '@/lib/work/chatgpt-lane'
 import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { actorOf, buildMoveLog, moveKey, MOVES, readLedger, recordArgs, resolveReceiptRefs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
-import { checkMove, frameOf, isChatInterview, lateMoves, type LateMove, nextMove, parseMoveRecord, InterviewSchema, SIMULATED_OPEN_UP, withReceipt } from '@/lib/board/move-rules'
-import { verifyInterview } from '@/lib/mcp/interview-acceptance'
+import { checkMove, frameOf, isAgentInterview, lateMoves, type LateMove, nextMove, parseMoveRecord, InterviewSchema, SIMULATED_OPEN_UP, withReceipt } from '@/lib/board/move-rules'
+import { verifyRetainedInterview, verifyNamedInterviewScope } from '@/lib/mcp/interview-acceptance'
+import { resolveNamedWorkActor } from '@/lib/work/loop'
 import { receiptDocs, rollGate, rollOpenUp, rollView, storedReceiptIds, withServerRolls } from '@/lib/board/ea-roll'
 import { unstaleMoveArgs, withStaleHint } from '@/lib/mcp/move-bar-tools'
 import { staleNote } from '@/lib/mcp/stale-args'
@@ -318,29 +320,40 @@ async function logMoveRead(input: Record<string, unknown>, who: Principal): Prom
       return bad('log_move: interview is a separate Open Up practice; no rolls, unpacking or awards')
     const witness = InterviewSchema.safeParse(input.interview)
     if (!witness.success) return bad('log_move: invalid interview witness')
+    if (isAgentInterview(witness.data)) {
+      const selected = witness.data
+      const ticket = typeof input.ticket === 'string' ? input.ticket.trim().replace(/^ticket:/, '') : ''
+      const frame = typeof input.frame === 'string' ? input.frame : 'root'
+      const auth = input.workSession as {sessionKey?: unknown;claimId?: unknown;fencingToken?: unknown} | undefined
+      if (!auth || typeof auth.sessionKey !== 'string' || typeof auth.claimId !== 'string' || typeof auth.fencingToken !== 'number')
+        return bad('log_move: named agent requires its existing authenticated work session')
+      const got = await readKitFile(selected.statePath)
+      if (!got || got.entry.sha !== selected.stateSha || got.entry.size > 1_000_000)
+        return bad('log_move: exact retained interview state is missing, changed or too large')
+      const bytes = new Uint8Array(await new Response(got.body).arrayBuffer())
+      const binding = await latestDoc('council','records',selected.sourceRecord)
+      return db.$transaction(async tx => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'interview-openup:' + ticket + ':' + frame}, 0))`
+        const claimInput = {ticket,who,sessionKey:auth.sessionKey as string,claimId:auth.claimId as string,fencingToken:auth.fencingToken as number}
+        const preflight = await resolveNamedWorkActor(tx,claimInput)
+        if (!preflight.ok) return bad('log_move: ' + preflight.reason)
+        // Hold the existing ticket/claim fence while the move and provenance land.
+        await tx.$queryRaw`SELECT id FROM work_tickets WHERE id = ${ticket} FOR UPDATE`
+        await tx.$queryRaw`SELECT id FROM work_loop_claims WHERE id = ${claimInput.claimId} FOR UPDATE`
+        const actor = await resolveNamedWorkActor(tx,claimInput)
+        if (!actor.ok) return bad('log_move: ' + actor.reason)
+        const error = verifyNamedInterviewScope({...selected,ticket,frame},bytes,binding,actor)
+        if (error) return bad('log_move: ' + error)
+        // Never put the private session key on a BoardSave. Only actor/claim provenance.
+        return logMoveChecked({...input,agent:actor.workerName},who,[],true,tx as unknown as typeof db,actor)
+      }, {timeout:30000}).catch(() => bad('log_move: named Open Up transaction failed; no move was committed'))
+    }
     if (!isOwnerSignIn(who)) return bad(ownerRefusal('interview acceptance', who))
     const assent = chatRuling({ artifactShown: witness.data.artifactShown, quotedAuthority: witness.data.assent }, who)
     if ('error' in assent) return bad(assent.error)
     const ticket = typeof input.ticket === 'string' ? input.ticket.trim().replace(/^ticket:/, '') : ''
     if (!/^[A-Za-z0-9_-]{3,64}$/.test(ticket)) return bad('log_move: interview needs its ticket')
-    let approval: Record<string, unknown> | null
-    let error: string | null
-    if (isChatInterview(witness.data)) {
-      const [answers, goal, charge] = await Promise.all([
-        latestDoc('council', 'records', witness.data.answersRecord),
-        latestDoc('council', 'records', witness.data.approvalRecord),
-        latestDoc('council', 'questions', witness.data.chargeRow),
-      ])
-      approval = goal
-      error = verifyInterview(witness.data, ticket, answers, goal, charge)
-    } else {
-      const got = await readKitFile(witness.data.statePath)
-      if (!got || got.entry.sha !== witness.data.stateSha || got.entry.size > 1_000_000)
-        return bad('log_move: exact retained interview state is missing, changed or too large')
-      const bytes = new Uint8Array(await new Response(got.body).arrayBuffer())
-      approval = await latestDoc('council', 'records', witness.data.approvalRecord)
-      error = verifyInterview(witness.data, ticket, bytes, approval)
-    }
+    const error = await verifyRetainedInterview(witness.data, ticket, { latestDoc, readKitFile })
     if (error) return bad(`log_move: ${error}`)
     // The existing owner chat ruling is the authorization; a research record alone is not a human answer.
     // Lock the frame so same-session replay and conflicting writes cannot race each other on this receiver.
@@ -353,7 +366,10 @@ async function logMoveRead(input: Record<string, unknown>, who: Principal): Prom
 
   // The carried Commons seed's picked move and trusted witness land together.
   const seedId = typeof input.bar === 'string' ? input.bar.trim().replace(/^bar:/, '') : ''
-  if (moveKey(input.move) === 'showUp' && input.reached === 'picked' && COMMONS_SEED_ID.test(seedId)) {
+  const picked = moveKey(input.move) === 'showUp' && input.reached === 'picked'
+  const ordinary = picked && ordinarySourceId('bar-native-' + seedId) === seedId
+    ? await db.customBar.findUnique({ where: { id: seedId }, select: { moveType: true } }) : null
+  if (picked && (COMMONS_SEED_ID.test(seedId) || (ordinary && ordinary.moveType !== 'showUp'))) {
     if (input.roll !== undefined || input.rolls !== undefined) return bad('log_move: rolls belong to Open Up')
     try {
       return await db.$transaction(async tx => {
@@ -411,14 +427,14 @@ async function logMoveRead(input: Record<string, unknown>, who: Principal): Prom
   return ok({ ...(JSON.parse(textOut) as Record<string, unknown>), rolled, ...(rollEdgeErrors.length ? { rollEdgeErrors } : {}) })
 }
 
-async function logMoveChecked(args: Record<string, unknown>, who: Principal, receiptIds: string[] = [], interviewVerified = false, store: typeof db = db): Promise<ToolResult> {
+async function logMoveChecked(args: Record<string, unknown>, who: Principal, receiptIds: string[] = [], interviewVerified = false, store: typeof db = db, agentScope?: {actorPlayerId: string; workerName: string; claimId: string}): Promise<ToolResult> {
   // NPG-15: the move record (what this move carries) is checked against the ticket's ledger before anything is written.
   const parsed = parseMoveRecord(recordArgs(args.move, args))
   const actor = await actorOf(who, args.agent, creatorTypeOf)
   // Who gave each answer is filled in, and the ids the receipt names are looked up, before the record is checked or built.
   const refs = parsed.ok ? await resolveReceiptRefs(db as unknown as Parameters<typeof resolveReceiptRefs>[0], withReceipt(parsed.record, { actor })) : null
   if (parsed.ok && refs) parsed.record = refs.record
-  const built = buildMoveLog({ ticket: args.ticket, move: args.move, result: args.result, agent: args.agent,
+  const built = buildMoveLog({ ticket: args.ticket, move: args.move, result: args.result, agent: args.agent, agentPlayerId: agentScope?.actorPlayerId,
     pendingAward: args.pendingAward, bar: args.bar, record: parsed.ok ? parsed.record : undefined, receipts: receiptIds, at: new Date().toISOString() })
   if (!built.ok) return bad(`log_move: ${built.errors.join('; ')}`)
   if (!parsed.ok) return bad(`log_move refused: ${parsed.reasons.join('; ')}`)
@@ -428,18 +444,25 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
 
   // Who answers for the move, what carried it and who called him, from the live claim (src/lib/work/worker.ts).
   const provenance = built.data.provenance as Record<string, unknown>
-  const signature = typeof provenance.agentPlayerId === 'string' ? await signatureFor(db, built.ticket, provenance.agentPlayerId, new Date()) : null
+  const signature = await signatureByName(store, built.ticket, args.agent,
+    typeof provenance.agentPlayerId === 'string' ? provenance.agentPlayerId : undefined, new Date())
+  // The named-worker gate: an agent's move that no named worker's live claim answers for is not written (record
+  // named-worker-gate-ouroboros-openup-001). A person playing his own moves, as in native cultivation play, is not an agent.
+  if (actor === 'agent' && !signature && !agentScope) return bad(`log_move refused, nothing written: ${UNSIGNED_MOVE}`)
   if (signature) Object.assign(provenance, signature)
+  if (agentScope) Object.assign(provenance, { namedClaimId: agentScope.claimId })
 
   let barEdge: ReturnType<typeof barMintedEdge> | null = null
   let barOwnerId: string | null = null
   let barIsShowUp = false
+  let barIsOrdinarySeed = false
   let barTitle = ''
   if (built.bar) {
     const bar = await store.customBar.findUnique({ where: { id: built.bar }, select: { id: true, creatorId: true, moveType: true, title: true } })
     if (!bar) return bad(`log_move: ${built.bar} is not a BAR the store holds`)
     barOwnerId = bar.creatorId
     barIsShowUp = bar.moveType === 'showUp'
+    barIsOrdinarySeed = ordinarySourceId('bar-native-' + built.bar) === built.bar && !barIsShowUp
     barTitle = bar.title ?? ''
     const vib = await store.vibulon.findFirst({ where: { originSource: COLORLESS_ORIGIN_SOURCE, originId: built.bar },
       orderBy: { createdAt: 'asc' }, select: { id: true, createdAt: true } })
@@ -447,7 +470,7 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   }
   const barInfo = built.bar ? { bar: built.bar, ...(barEdge?.to ? { vibeulon: barEdge.to.slice('vibeulon:'.length) } : {}) } : {}
   const prior = await store.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true, saveId: true } })
-  const carriedSeedPick = built.move === 'showUp' && parsed.record.reached === 'picked' && !!built.bar && COMMONS_SEED_ID.test(built.bar)
+  const carriedSeedPick = built.move === 'showUp' && parsed.record.reached === 'picked' && !!built.bar && (COMMONS_SEED_ID.test(built.bar) || barIsOrdinarySeed)
   let commonsOwner: string | null = null
   const already = !!prior
   if (prior && parsed.record.interview) {
@@ -473,6 +496,8 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     const reasons = [...(verdict.ok ? [] : verdict.reasons), ...(refs?.errors ?? [])]
     if (reasons.length) return bad(`log_move refused, nothing written: ${reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger, frameOf(record)))}`)
     if (carriedSeedPick && built.bar) {
+      if (barIsOrdinarySeed && await store.fruitMoveWitness.findFirst({ where: { sourceBarId: built.bar } }))
+        return bad('log_move: this original harvest already has a native picked witness')
       const admission = await verifyCommonsPickedSource(store, { sourceBarId: built.bar,
         actorPlayerId: who.via === 'oauth' ? who.playerId : null, ticketId: built.ticket, record, ledger })
       if (!admission.ok) return bad('log_move: ' + admission.reason)
@@ -495,13 +520,13 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     catch (e) { edgeErrors.push(`${barEdge.from} ${barEdge.kind} ${barEdge.to}: edge not written (${e instanceof Error ? e.message : String(e)})`) }
   }
   const head = await store.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
+  if (agentScope && (!head || result.refused.length)) throw new Error('named Open Up move not read back')
   // The claim that logged this move did its round, so it does not count toward the three-claim stop (src/lib/work/progress.ts).
   if (head && !result.refused.length) {
     try { await markMoveLogged(store, built.ticket, built.move) }
     catch (e) { edgeErrors.push(`the move is logged, but the ticket was not marked as worked: ${e instanceof Error ? e.message : String(e)}`) }
   }
-  // Seed craft is part of Open Up: the settled move leaves its seed in the BAR owner's satchel, one per BAR (ticket
-  // cmyafgp700acg2jy8b25r6dvl; Wendell, 2026-12-30: "every open up as part of seed craft as being an actual game asset in inventory").
+  // Seed craft is part of Open Up: the settled move leaves its seed in the BAR owner's satchel, one per BAR.
   let seed: Record<string, unknown> | undefined
   if (head && !result.refused.length && built.move === 'openUp' && built.bar && barOwnerId) {
     try { seed = await openUpSeed(barOwnerId, built.bar, barTitle) }
@@ -715,5 +740,5 @@ export async function chatgptTool(name: string, args: Record<string, unknown>, w
   return r.ok ? ok({ board: 'council', ...r }) : bad(r.error)
 }
 
-export { closeTool, pipelineStatusTool, pipelineNextTool, loopChecks, assetBriefTool, assetVerify, canonLookup, ontologyProfileTool, mechanicEval, facesLens, shamanIntake, type DoubtTheme, putContentTool, postTicketTool, putLiveFiles, readLiveFileTool, revertLiveFileTool, removeLiveFileTool, putKitFiles, readKitFileTool, revertKitFileTool, removeKitFileTool, DOUBT_THEMES, DOUBT_OTHER } from './council-route-core-b-tail'
+export { closeTool, pipelineStatusTool, pipelineNextTool, loopChecks, assetBriefTool, assetVerify, canonLookup, ontologyProfileTool, mechanicEval, facesLens, shamanIntake, type DoubtTheme, putContentTool, postTicketTool, putLiveFiles, readLiveFileTool, revertLiveFileTool, removeLiveFileTool, openUpload, putKitFiles, readKitFileTool, revertKitFileTool, removeKitFileTool, DOUBT_THEMES, DOUBT_OTHER } from './council-route-core-b-tail'
 

@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const owner = vi.hoisted(() => ({ boardOwnerId: vi.fn() }))
-const factory = vi.hoisted(() => ({ createDisposableTestPlayer: vi.fn(), deleteDisposableTestPlayer: vi.fn(), disposablePlayerId: vi.fn() }))
+const factory = vi.hoisted(() => ({ createDisposableTestPlayer: vi.fn(), deleteDisposableTestPlayer: vi.fn(), disposablePlayerId: vi.fn(), reissueDisposableTestPlayer: vi.fn() }))
 vi.mock('@/lib/board/owner', () => owner)
 vi.mock('@/lib/wa/test-account-checkout', () => factory)
 vi.mock('@/lib/wa/config', () => ({ WA_ADMIN_API_TOKEN: 'test-token', WA_ADMIN_API_URL: 'https://bars.example.test' }))
 
-import { checkoutTestPlayer, mayCheckoutTestPlayer, playAsTestPlayer, releaseTestPlayer } from '../test-player-checkout'
+import { checkoutTestPlayer, mayCheckoutTestPlayer, playAsTestPlayer, recheckoutTestPlayer, releaseTestPlayer } from '../test-player-checkout'
 
 const ownerGrant = { via: 'oauth' as const, playerId: 'owner-1', clientId: 'agent', scope: 'council' as const, access: 'admin' as const }
 
@@ -40,6 +40,28 @@ describe('owner-scoped disposable test player checkout', () => {
     expect(result).toMatchObject({ ok: true, playerId: 'wa-player-1', expiresInSeconds: 300 })
     expect(result).not.toHaveProperty('password')
     expect(factory.createDisposableTestPlayer).toHaveBeenCalledOnce()
+  })
+
+  it('rechecks out only the exact retained disposable actor, with no fresh identity or password', async () => {
+    const email = 'wa-test-abcdef@test.invalid'
+    const playerId = 'wa-player-1'
+    factory.reissueDisposableTestPlayer.mockResolvedValue({ email, playerId, signInUrl: 'https://bars.example.test/once' })
+    for (const who of [
+      { via: 'council-token' as const }, { ...ownerGrant, playerId: 'other' },
+      { ...ownerGrant, scope: 'council:read' as const }, { ...ownerGrant, access: 'member' as const },
+    ]) expect((await recheckoutTestPlayer(who, email, playerId)).ok).toBe(false)
+    expect((await recheckoutTestPlayer(ownerGrant, 'walter@example.com', playerId)).ok).toBe(false)
+    expect((await recheckoutTestPlayer(ownerGrant, 'wa-test-nothex@test.invalid', playerId)).ok).toBe(false)
+    expect((await recheckoutTestPlayer(ownerGrant, email, '')).ok).toBe(false)
+    expect((await recheckoutTestPlayer(ownerGrant, email, ownerGrant.playerId)).ok).toBe(false)
+    expect(factory.reissueDisposableTestPlayer).not.toHaveBeenCalled()
+    const result = await recheckoutTestPlayer(ownerGrant, email, playerId)
+    expect(result).toEqual({ ok: true, email, playerId, signInUrl: 'https://bars.example.test/once', expiresInSeconds: 300 })
+    expect(factory.reissueDisposableTestPlayer).toHaveBeenCalledWith('https://bars.example.test', email, playerId, ownerGrant.playerId)
+    expect(factory.createDisposableTestPlayer).not.toHaveBeenCalled()
+    expect(factory.deleteDisposableTestPlayer).not.toHaveBeenCalled()
+    factory.reissueDisposableTestPlayer.mockResolvedValue(null)
+    expect(await recheckoutTestPlayer(ownerGrant, email, 'wrong-id')).toMatchObject({ ok: false })
   })
 
   it('only releases a disposable account for the owner', async () => {
@@ -78,7 +100,7 @@ describe('owner-scoped disposable test player checkout', () => {
       const d = deps()
       expect((await playAsTestPlayer({ ...ownerGrant, access: 'member' as const }, { email: 'wa-test-abcdef@test.invalid', tool: 'whoami' }, d)).ok).toBe(false)
       expect((await playAsTestPlayer(ownerGrant, { email: 'real@example.com', tool: 'whoami' }, d)).ok).toBe(false)
-      for (const tool of ['checkout_test_player', 'release_test_player', 'play_as_test_player'])
+      for (const tool of ['checkout_test_player', 'recheckout_test_player', 'release_test_player', 'play_as_test_player'])
         expect((await playAsTestPlayer(ownerGrant, { email: 'wa-test-abcdef@test.invalid', tool }, d)).ok).toBe(false)
       factory.disposablePlayerId.mockResolvedValue(null)
       expect((await playAsTestPlayer(ownerGrant, { email: 'wa-test-abcdef@test.invalid', tool: 'whoami' }, d)).ok).toBe(false)

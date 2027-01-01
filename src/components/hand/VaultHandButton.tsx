@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { HandModal } from '@/components/world/HandModal'
+import { HandModal } from '@/components/hand/HandModal'
 
 /**
  * Vault-lobby affordance to open the Hand modal without leaving the Vault.

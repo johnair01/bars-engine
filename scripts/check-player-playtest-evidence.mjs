@@ -20,6 +20,17 @@ try {
     fail('missing disposable actor checkout')
   }
   if (!nonempty(checkout.environment) || !isDate(checkout.at)) fail('missing checkout environment or time')
+  if (checkout.mode === 'recheckout' || record.previousCheckout !== undefined) {
+    const previous = record.previousCheckout ?? {}
+    if (checkout.mode !== 'recheckout' || previous.playerId !== checkout.playerId ||
+      previous.email !== checkout.email || previous.environment !== checkout.environment ||
+      !isDate(previous.at) || Date.parse(previous.at) >= Date.parse(checkout.at)) {
+      fail('recheckout does not match the retained actor and earlier checkout')
+    }
+    if (!isDate(record.observedAt) || Date.parse(record.observedAt) < Date.parse(checkout.at)) {
+      fail('recheckout observation predates the new checkout receipt')
+    }
+  }
   if (!nonempty(record.sceneUrl) || !isDate(record.observedAt)) fail('missing scene or observation time')
   if (!['ready', 'error', 'timeout'].includes(record.sceneState)) fail('scene has no terminal observation')
   if (!nonempty(record.screenshot)) fail('missing screenshot')

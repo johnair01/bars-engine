@@ -307,7 +307,6 @@ export async function completeNurseryRitual(input: {
   }
 
   revalidatePath('/campaign/hub')
-  revalidatePath(`/world/${input.instanceId}`)
 
   // The BAR must never evaporate. When the bed already has a flagship, deal it
   // into the Hand so the player is carrying something real and can plant it in

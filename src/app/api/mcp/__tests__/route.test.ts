@@ -588,18 +588,18 @@ describe('the board MCP server', () => {
 
     loop.laneRows.push({ lane: 'freebuff', dry: true, dryUntil: new Date(Date.now() + 3600_000), updatedAt: new Date() })
     // The attended lane is always open and needs no heartbeat: a dry row does not refuse its claim.
-    const own = await callWith('fb-lane-key', 'work_begin', { lane: 'freebuff' })
+    const own = await callWith('fb-lane-key', 'work_begin', { lane: 'freebuff', worker: 'Tiller' })
     expect(own.result?.isError).toBe(true)
     expect(own.result?.content?.[0]?.text).toContain('no-ticket')
     expect(own.result?.content?.[0]?.text).not.toContain('no_slots_available')
     expect(own.result?.content?.[0]?.text).not.toContain('usage_limit')
 
-    const cross = await callWith('fb-lane-key', 'work_begin', { lane: 'claude' })
+    const cross = await callWith('fb-lane-key', 'work_begin', { lane: 'claude', worker: 'Tiller' })
     expect(cross.result?.isError).toBe(true)
     expect(cross.result?.content?.[0]?.text).toContain('may work only the freebuff lane')
 
     // A signed-in operator session starts the attended lane through work_begin: no fence refusal.
-    const council = await call('work_begin', { lane: 'freebuff' })
+    const council = await call('work_begin', { lane: 'freebuff', worker: 'Tiller' })
     expect(council.result?.isError).toBe(true)
     expect(council.result?.content?.[0]?.text).not.toContain('pulled only from Freebuff')
     expect(council.result?.content?.[0]?.text).toContain('no-ticket')
@@ -611,16 +611,16 @@ describe('the board MCP server', () => {
     const blocked = await postWith(read, 'tools/call', { name: 'work_begin', arguments: { lane: 'claude' } })
     expect(blocked.status).toBe(403)
 
-    const freebuff = await callWith(write, 'work_begin', { lane: 'freebuff' })
+    const freebuff = await callWith(write, 'work_begin', { lane: 'freebuff', worker: 'Tiller' })
     expect(freebuff.result?.isError).toBe(true)
     expect(freebuff.result?.content?.[0]?.text).not.toContain('pulled only from Freebuff')
     expect(freebuff.result?.content?.[0]?.text).toContain('no-ticket')
 
-    const chatgpt = await callWith(write, 'work_begin', { lane: 'chatgpt' })
+    const chatgpt = await callWith(write, 'work_begin', { lane: 'chatgpt', worker: 'Tiller' })
     expect(chatgpt.result?.isError).toBe(true)
     expect(chatgpt.result?.content?.[0]?.text).toContain('unauthorized-lane-identity')
 
-    const team = await callWith(write, 'work_begin', { lane: 'claude-team' })
+    const team = await callWith(write, 'work_begin', { lane: 'claude-team', worker: 'Tiller' })
     expect(team.result?.isError).toBe(true)
     expect(team.result?.content?.[0]?.text).toContain('unauthorized-lane-identity')
   })
@@ -628,7 +628,7 @@ describe('the board MCP server', () => {
   it('turns a unique-constraint race into an MCP error instead of a blank failure', async () => {
     process.env.WORK_TOKEN_FREEBUFF = 'fb-lane-key'
     loop.failCode = 'P2002'
-    const r = await callWith('fb-lane-key', 'work_begin', { lane: 'freebuff' })
+    const r = await callWith('fb-lane-key', 'work_begin', { lane: 'freebuff', worker: 'Tiller' })
     expect(r.result?.isError).toBe(true)
     expect(r.result?.content?.[0]?.text).toContain('already-claimed')
   })

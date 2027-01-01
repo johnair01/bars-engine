@@ -1,0 +1,191 @@
+{
+  "$defs": {
+    "InterviewRefusal": {
+      "additionalProperties": false,
+      "description": "A blocked interview has no question and cannot be answered.",
+      "properties": {
+        "kind": {
+          "const": "refusal",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "missing_retained_state",
+            "invalid_retained_state",
+            "missing_retained_score",
+            "score_state_mismatch",
+            "runner_unavailable",
+            "wrong_scope"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "session_id": {
+          "minLength": 1,
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "session_id",
+        "reason"
+      ],
+      "title": "InterviewRefusal",
+      "type": "object"
+    },
+    "RetainedScore": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "minLength": 1,
+          "title": "Method",
+          "type": "string"
+        },
+        "method_version": {
+          "minLength": 1,
+          "title": "Method Version",
+          "type": "string"
+        },
+        "state_revision": {
+          "minimum": 0,
+          "title": "State Revision",
+          "type": "integer"
+        },
+        "state_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "State Sha256",
+          "type": "string"
+        },
+        "value": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value",
+        "method",
+        "method_version",
+        "state_revision",
+        "state_sha256"
+      ],
+      "title": "RetainedScore",
+      "type": "object"
+    },
+    "ScoredQuestion": {
+      "additionalProperties": false,
+      "description": "The only payload that may render an Ouroboros answer control.",
+      "properties": {
+        "ambiguity": {
+          "$ref": "#/$defs/RetainedScore"
+        },
+        "completion_candidate_streak": {
+          "minimum": 0,
+          "title": "Completion Candidate Streak",
+          "type": "integer"
+        },
+        "completion_threshold": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Completion Threshold",
+          "type": "number"
+        },
+        "kind": {
+          "const": "question",
+          "title": "Kind",
+          "type": "string"
+        },
+        "phase": {
+          "const": "openUp",
+          "title": "Phase",
+          "type": "string"
+        },
+        "question": {
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        },
+        "question_id": {
+          "minLength": 1,
+          "title": "Question Id",
+          "type": "string"
+        },
+        "round_number": {
+          "minimum": 1,
+          "title": "Round Number",
+          "type": "integer"
+        },
+        "seed_id": {
+          "minLength": 1,
+          "title": "Seed Id",
+          "type": "string"
+        },
+        "session_id": {
+          "minLength": 1,
+          "title": "Session Id",
+          "type": "string"
+        },
+        "state_revision": {
+          "minimum": 0,
+          "title": "State Revision",
+          "type": "integer"
+        },
+        "state_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "State Sha256",
+          "type": "string"
+        },
+        "ticket_id": {
+          "minLength": 1,
+          "title": "Ticket Id",
+          "type": "string"
+        },
+        "unresolved_tracks": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unresolved Tracks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "session_id",
+        "ticket_id",
+        "seed_id",
+        "phase",
+        "state_revision",
+        "state_sha256",
+        "round_number",
+        "question_id",
+        "question",
+        "ambiguity",
+        "completion_threshold",
+        "completion_candidate_streak",
+        "unresolved_tracks"
+      ],
+      "title": "ScoredQuestion",
+      "type": "object"
+    }
+  },
+  "description": "Transport union: no `unscored question` variant exists.",
+  "discriminator": {
+    "mapping": {
+      "question": "#/$defs/ScoredQuestion",
+      "refusal": "#/$defs/InterviewRefusal"
+    },
+    "propertyName": "kind"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ScoredQuestion"
+    },
+    {
+      "$ref": "#/$defs/InterviewRefusal"
+    }
+  ],
+  "title": "QuestionResult"
+}

@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { collectiveCreations, keepCreation, myCreations, type CreationStore } from '@/lib/live/player-creations'
+import { collectiveCreations, makeCreation, myCreations, type CreationDb } from '@/lib/live/player-creations'
 
 export const dynamic = 'force-dynamic'
 const headers = { 'Cache-Control': 'private, no-store' }
-const store = db as unknown as CreationStore
+const store = db as unknown as CreationDb
 
 export async function GET(req: Request) {
   const player = await getCurrentPlayer()
@@ -22,6 +22,6 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null)
   if (!body || typeof body.barId !== 'string' || typeof body.label !== 'string' || !body.recipe || typeof body.recipe !== 'object' || Array.isArray(body.recipe))
     return NextResponse.json({ error: 'BAR, label and recipe required' }, { status: 400, headers })
-  const result = await keepCreation(store, player.id, body)
+  const result = await makeCreation(store, player.id, body)
   return NextResponse.json(result, { status: result.ok ? 201 : result.status, headers })
 }

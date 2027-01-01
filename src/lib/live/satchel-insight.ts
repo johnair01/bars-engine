@@ -15,6 +15,9 @@ type Bar = Prisma.CustomBarGetPayload<{ select: typeof satchelSelect }>
 
 export function satchelCard(bar: Bar) {
   const revision = createHash('sha256').update(JSON.stringify([
+    // Already-issued grants were insight-only. Preserve their exact revision,
+    // while separating every other BAR type so the legacy pin cannot authorize one.
+    ...(bar.type === 'insight' ? [] : ['satchel-card-type-v1', bar.type]),
     bar.id, bar.title, bar.description, bar.createdAt.toISOString(),
     bar.seedMetabolization, bar.inputs, bar.assets,
   ])).digest('hex')
@@ -22,7 +25,8 @@ export function satchelCard(bar: Bar) {
 }
 
 export const eligibleInsight = {
-  type: 'insight', status: 'active', visibility: 'private',
+  // BAR type is preserved in the card and revision, not an eligibility gate.
+  status: 'active', visibility: 'private',
   archivedAt: null, mergedIntoId: null, isSystem: false, claimedById: null, gardenId: null,
 }
 

@@ -54,6 +54,7 @@ interface Props {
     threadId?: string
     isRitual?: boolean
     /** Same-origin path to land on after onboarding when Twine step completes */
+    repairReturnTo?: string
     postOnboardingReturnTo?: string
     feedbackSourceStep?: string
     player?: { name: string; avatarConfig?: string | null; pronouns?: string | null }
@@ -74,6 +75,7 @@ export function PassageRenderer({
     quest,
     threadId,
     isRitual,
+    repairReturnTo,
     postOnboardingReturnTo,
     feedbackSourceStep,
     player,
@@ -98,6 +100,7 @@ export function PassageRenderer({
     const router = useRouter()
 
     function postTwineDestination(): string {
+        if (repairReturnTo) return repairReturnTo
         if (postOnboardingReturnTo && isSafeAppPath(postOnboardingReturnTo)) {
             return buildOnboardingUrl({ returnTo: postOnboardingReturnTo, ritual: !!isRitual })
         }
@@ -237,7 +240,9 @@ export function PassageRenderer({
                         router.refresh()
                     } else {
                         setTimeout(() => {
-                            if (result.redirect) {
+                            if (repairReturnTo) {
+                                router.push(repairReturnTo)
+                            } else if (result.redirect) {
                                 router.push(result.redirect)
                             } else {
                                 router.push(postTwineDestination())

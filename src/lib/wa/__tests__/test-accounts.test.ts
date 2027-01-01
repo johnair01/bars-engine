@@ -13,6 +13,7 @@ describe('isTestAccountEmail', () => {
       'someone@test.invalid',
       'wa-test-@test.invalid',
       'wa-test-a@b@test.invalid',
+      'wa-test-nothex@test.invalid',
       '',
     ]) {
       expect(isTestAccountEmail(email), email).toBe(false)

@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client'
-import { DRY_MS, FREEBB_LANE, isAttendedLane, isInteractiveLane, isLane, LANE_WORKERS, laneKind, MAX_DRY_MS, leaseMs } from './lanes'
+import { DRY_MS, isAttendedLane, isInteractiveLane, isLane, LANE_WORKERS, laneKind, MAX_DRY_MS, leaseMs } from './lanes'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { fileStall } from './stall'
 import { EXECUTION_LANE } from './execution-fence'
@@ -107,7 +107,7 @@ export async function setLaneDry(db: Db, lane: string, dry: boolean, note: strin
   const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, lanes: true } })
   let moved = 0
   for (const t of ready) {
-    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => isLane(l) && !out.has(l) && l !== FREEBB_LANE)
+    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => isLane(l) && !out.has(l) && !isAttendedLane(l))
     if (!after.length) continue
     await db.workTicket.update({ where: { id: t.id }, data: { lane: after[0] } })
     moved++

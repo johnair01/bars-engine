@@ -7,6 +7,7 @@ import { db } from '@/lib/db'
 import { authorStamp } from '@/lib/board/author'
 import { agentOfSource } from '@/lib/board/award'
 import { getOrCreateAgentPlayer } from '@/lib/mcp/agent-player'
+import { signatureByName, UNSIGNED_MOVE } from '@/lib/work/worker'
 import { boardOwnerId } from '@/lib/board/owner'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { mintColorlessVibulon } from '@/lib/economy/colorless'
@@ -247,7 +248,7 @@ export const CUSTOM_BAR_MCP_TOOLS = [
   },
   {
     name: 'satchel_insight_grant',
-    description: 'Original creator Council OAuth only. Preview a private insight with barId and recipientId. Grant that exact preview revision for read-only satchel use. Pinned private photos require explicit includePrivatePhotos=true from both parties. Recipient accepts in their own account. Revoke by grant id. Never copies or plants a BAR.',
+    description: 'Original creator Council OAuth only. Preview an eligible private BAR of any type with barId and recipientId. Grant that exact preview revision for read-only satchel use. Pinned private photos require explicit includePrivatePhotos=true from both parties. Recipient accepts in their own account. Revoke by grant id. Never copies or plants a BAR.',
     inputSchema: {
       type: 'object', required: ['action', 'scope'],
       properties: {
@@ -514,6 +515,9 @@ export async function callCustomBarMcpTool(
       const verdict = checkMove(ledger, record, { actor }, { orderOnly: true })
       if (!verdict.ok)
         return out({ ok: false, error: `create_custom_bar refused, nothing written: ${verdict.reasons.join('; ')}`, nextMove: nextMove(ledger, frameOf(record)) }, true)
+      // The named-worker gate: an agent's move BAR is made by the named worker holding a live claim on its ticket.
+      if (actor === 'agent' && !(await signatureByName(db as never, ticket, input.agent, undefined, new Date())))
+        return out({ ok: false, error: `create_custom_bar refused, nothing written: ${UNSIGNED_MOVE}` }, true)
       if (input.moveType === 'openUp') rollReceipts = await storedReceiptIds(db, ticket, frameOf(record))
     }
     let agentPlayerId: string | null = null

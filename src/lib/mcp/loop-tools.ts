@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client'
+import { verifiedInterviewsForAudit } from '@/lib/mcp/interview-acceptance'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
 import { readLedgerWitnesses, projectWorkFrame, readOpenChargeBars, type LedgerDb } from '@/lib/board/move-log'
 import { auditFrame, framesOf, lateMoves, nextMove, handForCharge, ROOT_FRAME, SIMULATED_OPEN_UP, type NextMove } from '@/lib/board/move-rules'
@@ -12,7 +13,7 @@ import { gateDays } from '@/lib/work/gate-days'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { goalOwners, reconcileTerminalAttribution } from '@/lib/board/context-reconcile-db'
 import { LANE_SLOT_RULE } from '@/lib/work/lanes'
-import { readWorkerCard, workerHref } from '@/lib/work/worker'
+import { fittingWorkers, readWorkerCard, workerHref, workerRequired } from '@/lib/work/worker'
 import type { Proposed } from '@/lib/board/closing-read'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
@@ -111,14 +112,14 @@ export const LOOP_TOOLS = [
   {
     name: 'work_begin',
     title: 'Begin a chat session and claim a ticket',
-    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or signed-in operator session works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists. Freebuff is an attended pull lane: always open, no heartbeat needed. ' + LANE_SLOT_RULE + ' A chat holds one live claim. A lane at its ceiling or a reported usage limit refuses with no_slots_available and says why, who holds claims and when a slot frees. Returns the private sessionKey, claim id, fencing token, context, ticket contract, open move and live slots. Call again with sessionKey within the 30-minute lease to resume and renew the claim.',
+    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or signed-in operator session works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists. Freebuff and FreeMilk are attended pull lanes: always open, no heartbeat needed. ' + LANE_SLOT_RULE + ' A chat holds one live claim. A lane at its ceiling or a reported usage limit refuses with no_slots_available and says why, who holds claims and when a slot frees. Returns the private sessionKey, claim id, fencing token, context, ticket contract, open move and live slots. Call again with sessionKey within the 30-minute lease to resume and renew the claim.',
     inputSchema: {
       type: 'object',
       properties: {
         ticketId: { type: 'string', description: "The ready ticket to claim; the lane's oldest if omitted." },
         lane: { type: 'string', description: 'The lane to claim from, e.g. claude. Optional with ticketId.' },
         by: { type: 'string', description: 'A short name for this chat or agent, kept on the session and receipts.' },
-        worker: { type: 'string', description: 'The named worker, e.g. Tiller. A used name brings him back. Log his moves with agent set to it.' },
+        worker: { type: 'string', description: 'Required: the named worker, e.g. Tiller; a used name brings him back. Log his moves as agent.' },
         summoner: { type: 'string', description: 'Who called him; by if omitted.' },
         sessionKey: { type: 'string', description: 'Resume this chat session and return its live claim.' },
       },
@@ -264,7 +265,18 @@ export async function callLoopMcpTool(
     const requirementSources = { move: { source: 'next_move.needs', needs: answer.needs }, ticket: { source: 'ticket.contract.done', applies: 'ticket acceptance', done }, work: { source: 'work_finish.evidence', applies: 'claim closure', alternative: WORK_FINISH_EVIDENCE[0] } }
     const claimQualification = args.claims === undefined ? undefined : qualifyRequirementClaims({ moveNeeds: answer.needs, ticketDone: done }, args.claims as RequirementClaim[])
     const late = lateMoves(ledger, frame)
-    const audit = auditFrame(ledger, frame)
+    const verifiedInterviews = await verifiedInterviewsForAudit(ledger, frame, ticket, {
+      // Read the retained witness from this invocation's database, not the process-global board store.
+      latestDoc: async (board, collection, docId) => {
+        const row = await db.boardSave.findFirst({
+          where: { board, collection, docId }, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], select: { data: true },
+        })
+        return row?.data ?? null
+      },
+      // Only a retained kit witness needs server-only live storage.
+      readKitFile: async path => (await import('@/lib/live/store')).readKitFile(path),
+    })
+    const audit = auditFrame(ledger, frame, verifiedInterviews)
     const charges = await readOpenChargeBars(db as unknown as LedgerDb, ticket).catch(() => [])
     const dealt = charges.map(c => ({ chargeBar: c.id, charge: c.charge, hand: handForCharge(c.charge) })).filter(c => c.hand)
     const hand = dealt[0]?.hand ?? null
@@ -283,6 +295,13 @@ export async function callLoopMcpTool(
   const r = await (async () => {
     try {
     if (name === 'work_begin') {
+      // The named-worker gate: a new claim names its worker. A resumed session keeps the worker its claim already has.
+      const named = typeof args.worker === 'string' && args.worker.trim()
+      if (!named && typeof args.sessionKey !== 'string') {
+        const ticketId = typeof args.ticketId === 'string' ? args.ticketId.trim() : undefined
+        const fitting = await fittingWorkers(db, ticketId)
+        return { ok: false as const, status: 400, code: 'worker-required', error: workerRequired(fitting), details: { fitting } }
+      }
       return beginLoopWork(db, {
         who,
         ticketId: typeof args.ticketId === 'string' ? args.ticketId : undefined,

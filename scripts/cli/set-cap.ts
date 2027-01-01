@@ -31,7 +31,7 @@ async function main() {
     process.exit(1)
   }
 
-  const currentMax = parseInt(process.env.VAULT_MAX_PRIVATE_DRAFTS || '100', 10)
+  const currentMax = parseInt(process.env.VAULT_MAX_PRIVATE_DRAFTS || '200', 10)
 
   console.log(`Player: ${player.name} (${player.id})`)
   console.log(`Current VAULT_MAX_PRIVATE_DRAFTS: ${currentMax}`)

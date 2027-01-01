@@ -23,9 +23,9 @@ const BINDINGS: SpokeBinding[] = [
         parentCampaignRef: 'bruised-banana',
         parentSpokeIndex: 7,
         childCampaignRef: 'mastering-allyship',
-        // Spatial walkable clearing (mirrors the BB pattern). Falls back to the
-        // simple list hub at /mastering-allyship/hub if you want to bypass spatial.
-        childHubPath: '/world/mastering-allyship/mtgoa-clearing',
+        // The Pixi clearing at /world/mastering-allyship/mtgoa-clearing was retired with the lobby
+        // (council ticket cmyda8tjo060s34gpu01d9bgh); the Mastering Allyship hub is the way in.
+        childHubPath: '/mastering-allyship/hub',
         label: 'Mastering the Game of Allyship',
     },
 ]
