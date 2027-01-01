@@ -8,13 +8,14 @@ import 'server-only'
  * store." Council record spec-as-map-commons-anchor-ruling-007: "A human can be a steward", and the world's creator
  * decides.
  *
- * So a grant names one world (a live game slug) and one person. It opens the live-store tools in STEWARD_TOOLS
- * (src/lib/mcp-oauth) for paths under `<world>/` and nothing else: no board, no other world, no other player's BARs, no
- * admin tool. This is a different thing from the Council "steward" role in src/lib/council/access.ts, which manages
+ * So a grant names one world (a live game slug) and one person. It opens live-store tools for paths under `<world>/`
+ * and world-local collaborator administration; no board, other world, other player's BARs or global admin tool opens.
+ * The gift's owner alone can transfer or permanently delete the world; neither operation is exposed by steward_world.
+ * This is a different thing from the Council "steward" role in src/lib/council/access.ts, which manages
  * invites, and from InstanceMembership roleKey `steward`, which edits a campaign; neither is read or written here.
  *
- * Grants live in the board store, board `council`, collection `world-stewards`, one document per world. Only the owner's
- * connection writes them (steward_world, which a newcomer, member, lane or read-only grant cannot call). A grant names
+ * Grants live in the board store, board `council`, collection `world-stewards`, one document per world. A global admin or
+ * local world steward may manage that world's grants; the latter cannot touch another world. A grant names
  * a player id, or an email that counts only once the account has proved it (Google or GitHub sign-in sets
  * emailVerifiedAt; a password signup leaves it empty, so typing someone's address claims nothing).
  */
@@ -29,13 +30,15 @@ export type StewardEntry = { player?: string; email?: string; grantedBy: string;
 /**
  * A claim link (Wendell, 2026-12-29: "She signs with a link I give her that makes her the owner of the world"). Only
  * the token's SHA-256 is kept; the token itself is shown once, to the owner, when the link is made. The first signed-in
- * person to claim it becomes the world's steward and the link stops working. It expires, and the owner can cancel it.
+ * person to claim it becomes its owner or a steward, as the link says, and the link stops working. It expires, and a
+ * local admin can cancel it. Claiming an owner link also grants its signed-in issuer co-stewardship.
  */
 export type StewardInvite = {
   id: string; hash: string; landing: string; createdBy: string; at: string; expiresAt: string
+  role?: 'owner' | 'steward'
   cancelledAt?: string; claimedBy?: string; claimedAt?: string
 }
-export type WorldStewardDoc = { world: string; stewards: StewardEntry[]; invites?: StewardInvite[] }
+export type WorldStewardDoc = { world: string; owner?: string; stewards: StewardEntry[]; invites?: StewardInvite[] }
 
 /** A world is a live game slug: the first folder of a live path. */
 export const WORLD_SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/
@@ -55,7 +58,7 @@ async function allGrants(): Promise<WorldStewardDoc[]> {
   })
   return rows.map((r) => {
     const d = (r.data ?? {}) as Partial<WorldStewardDoc>
-    return { world: r.docId, stewards: Array.isArray(d.stewards) ? d.stewards : [], invites: Array.isArray(d.invites) ? d.invites : [] }
+    return { world: r.docId, owner: d.owner, stewards: Array.isArray(d.stewards) ? d.stewards : [], invites: Array.isArray(d.invites) ? d.invites : [] }
   })
 }
 
@@ -66,7 +69,7 @@ async function grantOf(world: string): Promise<WorldStewardDoc> {
     select: { data: true },
   })
   const d = (row?.data ?? {}) as Partial<WorldStewardDoc>
-  return { world, stewards: Array.isArray(d.stewards) ? d.stewards : [], invites: Array.isArray(d.invites) ? d.invites : [] }
+  return { world, owner: d.owner, stewards: Array.isArray(d.stewards) ? d.stewards : [], invites: Array.isArray(d.invites) ? d.invites : [] }
 }
 
 async function saveGrant(doc: WorldStewardDoc, source: string): Promise<void> {
@@ -80,7 +83,7 @@ async function saveGrant(doc: WorldStewardDoc, source: string): Promise<void> {
 export function worldsFrom(grants: WorldStewardDoc[], playerId: string, verifiedEmail: string | null): string[] {
   const email = verifiedEmail ? normalEmail(verifiedEmail) : null
   return grants
-    .filter((g) => g.stewards.some((s) => (s.player && s.player === playerId) || (email && s.email && normalEmail(s.email) === email)))
+    .filter((g) => g.owner === playerId || g.stewards.some((s) => (s.player && s.player === playerId) || (email && s.email && normalEmail(s.email) === email)))
     .map((g) => g.world)
     .sort()
 }
@@ -114,7 +117,7 @@ export function nextGrant(doc: WorldStewardDoc, who: { player?: string; email?: 
 
 export type GrantArgs = { world?: unknown; player?: unknown; email?: unknown; remove?: unknown }
 
-/** steward_world: add or remove one steward of one world. The caller is already known to be the owner's connection. */
+/** steward_world: add or remove one steward of one world. The caller's world scope is checked at the MCP boundary. */
 export async function stewardWorld(args: GrantArgs, grantedBy: string, worldExists: (world: string) => Promise<boolean>):
   Promise<{ ok: true; doc: WorldStewardDoc; changed: boolean } | { ok: false; error: string }> {
   const world = typeof args.world === 'string' ? args.world.trim() : ''
@@ -130,6 +133,7 @@ export async function stewardWorld(args: GrantArgs, grantedBy: string, worldExis
   if (!(await worldExists(world))) return { ok: false, error: `${world} has no live files yet; a world is a live game that already exists` }
   const remove = args.remove === true
   const before = await grantOf(world)
+  if (remove && player && before.owner === player) return { ok: false, error: 'The world owner cannot be removed as a steward.' }
   const doc = nextGrant(before, { player, email }, remove, grantedBy, new Date().toISOString())
   const changed = JSON.stringify(doc.stewards.map((s) => [s.player, s.email])) !== JSON.stringify(before.stewards.map((s) => [s.player, s.email]))
   if (changed) await saveGrant(doc, `mcp:${grantedBy}`)
@@ -143,7 +147,7 @@ export const INVITE_HOURS_MAX = 24 * 14
 const hashOf = (token: string) => createHash('sha256').update(token).digest('hex')
 const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
-/** What the owner may see of an invite: never its hash. */
+/** What a local admin may see of an invite: never its hash. */
 export const inviteView = (i: StewardInvite) => {
   const { hash: _hash, ...rest } = i
   const state = i.claimedAt ? 'claimed' : i.cancelledAt ? 'cancelled' : Date.parse(i.expiresAt) <= Date.now() ? 'expired' : 'open'
@@ -157,6 +161,7 @@ export function openInvite(doc: WorldStewardDoc, token: string, now: number):
   const invite = (doc.invites ?? []).find((i) => sameHash(i.hash, h))
   if (!invite) return { ok: false, why: 'unknown' }
   if (invite.claimedAt) return { ok: false, why: 'claimed' }
+  if (invite.role === 'owner' && doc.owner) return { ok: false, why: 'claimed' }
   if (invite.cancelledAt) return { ok: false, why: 'cancelled' }
   if (Date.parse(invite.expiresAt) <= now) return { ok: false, why: 'expired' }
   return { ok: true, invite }
@@ -165,7 +170,7 @@ export function openInvite(doc: WorldStewardDoc, token: string, now: number):
 const LANDING = /^[A-Za-z0-9._\/-]{1,200}$/
 
 /** Make a claim link for one world. The token is answered once and never stored. */
-export async function createInvite(args: { world?: unknown; hours?: unknown; landing?: unknown }, createdBy: string, worldExists: (world: string) => Promise<boolean>):
+export async function createInvite(args: { world?: unknown; hours?: unknown; landing?: unknown; owner?: unknown }, createdBy: string, worldExists: (world: string) => Promise<boolean>):
   Promise<{ ok: true; token: string; invite: ReturnType<typeof inviteView> } | { ok: false; error: string }> {
   const world = typeof args.world === 'string' ? args.world.trim() : ''
   if (!WORLD_SLUG.test(world)) return { ok: false, error: 'invite needs world: a live game slug, e.g. `pragya-seed-001`' }
@@ -173,13 +178,15 @@ export async function createInvite(args: { world?: unknown; hours?: unknown; lan
   const hours = typeof args.hours === 'number' && Number.isFinite(args.hours) ? Math.min(Math.max(args.hours, 1), INVITE_HOURS_MAX) : INVITE_HOURS_DEFAULT
   const rest = typeof args.landing === 'string' && args.landing.trim() ? args.landing.trim().replace(/^\/+/, '') : 'candidate/index.html'
   if (!LANDING.test(rest) || rest.includes('..') || rest.includes('//')) return { ok: false, error: `${rest}: landing is a file path inside the world, e.g. candidate/index.html` }
+  const doc = await grantOf(world)
+  if (args.owner === true && doc.owner) return { ok: false, error: `${world} already has an owner; this tool cannot transfer ownership` }
   const token = randomBytes(32).toString('base64url')
   const now = Date.now()
   const invite: StewardInvite = {
     id: hashOf(token).slice(0, 12), hash: hashOf(token), landing: `${world}/${rest}`, createdBy,
+    role: args.owner === true ? 'owner' : 'steward',
     at: new Date(now).toISOString(), expiresAt: new Date(now + hours * 3_600_000).toISOString(),
   }
-  const doc = await grantOf(world)
   await saveGrant({ ...doc, invites: [...(doc.invites ?? []), invite] }, `mcp:${createdBy}`)
   return { ok: true, token, invite: inviteView(invite) }
 }
@@ -198,10 +205,10 @@ export async function cancelInvite(world: string, id: string, by: string):
   return { ok: true, invite: inviteView(next) }
 }
 
-/** The owner's view of one world: its stewards and its links, never a hash. */
+/** A local admin's view of one world: its owner, stewards and links, never a hash. */
 export async function worldGrantView(world: string) {
   const doc = await grantOf(world)
-  return { world, stewards: doc.stewards, invites: (doc.invites ?? []).map(inviteView) }
+  return { world, owner: doc.owner ?? null, stewards: doc.stewards, invites: (doc.invites ?? []).map(inviteView) }
 }
 
 /** Is this token, for this world, claimable now? Reads only; the claim page draws from it. */
@@ -222,9 +229,13 @@ export async function claimInvite(world: string, token: string, playerId: string
   if (!open.ok) return open
   const at = new Date().toISOString()
   const already = doc.stewards.some((s) => s.player === playerId)
-  const stewards = already ? doc.stewards : [...doc.stewards, { player: playerId, grantedBy: open.invite.createdBy, at, via: `link:${open.invite.id}` }]
+  const creator = open.invite.role === 'owner' && open.invite.createdBy.startsWith('player:')
+    ? open.invite.createdBy.slice('player:'.length) : null
+  const stewards = already ? [...doc.stewards] : [...doc.stewards, { player: playerId, grantedBy: open.invite.createdBy, at, via: `link:${open.invite.id}` }]
+  if (creator && creator !== playerId && !stewards.some((s) => s.player === creator))
+    stewards.push({ player: creator, grantedBy: `claim:${playerId}`, at, via: `co-steward:${open.invite.id}` })
   const invites = (doc.invites ?? []).map((i) => (i.id === open.invite.id ? { ...i, claimedBy: playerId, claimedAt: at } : i))
-  await saveGrant({ ...doc, stewards, invites }, `claim:${playerId}`)
+  await saveGrant({ ...doc, owner: open.invite.role === 'owner' ? playerId : doc.owner, stewards, invites }, `claim:${playerId}`)
   return { ok: true, landing: open.invite.landing, already }
 }
 
@@ -243,6 +254,10 @@ export function stewardRefusal(tool: string, args: Record<string, unknown>, worl
     const game = typeof args.game === 'string' ? args.game.trim() : ''
     if (!game) return `list_live_files needs game: your world, ${worlds.join(' or ')}`
     return worlds.includes(game) ? null : outside(game)
+  }
+  if (tool === 'steward_world') {
+    const world = typeof args.world === 'string' ? args.world.trim() : ''
+    return worlds.includes(world) ? null : outside(world)
   }
   if (tool === 'put_live_files') {
     const files = Array.isArray(args.files) ? args.files : []
