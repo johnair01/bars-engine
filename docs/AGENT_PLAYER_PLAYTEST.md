@@ -21,21 +21,18 @@ the same native receipt. A Board write can describe a defect or authorize repair
 
 ## When the page needs a graphics card
 
-Most agent browsers have none, and some phones lose theirs. A live page then stops at "Error creating WebGL context". Fix the
-page, so it draws for everyone:
+Most agent browsers have none, and some phones lose theirs. The live server handles it: `src/lib/live/no-card.ts` goes first
+in every live HTML page. When the browser has no card, it points the page's import map at
+`/live/no-graphics-card-001/three.js`, which draws on the processor. The world, its rules and its people are unchanged. Shadows,
+shine and bump are left out, and so is any colour a page makes only in its own shader, so judge looks on a phone.
 
-- `/live/commons-shared-foundation-001/candidate/no-card.js` answers `hasCard()` and, when there is none, `withoutCard(page)`
-  changes the page's import map so three.js 0.170.0 draws on the processor
-  (`three-without-a-graphics-card.js`, beside it). The world, its rules and its people are unchanged. Shadows, shine and
-  bump are left out, so judge looks on a phone.
-- `workbench-commons.html` in the same folder is the example. Its signed-in door is
-  `/board/creations/commons?workbench=1`.
-- The village takes up to 50 seconds to open this way, and a bench can take 10 or more. Wait for the text you expect before
-  you call something stuck.
-- Keys reach the village once something in it has focus: open and close the satchel first. Then hold `w`, `a`, `s` or `d`.
-
-First walked this way on production on 2026-12-31: a test player took a seed, planted it, made a die, reloaded and read both
-BARs in the die's history.
+- Open the live page at its own address and play it. There is nothing to turn on.
+- To see the errors a page meets, open `/live/no-graphics-card-001/candidate/open.html?page=<game>/<file>.html`. A page that must
+  be signed in, like the homestead, opens at its own address instead.
+- To ask what is at a point of the picture and how the scene is lit, add `#ask=0,-0.5` to the page's address and wait 20 seconds.
+- The village takes up to 50 seconds to open this way, and a bench can take 10 or more. Wait for the text you expect before you
+  call something stuck.
+- When a surface comes out wrong, fix `three.js` in that folder. Every page gets the fix at once.
 
 ## Play the newcomer connection, with no browser
 
