@@ -1,3 +1,4 @@
+import { repairReturnForRun } from '@/app/api/homestead/repair-adventure'
 import { getCurrentPlayer } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { isSafeAppPath } from '@/lib/safe-return-to'
@@ -61,6 +62,7 @@ export default async function TwinePlayPage({
 
     const [nations, playbooks] = await getWorldData()
     const { run, story } = result
+    const repairReturnTo = repairReturnForRun(run, player.id, storyId, questId)
 
     // Fetch quest data if questId is provided
     let quest = null
@@ -128,7 +130,7 @@ export default async function TwinePlayPage({
             <div className="max-w-2xl mx-auto space-y-6">
                 {/* Header */}
                 <div className="flex items-center justify-between">
-                    <Link href="/adventures" className="text-sm text-zinc-500 hover:text-white transition">← Adventures</Link>
+                    <Link href={repairReturnTo || "/adventures"} className="text-sm text-zinc-500 hover:text-white transition">{repairReturnTo ? "← Return to your plot" : "← Adventures"}</Link>
                     <div className="text-xs text-zinc-600 font-mono">{story.title} &middot; {progress}%</div>
                 </div>
 
@@ -149,6 +151,7 @@ export default async function TwinePlayPage({
                         quest={quest as any}
                         threadId={threadId}
                         isRitual={isRitual}
+                        repairReturnTo={repairReturnTo ?? undefined}
                         postOnboardingReturnTo={returnTo && isSafeAppPath(returnTo) ? returnTo : undefined}
                         feedbackSourceStep={feedbackSourceStep}
                         player={player}

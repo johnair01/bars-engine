@@ -25,7 +25,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 function page(status: number, title: string, body: string): Response {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
-    + `<meta name="referrer" content="no-referrer"><title>${esc(title)}</title><style>body{font:16px/1.5 system-ui,sans-serif;background:#0b0b0d;color:#eee;margin:0;padding:24px;`
+    + `<meta name="referrer" content="strict-origin"><title>${esc(title)}</title><style>body{font:16px/1.5 system-ui,sans-serif;background:#0b0b0d;color:#eee;margin:0;padding:24px;`
     + `display:grid;place-items:center;min-height:100vh}main{max-width:30rem}h1{font-size:1.3rem}`
     + `button,.btn{font:inherit;display:inline-block;padding:.6em 1.2em;border-radius:6px;border:1px solid #888;background:#eee;color:#111;margin:.3em .6em .3em 0;cursor:pointer;text-decoration:none}`
     + `.btn.no{background:none;color:#eee}a{color:#c4b5fd}</style></head><body><main>${body}</main></body></html>`

@@ -31,7 +31,7 @@
       "maxLength": 2000
     },
     "interview": {
-      "description": "Open Up alternative: verified owner-attested Ouroboros or chat interview.",
+      "description": "Open Up alternative: verified player-owned Ouroboros or owner chat interview.",
       "anyOf": [
         {
           "type": "object",
@@ -182,6 +182,61 @@
             "assent",
             "decision",
             "artifactShown"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "agent-ouroboros"
+            },
+            "sessionId": {
+              "type": "string",
+              "pattern": "^interview_[A-Za-z0-9_-]{1,100}$"
+            },
+            "statePath": {
+              "type": "string",
+              "pattern": "^ouroboros-intake\\/[A-Za-z0-9_-]{1,100}\\/state\\.json$"
+            },
+            "stateSha": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "sourceRecord": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{3,200}$"
+            },
+            "actorPlayerId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{3,100}$"
+            },
+            "goal": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "decision": {
+              "type": "string",
+              "const": "choose"
+            }
+          },
+          "required": [
+            "source",
+            "sessionId",
+            "statePath",
+            "stateSha",
+            "revision",
+            "sourceRecord",
+            "actorPlayerId",
+            "goal",
+            "decision"
           ],
           "additionalProperties": false
         }

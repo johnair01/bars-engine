@@ -70,7 +70,7 @@ class Exit(Play):
 
 
 LANES: Table = {
-    "claude": ("Claude", "ttv-cmvykjlie000fxpmg793m9w6r"), "freebuff": ("Freebuff", None), "deepai": ("DeepAI", None),
+    "claude": ("Claude", "ttv-cmvykjlie000fxpmg793m9w6r"), "freebuff": ("Freebuff", None), "freemilk": ("FreeMilk", None), "deepai": ("DeepAI", None),
     "zo": ("Zo", None), "calrunian": ("Calrunian box", "rs2-pod-uploads"), "chatgpt": ("ChatGPT", None),
     "claude-team": ("Claude Team", None), "gemini": ("Gemini", None),
 }

@@ -1,0 +1,2 @@
+# The host installs the real engine; do not copy its interview grammar into bars-engine.
+ouroboros-ai==0.65.9

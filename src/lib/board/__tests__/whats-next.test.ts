@@ -92,6 +92,14 @@ describe('whats_next', () => {
     expect(a.text).toContain('Ship queue: 6 of 5 count, 1 labelled do not.')
   })
 
+  it('continues an answered held batch on its carrier without asking him again', () => {
+    const batch = { id: 'b', n: 13, state: 'held', answered: true }
+    const a = whatsNext({ ...base, batch })
+    expect(a.yours).toBeNull()
+    expect(a.mine).toMatchObject({ ref: 'ticket:b', do: expect.stringContaining('Continue ship batch 13') })
+    expect(a.text).not.toContain('Answer the ship question for batch 13')
+  })
+
   it('follows the batch ticket: read it, wait on him, then ship it', () => {
     const batch = { id: 'b', n: 7, state: 'ready', answered: false }
     expect(whatsNext({ ...base, batch }).mine?.do).toBe('Read ship batch 7.')
