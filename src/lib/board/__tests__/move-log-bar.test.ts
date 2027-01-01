@@ -90,6 +90,14 @@ const fakeDb = {
 
 vi.mock('@/lib/db', () => ({ db: fakeDb }))
 
+// These tests read the move rules. The named-worker gate is read in named-worker-gate.test.ts; here every move is signed
+// by a worker holding the claim unless a test says otherwise.
+const signing = vi.hoisted(() => ({ signed: true }))
+vi.mock('@/lib/work/worker', async (orig) => ({
+  ...(await orig<object>()),
+  signatureByName: async () => (signing.signed ? { worker: { id: 'p-surveyor', name: 'Surveyor' }, lane: 'claude', summoner: 'Wendell', claimId: 'c-test' } : null),
+}))
+
 import { barMintedEdge, edgesOfRecord, EDGE_KINDS } from '../edges'
 import { buildMoveLog } from '../move-log'
 import { neighbours } from '../edges-db'

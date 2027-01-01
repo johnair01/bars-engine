@@ -7,6 +7,9 @@
 import { PrismaClient } from '@prisma/client'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { callLoopMcpTool } from '@/lib/mcp/loop-tools'
+
+// The in-memory store keeps no players; the named worker every claim now carries is a fixed one here.
+vi.mock('@/lib/mcp/agent-player', async (orig) => ({ ...(await orig<object>()), getOrCreateAgentPlayer: async () => ({ id: 'p-tiller', created: false }) }))
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { amendTicket } from '../amend'
 import { breakdownTicket } from '../bounce'
@@ -107,7 +110,9 @@ describe.each([['memory', memoryDb], ...(URL ? [['postgres', () => new PrismaCli
     if (URL && open !== memoryDb) return vi.spyOn(db.campaign, 'findMany').mockImplementation((async (a: any) => (a.where.OR[1].slug === slug ? [{ id: `native-${slug}`, status }] : [])) as any)
     await (db as any).campaign.deleteMany({}); await (db as any).campaign.create({ data: { id: `native-${slug}`, slug, status } }); return null
   }
+  // Every new claim names its worker (the named-worker gate, record named-worker-gate-ouroboros-openup-001).
   const call = async (name: string, args: Row, who: any = { via: 'council-token' }) => {
+    if (name === 'work_begin' && !args.sessionKey && !args.worker) args = { ...args, worker: 'Tiller', summoner: 'Wendell' }
     const r = await callLoopMcpTool(name, args, who, db)
     const v = JSON.parse(r!.content[0].text)
     if (r!.isError) throw new Error(JSON.stringify(v))
