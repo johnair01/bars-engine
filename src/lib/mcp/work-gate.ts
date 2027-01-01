@@ -83,7 +83,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   import_custom_bar: 'board-management', instantiate_environment: 'board-management', ledger_edit: 'board-management',
   invest_charge: 'board-management', open_campaign: 'board-management', checkout_test_player: 'board-management', release_test_player: 'board-management', play_as_test_player: 'board-management', ledger_publish: 'board-management', log_move: 'board-management', play_say: 'board-management', play_record_reading: 'board-management',
   post_feedback: 'board-management', post_ticket: 'board-management', propose_bar_cross_link: 'board-management', publish_research_image: 'board-management',
-  put_picture: 'board-management', register_asset: 'board-management', register_existing_bible_reference: 'board-management',
+  put_picture: 'board-management', open_upload: 'board-management', register_asset: 'board-management', register_existing_bible_reference: 'board-management',
   remove_kit_file: 'board-management', remove_live_file: 'board-management', revert_kit_file: 'board-management',
   revert_live_file: 'board-management', steward_world: 'board-management', steer_ticket: 'board-management', reconcile_terminal_attribution: 'board-management',
 

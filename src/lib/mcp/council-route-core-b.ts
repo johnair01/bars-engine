@@ -736,5 +736,5 @@ export async function chatgptTool(name: string, args: Record<string, unknown>, w
   return r.ok ? ok({ board: 'council', ...r }) : bad(r.error)
 }
 
-export { closeTool, pipelineStatusTool, pipelineNextTool, loopChecks, assetBriefTool, assetVerify, canonLookup, ontologyProfileTool, mechanicEval, facesLens, shamanIntake, type DoubtTheme, putContentTool, postTicketTool, putLiveFiles, readLiveFileTool, revertLiveFileTool, removeLiveFileTool, putKitFiles, readKitFileTool, revertKitFileTool, removeKitFileTool, DOUBT_THEMES, DOUBT_OTHER } from './council-route-core-b-tail'
+export { closeTool, pipelineStatusTool, pipelineNextTool, loopChecks, assetBriefTool, assetVerify, canonLookup, ontologyProfileTool, mechanicEval, facesLens, shamanIntake, type DoubtTheme, putContentTool, postTicketTool, putLiveFiles, readLiveFileTool, revertLiveFileTool, removeLiveFileTool, openUpload, putKitFiles, readKitFileTool, revertKitFileTool, removeKitFileTool, DOUBT_THEMES, DOUBT_OTHER } from './council-route-core-b-tail'
 
