@@ -30,6 +30,8 @@ describe('Commons native BAR satchel read', () => {
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {
       creatorId: 'player-a',
       status: 'active', archivedAt: null,
+      // A workbench BAR is read inside its creation, unless it has been planted.
+      OR: [{ questSource: null }, { questSource: { not: 'commons-workbench' } }, { gardenId: { not: null } }],
     } }))
     expect(body.bars).toEqual([expect.objectContaining({
       id: 'cmy35xo8z0s8i9o99w5ngrn1t', title: 'Original', type,
