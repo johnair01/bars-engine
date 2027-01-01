@@ -446,8 +446,9 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   const provenance = built.data.provenance as Record<string, unknown>
   const signature = await signatureByName(store, built.ticket, args.agent,
     typeof provenance.agentPlayerId === 'string' ? provenance.agentPlayerId : undefined, new Date())
-  // The named-worker gate: a move no named worker's live claim answers for is not written (record named-worker-gate-ouroboros-openup-001).
-  if (!signature && !agentScope) return bad(`log_move refused, nothing written: ${UNSIGNED_MOVE}`)
+  // The named-worker gate: an agent's move that no named worker's live claim answers for is not written (record
+  // named-worker-gate-ouroboros-openup-001). A person playing his own moves, as in native cultivation play, is not an agent.
+  if (actor === 'agent' && !signature && !agentScope) return bad(`log_move refused, nothing written: ${UNSIGNED_MOVE}`)
   if (signature) Object.assign(provenance, signature)
   if (agentScope) Object.assign(provenance, { namedClaimId: agentScope.claimId })
 
