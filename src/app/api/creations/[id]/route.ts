@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { changeCreation, readCreation, type CreationStore } from '@/lib/live/player-creations'
+import { changeCreation, readCreation, type CreationDb } from '@/lib/live/player-creations'
 
 export const dynamic = 'force-dynamic'
 const headers = { 'Cache-Control': 'private, no-store' }
-const store = db as unknown as CreationStore
+const store = db as unknown as CreationDb
 type Context = { params: Promise<{ id: string }> }
 
 export async function GET(_req: Request, { params }: Context) {
