@@ -15,10 +15,11 @@ describe('Commons native BAR satchel read', () => {
     expect(findMany).not.toHaveBeenCalled()
   })
 
-  it('reads only the owner’s active BARs and preserves identity', async () => {
+  // Observed native writer tags, sampled as otherwise eligible sources; never a production allowlist.
+  it.each(['insight', 'quest', 'vibe', 'story', 'bar', 'promise_move', 'event_invite', 'charge_capture', 'appreciation', 'campaign_kernel', 'claim', 'doc', 'image', 'move', 'outer_news', 'select', 'self_report', 'text', 'textarea', 'tutorial'])('reads the owner’s active %s BARs and preserves identity and type', async (type) => {
     getCurrentPlayer.mockResolvedValue({ id: 'player-a' })
     findMany.mockResolvedValue([{
-      id: 'cmy35xo8z0s8i9o99w5ngrn1t', title: 'Original', description: 'Seed', type: 'insight',
+      id: 'cmy35xo8z0s8i9o99w5ngrn1t', title: 'Original', description: 'Seed', type,
       createdAt: new Date('2026-12-29T00:00:00Z'), seedMetabolization: null,
       inputs: '[]', assets: [],
     }])
@@ -27,11 +28,11 @@ describe('Commons native BAR satchel read', () => {
     const body = await response.json()
     expect(response.status).toBe(200)
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {
-      creatorId: 'player-a', type: { not: 'quest' },
+      creatorId: 'player-a',
       status: 'active', archivedAt: null,
     } }))
     expect(body.bars).toEqual([expect.objectContaining({
-      id: 'cmy35xo8z0s8i9o99w5ngrn1t', title: 'Original', type: 'insight',
+      id: 'cmy35xo8z0s8i9o99w5ngrn1t', title: 'Original', type,
       revision: expect.stringMatching(/^[a-f0-9]{64}$/), media: [],
     })])
     expect((await GET()).headers.get('Cache-Control')).toBe('private, no-store')

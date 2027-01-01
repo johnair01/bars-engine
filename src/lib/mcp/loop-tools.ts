@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client'
+import { verifiedInterviewsForAudit } from '@/lib/mcp/interview-acceptance'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
 import { readLedgerWitnesses, projectWorkFrame, readOpenChargeBars, type LedgerDb } from '@/lib/board/move-log'
 import { auditFrame, framesOf, lateMoves, nextMove, handForCharge, ROOT_FRAME, SIMULATED_OPEN_UP, type NextMove } from '@/lib/board/move-rules'
@@ -264,7 +265,18 @@ export async function callLoopMcpTool(
     const requirementSources = { move: { source: 'next_move.needs', needs: answer.needs }, ticket: { source: 'ticket.contract.done', applies: 'ticket acceptance', done }, work: { source: 'work_finish.evidence', applies: 'claim closure', alternative: WORK_FINISH_EVIDENCE[0] } }
     const claimQualification = args.claims === undefined ? undefined : qualifyRequirementClaims({ moveNeeds: answer.needs, ticketDone: done }, args.claims as RequirementClaim[])
     const late = lateMoves(ledger, frame)
-    const audit = auditFrame(ledger, frame)
+    const verifiedInterviews = await verifiedInterviewsForAudit(ledger, frame, ticket, {
+      // Read the retained witness from this invocation's database, not the process-global board store.
+      latestDoc: async (board, collection, docId) => {
+        const row = await db.boardSave.findFirst({
+          where: { board, collection, docId }, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], select: { data: true },
+        })
+        return row?.data ?? null
+      },
+      // Only a retained kit witness needs server-only live storage.
+      readKitFile: async path => (await import('@/lib/live/store')).readKitFile(path),
+    })
+    const audit = auditFrame(ledger, frame, verifiedInterviews)
     const charges = await readOpenChargeBars(db as unknown as LedgerDb, ticket).catch(() => [])
     const dealt = charges.map(c => ({ chargeBar: c.id, charge: c.charge, hand: handForCharge(c.charge) })).filter(c => c.hand)
     const hand = dealt[0]?.hand ?? null

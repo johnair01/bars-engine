@@ -825,18 +825,17 @@ export const TOOLS = [
   },
   {
     name: 'log_move',
-    title: 'Log the result of a basic move against a ticket',
-    description: 'Log a basic move against its ticket. Dry by default; same move, ticket and result on one day is one record. '
-      + 'Only the owner awards a felt vibeulon. A live log returns closingRead; call show_look with its id.',
+    title: 'Log a basic move',
+    description: 'Dry by default; replay safe. Owner awards felt vibeulons. Call show_look with closingRead.id.',
     inputSchema: {
       type: 'object',
       properties: {
-        ticket: { type: 'string', description: 'The ticket id the move served.' },
+        ticket: { type: 'string' },
         move: { type: 'string', enum: [...MOVES] },
-        result: { type: 'string', description: 'What the move found or did.' },
-        agent: { type: 'string', description: 'The agent logging it. Defaults to claude.' },
-        pendingAward: { type: 'object', description: 'A felt shift for the owner to award: dissatisfaction or satisfaction [before, after], and channel or vector.' },
-        dry: { type: 'boolean', description: 'Defaults to true. False writes the record.' },
+        result: { type: 'string' },
+        agent: { type: 'string' },
+        pendingAward: { type: 'object', description: 'Owner felt shift: [before, after], channel or vector.' },
+        dry: { type: 'boolean', description: 'False writes.' },
         by: { type: 'string' },
       },
       required: ['ticket', 'move', 'result'],

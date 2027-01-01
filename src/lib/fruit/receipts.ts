@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import type { Harvest, Note } from '@/lib/between/farm'
+import { readNativeRound } from '@/lib/cultivation/chat/native-bar'
+import { ordinarySourceId } from '@/lib/cultivation/chat/source-game'
 
 /** An accepted harvest is material, not a milestone pass or a craft installation. */
 export type FarmFruitMaterial = {
@@ -22,13 +24,17 @@ export type MoveFruitMaterial = {
   shows: string[]
 }
 export type FruitMaterial = FarmFruitMaterial | MoveFruitMaterial
+
+/** Qualified native material starts generic; display/type projection is not part of the immutable receipt hash. */
+export type DevelopmentFruit = { type: 'development-fruit'; appearance: 'generic-pod' }
+const developmentFruit: DevelopmentFruit = { type: 'development-fruit', appearance: 'generic-pod' }
 type FruitDb = Pick<PrismaClient, '$transaction' | 'fruitReceipt'>
 type FruitTx = Pick<PrismaClient, 'betweenPrivate' | 'boardSave' | 'fruitMoveWitness' | 'customBar' | 'fruitReceipt'>
 type Refusal = { ok: false; reason: string }
 type Accepted = { ok: true; receipt: {
   id: string; sourceKind: string; sourceKey: string; ownerPlayerId: string
   sourceBarId: string; material: FruitMaterial; materialSha256: string
-  acceptedByPlayerId: string; acceptedAt: Date
+  acceptedByPlayerId: string; acceptedAt: Date; fruit?: DevelopmentFruit
 }; replayed: boolean }
 
 const refusal = (reason: string): Refusal => ({ ok: false, reason })
@@ -69,7 +75,7 @@ function accepted(row: {
     row.sourceKind === 'move-showup-picked' ? 'move-fruit.v1' : null
   if (!schema || material?.schema !== schema || material.sourceBarId !== row.sourceBarId ||
       sha(material) !== row.materialSha256) return refusal('Fruit receipt failed its material readback.')
-  return { ok: true, receipt: { ...row, material }, replayed }
+  return { ok: true, receipt: { ...row, material, ...(schema === 'move-fruit.v1' ? { fruit: developmentFruit } : {}) }, replayed }
 }
 
 /** Only an engine-written witness, pinned to one BoardSave row, can offer a native move output. */
@@ -156,6 +162,14 @@ export async function acceptFarmFruit(db: FruitDb, input: {
         where: { id: material.sourceBarId }, select: { id: true, creatorId: true },
       })
       if (!bar || bar.creatorId !== playerId) return refusal('The harvested source BAR is not owned by this player.')
+      const game = 'bar-native-' + bar.id
+      if (ordinarySourceId(game) && (candidate as Harvest).sourcePlot) {
+        // A native campaign harvest has a single material path. Do not issue a second farm receipt for it.
+        const round = await readNativeRound(tx, playerId, game, 1)
+        const plot = round?.payload.sourcePlot, harvested = (candidate as Harvest).sourcePlot
+        if (round?.payload.campaignId && plot?.homeId === gardenId && plot.slot === harvested?.slot && plot.plantedAt === harvested?.plantedAt)
+          return refusal('Finish the campaign Show Up to receive this native fruit.')
+      }
       const row = await tx.fruitReceipt.create({ data: {
         sourceKind, sourceKey, ownerPlayerId: playerId, sourceBarId: bar.id,
         material: material as unknown as Prisma.InputJsonValue, materialSha256: sha(material),

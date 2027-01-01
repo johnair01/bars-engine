@@ -1,17 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { playReadStored, playSayStored, recordPlayReading } from '../store'
 import type { PlayAnswer } from '../play'
-import { CULTIVATION_SETTLEMENT_SOURCE, decodeNativePayload, encodeNativePayload, nativeBarId, readNativeRound, settleNativeRound, tendNativeRound } from '../native-bar'
+import { HOMESTEAD_PLACEMENT_REFUSAL } from '../source-game'
+import { newFarm, till } from '@/lib/between/farm'
+import { CULTIVATION_SETTLEMENT_SOURCE, decodeNativePayload, encodeNativePayload, nativeBarId, readNativeRound, readOrdinarySource, settleNativeRound, tendNativeRound } from '../native-bar'
 
 const state = vi.hoisted(() => ({
   birth: 0,
+  fullVault: false,
   settle: 0,
   failNextSettle: false,
   marks: new Map<string, { vibulonId: string }>(),
   goals: new Map<string, { id: string; playerId: string }>(),
   legacy: new Map<string, { data: unknown }[]>(),
 }))
-vi.mock('@/lib/vault-limits', () => ({ assertCanCreatePrivateDraft: async () => ({ ok: true }) }))
+vi.mock('@/lib/vault-limits', () => ({ assertCanCreatePrivateDraft: async () => state.fullVault ? ({ ok: false, error: 'Your Vault is full for private drafts (100 max).' }) : ({ ok: true }) }))
 vi.mock('@/lib/economy/bar-mint', () => ({
   mintBarVibulon: async (_tx: unknown, { barId, playerId, source }: { barId: string; playerId: string; source?: string }) => {
     const src = source ?? 'bar_mint'
@@ -25,10 +28,25 @@ vi.mock('@/lib/economy/bar-mint', () => ({
   },
 }))
 
-type Row = { id: string; creatorId: string; rootId: string; type: string; visibility: string; inputs: string; lensGoalId?: string; campaignRef?: string }
+type Row = { id: string; creatorId: string; rootId: string | null; type: string; visibility: string; inputs: string; lensGoalId?: string | null; campaignRef?: string | null; status?: string; archivedAt?: Date | null; gardenId?: string | null; claimedById?: string | null; isSystem?: boolean; mergedIntoId?: string | null; questSource?: string | null }
 const rows = new Map<string, Row>()
+let soil = { data: newFarm(), updatedAt: new Date(0) }
+const soilHome = 'home-a'
+
 const adapter = {
-  betweenPrivate: { async findMany({ where }: { where: { playerId: string; key: string } }) { return state.legacy.get(where.playerId + ':' + where.key) ?? [] } },
+  betweenGarden: { async findMany({ where }: { where: { startedById: string } }) {
+    return where.startedById === 'a' ? [{ id: soilHome }] : []
+  } },
+  betweenPrivate: {
+    async findUnique({ where }: { where: { gardenId_playerId_key: { gardenId: string; playerId: string; key: string } } }) {
+      return where.gardenId_playerId_key.gardenId === soilHome && where.gardenId_playerId_key.playerId === 'a' && where.gardenId_playerId_key.key === 'farm' ? structuredClone(soil) : null
+    },
+    async updateMany({ where, data }: { where: { gardenId: string; playerId: string; updatedAt: Date }; data: { data: typeof soil.data } }) {
+      if (where.gardenId !== soilHome || where.playerId !== 'a' || +where.updatedAt !== +soil.updatedAt) return { count: 0 }
+      soil = { data: structuredClone(data.data), updatedAt: new Date(+soil.updatedAt + 1) }
+      return { count: 1 }
+    },
+    async findMany({ where }: { where: { playerId: string; key: string } }) { return state.legacy.get(where.playerId + ':' + where.key) ?? [] } },
   lensGoal: { async findUnique({ where: { id } }: { where: { id: string } }) { return state.goals.get(id) ?? null } },
   customBar: {
     async findUnique({ where: { id } }: { where: { id: string } }) { return rows.get(id) ?? null },
@@ -38,7 +56,7 @@ const adapter = {
     async createMany({ data: [r] }: { data: Row[] }) { if (rows.has(r.id)) return { count: 0 }; rows.set(r.id, { ...r }); return { count: 1 } },
     async updateMany({ where, data }: { where: { id: string; creatorId: string; type: string; visibility: string; inputs: string }; data: { inputs: string } }) {
       const r = rows.get(where.id)
-      if (!r || r.creatorId !== where.creatorId || r.type !== where.type || r.visibility !== where.visibility || r.inputs !== where.inputs) return { count: 0 }
+      if (!r || Object.entries(where).some(([k, v]) => r[k as keyof Row] !== v)) return { count: 0 }
       rows.set(r.id, { ...r, ...data }); return { count: 1 }
     },
   },
@@ -56,7 +74,7 @@ const AFTER = { satisfied: { ...RATINGS, water: 4 }, dissatisfied: { ...RATINGS,
 
 describe('native private BAR persistence and settlement', () => {
   beforeEach(() => {
-    rows.clear(); state.birth = 0; state.settle = 0; state.failNextSettle = false; state.marks.clear(); state.goals.clear(); state.legacy.clear()
+    soil = { data: till(till(newFarm(), 3, 'now').farm, 7, 'now').farm, updatedAt: new Date(0) }; rows.clear(); state.birth = 0; state.fullVault = false; state.settle = 0; state.failNextSettle = false; state.marks.clear(); state.goals.clear(); state.legacy.clear()
     vi.stubEnv('MCP_PRIVATE_BAR_KEY', 'ab'.repeat(32))
   })
   afterEach(() => vi.unstubAllEnvs())
@@ -67,6 +85,153 @@ describe('native private BAR persistence and settlement', () => {
     expect(next.refused).toBeUndefined()
     return next
   }
+
+  it('refuses every numeric placement from the Homestead account scene while allowing inspection', async () => {
+    const id = 'c' + 'i'.repeat(24)
+    const row = { id, rootId: id, creatorId: 'a', type: 'insight', status: 'active', archivedAt: null,
+      gardenId: null, claimedById: null, isSystem: false, mergedIntoId: null, questSource: null,
+      lensGoalId: null, visibility: 'private', campaignRef: null, inputs: '[]' }
+    rows.set(id, row)
+    const game = 'bar-native-' + id
+    const ctx = { by: 'homestead-account', sourceSeedId: id }
+    for (const farm of [soil.data, newFarm()]) {
+      soil.data = farm
+      soil.data.mana = 10
+      const before = structuredClone(soil)
+      const { digest } = await playReadStored(db, 'a', game)
+      for (const say of ['plant:3', '1', 'till: 4', '1: 4']) {
+        expect((await playSayStored(db, 'a', game, say, digest, ctx)).refused).toBe(HOMESTEAD_PLACEMENT_REFUSAL)
+      }
+      expect((await playSayStored(db, 'a', game, 'inspect', digest, ctx)).refused).toBeUndefined()
+      expect(soil).toEqual(before)
+      expect(rows.get(id)).toEqual(row)
+    }
+  })
+
+  it('offers read-only Inspect with contextual costs and preserves numbered planting, identity, and budget', async () => {
+    const id = 'c' + 'i'.repeat(24)
+    const row = { id, rootId: id, creatorId: 'a', type: 'insight', status: 'active', archivedAt: null,
+      gardenId: null, claimedById: null, isSystem: false, mergedIntoId: null, questSource: null,
+      lensGoalId: null, visibility: 'private', campaignRef: null, inputs: '[]' }
+    rows.set(id, row)
+    soil.data.mana = 0
+    const game = 'bar-native-' + id
+    const start = await playReadStored(db, 'a', game)
+    expect(start.moves.map(m => m.id)).toEqual(['plant:3', 'plant:7', 'inspect'])
+    expect(start.moves[0].line).toContain('0 mana on tilled soil')
+    const before = structuredClone(soil)
+    const inspected = await playSayStored(db, 'a', game, 'inspect', start.digest)
+    expect(inspected.refused).toBeUndefined()
+    expect(inspected.text).toContain('Available soil mana: ' + before.data.mana)
+    expect(inspected.text).toContain('Available tilled plots: 4, 8.')
+    expect(inspected.digest).toBe(start.digest)
+    expect(soil).toEqual(before)
+    expect(rows.get(id)).toEqual(row)
+    expect((await playSayStored(db, 'a', game, '3', start.digest)).digest).toBe(start.digest)
+    expect((await playSayStored(db, 'b', game, 'inspect', start.digest)).refused).toBeTruthy()
+    expect((await playSayStored(db, 'a', game, 'inspect', '0'.repeat(64))).refused).toBeTruthy()
+    const plant = await playSayStored(db, 'a', game, '1', start.digest)
+    expect(plant.refused).toBeUndefined()
+    expect(plant.barId).toBe(id)
+    expect(soil.data.mana).toBe(before.data.mana)
+    expect(soil.data.slots['3'].plant?.barId).toBe(id)
+  })
+
+  it('allows Inspect when no tilled plot is available, without silently tilling', async () => {
+    const id = 'c' + 'j'.repeat(24)
+    rows.set(id, { id, rootId: id, creatorId: 'a', type: 'insight', status: 'active',
+      visibility: 'campaign', campaignRef: 'seedcraft-campaign-001', inputs: '[]', archivedAt: null, gardenId: null, claimedById: null, isSystem: false, mergedIntoId: null, questSource: null, lensGoalId: null })
+    soil.data = newFarm()
+    soil.data.mana = 0
+    const game = 'bar-native-' + id
+    const start = await playReadStored(db, 'a', game)
+    expect(start.moves.map(m => m.id)).toEqual(['inspect'])
+    expect(start.text).toContain('Not enough mana to till (5 mana required)')
+    const before = structuredClone(soil)
+    const inspected = await playSayStored(db, 'a', game, '1', start.digest)
+    expect(inspected.text).toContain('Available tilled plots: none.')
+    expect(inspected.digest).toBe(start.digest)
+    expect(soil).toEqual(before)
+    expect((await playSayStored(db, 'a', game, 'plant:3', start.digest)).refused).toBeTruthy()
+  })
+
+  it('refuses ineligible rows independently of BAR type', async () => {
+    const id = 'c' + 'k'.repeat(24), game = 'bar-native-' + id
+    const source: Row = {id, rootId:id, creatorId:'a', type:'quest', visibility:'private', inputs:'[]',
+      status:'active', archivedAt:null, gardenId:null, claimedById:null, isSystem:false,
+      mergedIntoId:null, campaignRef:null, questSource:null, lensGoalId:null}
+    rows.set(id, source)
+    expect(await readOrdinarySource(db, 'a', game)).toEqual(source)
+    expect(await readOrdinarySource(db, 'b', game)).toBeNull()
+    for (const bad of [{status:'draft'}, {status:'seed',type:'bar_seed'}, {visibility:'public'}, {archivedAt:new Date(1)},
+      {gardenId:'personal:b'}, {claimedById:'b'}, {isSystem:true}, {mergedIntoId:'merged'}, {inputs:'{}'}, {inputs:'not-json'}, {inputs:'42'}, {inputs:'null'}, {inputs:'{"__barsPrivateCultivationV1":false}'}]) {
+      rows.set(id, {...source, ...bad})
+      expect(await readOrdinarySource(db, 'a', game)).toBeNull()
+    }
+    rows.delete(id)
+    expect(await readOrdinarySource(db, 'a', game)).toBeNull()
+  })
+
+  // Observed native writer tags, sampled as otherwise eligible sources; never a production allowlist.
+  it.each(['insight','quest','vibe','story','bar','promise_move','event_invite','charge_capture','appreciation','campaign_kernel','claim','doc','image','move','outer_news','select','self_report','text','textarea','tutorial'])('cultivates original %s sources in place at full Vault, preserving visibility, attachments and identity', async (type) => {
+    // Synthetic rows with the two observed source shapes; no production data or actual Homestead soil.
+    const a = 'c' + 'a'.repeat(24), b = 'c' + 'b'.repeat(24)
+    const shared = { creatorId: 'a', type, status: 'active', archivedAt: null, gardenId: null, claimedById: null, isSystem: false, mergedIntoId: null, questSource: null, lensGoalId: null }
+    const attachments = JSON.stringify(type === 'charge_capture'
+      // Actual createChargeBar record shape, not an invented array conversion.
+      ? { emotion_channel: 'sadness', intensity: 2, satisfaction: null, context_note: 'Retained private context', sceneType: 'transcend', personal_move: 'cleanUp' }
+      : [{ type: 'text', label: 'Retained attachment' }])
+    rows.set(a, { ...shared, id: a, rootId: type === 'charge_capture' ? null : a, visibility: 'campaign', campaignRef: 'seedcraft-campaign-001', inputs: attachments })
+    rows.set(b, { ...shared, id: b, rootId: type === 'charge_capture' ? null : b, visibility: 'private', campaignRef: null, inputs: attachments })
+    state.fullVault = true
+    const generic = await playReadStored(db, 'a', 'new-draft')
+    expect((await playSayStored(db, 'a', 'new-draft', 'plant', generic.digest)).refused).toContain('Vault is full')
+    for (const id of [a, b]) {
+      const game = 'bar-native-' + id
+      const original = { ...rows.get(id)! }
+      const start = await playReadStored(db, 'a', game)
+      expect(start.barId).toBe(id)
+      expect(start.moves[0].line).toContain('existing BAR')
+      expect((await playSayStored(db, 'a', game, 'plant', start.digest)).refused).toContain('Choose a tilled plot')
+      const foreign = await playReadStored(db, 'b', game)
+      expect(foreign.moves).toEqual([])
+      expect((await playSayStored(db, 'b', game, 'plant', start.digest)).refused).toBeTruthy()
+      expect((await playSayStored(db, 'a', game, '1', start.digest, { campaignId: 'wrong' })).refused).toBeTruthy()
+      const plants = await Promise.all([1, 2].map(() => playSayStored(db, 'a', game, '1', start.digest)))
+      expect(plants.filter(x => !x.refused)).toHaveLength(1)
+      let current = await playReadStored(db, 'a', game)
+      expect(current.barId).toBe(id)
+      expect(current.recorded?.events[0]).toMatchObject({ type: 'plant', barId: id })
+      expect(soil.data.slots[String(current.recorded!.sourcePlot!.slot)].plant?.barId).toBe(id)
+      for (const pick of ['q1: test cultivation', 'q2: poignance', 'q4: apathy', 'earth_water', '1: noticed', '1']) {
+        const seen = await playReadStored(db, 'a', game)
+        expect(seen.digest).toBe(current.digest)
+        current = await playSayStored(db, 'a', game, pick, seen.digest)
+        expect(current.refused).toBeUndefined()
+        expect(current.barId).toBe(id)
+      }
+      expect(current.phase).toBe('refined')
+      expect(current.moves.map(m => m.id)).toEqual(['water_plot'])
+      expect(current.text).toContain('Water this BAR (1 mana)')
+      expect((await playSayStored(db, 'a', game, 'new_bar', current.digest)).refused).toBeTruthy()
+      expect(rows.get(id)).toMatchObject({ ...original, inputs: expect.any(String), gardenId: 'personal:a' })
+      const storedInputs = JSON.parse(rows.get(id)!.inputs)
+      const beforeInputs = JSON.parse(attachments)
+      if (Array.isArray(beforeInputs)) expect(storedInputs[0]).toEqual(beforeInputs[0])
+      else {
+        const { __barsPrivateCultivationV1: envelope, ...sourceFields } = storedInputs
+        expect(sourceFields).toEqual(beforeInputs)
+        expect(envelope).toMatchObject({ kind: 'private-cultivation-v1', ciphertext: expect.any(String) })
+        expect(decodeNativePayload('a', id, rows.get(id)!.inputs).sourceCustody?.type).toBe('charge_capture')
+      }
+      expect(rows.get(id)!.inputs).not.toContain('test cultivation')
+      expect(() => decodeNativePayload('b', id, rows.get(id)!.inputs)).toThrow()
+    }
+    expect(rows.size).toBe(2)
+    expect(state.birth).toBe(0)
+    const missing = await playReadStored(db, 'a', 'bar-native-c' + 'd'.repeat(24))
+    expect(missing.moves).toEqual([])
+  })
 
   it('runs the Architect dice specimen with human readings separate from its simulated provenance', async () => {
     let a = await playReadStored(db, 'a', 'specimen')

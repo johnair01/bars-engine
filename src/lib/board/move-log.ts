@@ -3,7 +3,7 @@
  * against a ticket, as a record on the council board.
  */
 import { createHash } from 'node:crypto'
-import { LEGACY_FRAME, MOVE_LABEL as LABEL, MOVE_RULES_VERSION, MOVES, ROOT_FRAME, frameOf, moveKey, type LedgerRecord, type Move, type MoveRecord } from '@/lib/board/move-rules'
+import { LEGACY_FRAME, MOVE_LABEL as LABEL, MOVE_RULES_VERSION, MOVES, ROOT_FRAME, isAgentInterview, isChatInterview, frameOf, moveKey, type LedgerRecord, type Move, type MoveRecord } from '@/lib/board/move-rules'
 import { chargeOf, shiftChange, type Charge } from '@/lib/board/charge'
 import { moveById } from '@/lib/cultivation/contract'
 
@@ -80,7 +80,7 @@ export function buildMoveLog(input: MoveLogInput):
       ...(card ? [{ to: `move:${card}`, kind: 'cites' }] : []),
       ...named.map(to => ({ to, kind: 'cites' })),
       ...(input.receipts ?? []).map(id => ({ to: `record:${id}`, kind: 'cites' })),
-      ...(interview ? [{ to: `record:${interview.approvalRecord}`, kind: 'cites' }, ...('source' in interview ? [
+      ...(interview ? [{ to: `record:${isAgentInterview(interview) ? interview.sourceRecord : interview.approvalRecord}`, kind: 'cites' }, ...(isChatInterview(interview) ? [
         { to: `record:${interview.answersRecord}`, kind: 'cites' },
         { to: `row:${interview.chargeRow}`, kind: 'cites' },
       ] : [])] : [])],

@@ -42,7 +42,7 @@ it('keeps repair notes explicit and restricts reads to the four modeled targets'
 
 it('opens the everyday Commons unless the workbench trial is asked for', () => {
   const at = '/live/commons-shared-foundation-001/candidate/'
-  expect(commonsScene()).toBe(at + 'first-adventure-owned-bars.html?native=1')
-  expect(commonsScene({ playtest: true })).toBe(at + 'first-adventure-owned-bars.html?native=1&playtest=1')
+  expect(commonsScene()).toBe(at + 'first-adventure-owned-bars-boot-portal.html?native=1')
+  expect(commonsScene({ playtest: true })).toBe(at + 'first-adventure-owned-bars-boot-portal.html?native=1&playtest=1')
   expect(commonsScene({ workbench: true })).toBe(at + 'workbench-commons.html?native=1')
 })

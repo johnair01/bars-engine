@@ -13,6 +13,7 @@ from .contract import DesignContract, EffectiveContract, SurfaceBinding
 from .findings import Finding
 from .go_turns import GoResult, GoTurn
 from .look import Answer, Look
+from .ouroboros_turn import QuestionResult
 from .raise_awareness import Quest
 from .stages import StageLog
 from .terms import Registry
@@ -32,6 +33,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "campaign": Campaign,
     "raise-awareness-quest": Quest,
     "card-play": CardPlay,
+    "ouroboros-question-result": QuestionResult,
 }
 # The card's shape sits with the other move shapes the board reads, at the repo root.
 MOVES_DIR = Path(__file__).resolve().parents[3] / "schemas" / "moves"

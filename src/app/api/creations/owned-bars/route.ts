@@ -14,9 +14,7 @@ export async function GET() {
   const bars = await db.customBar.findMany({
     where: {
       creatorId: player.id,
-      // The Council can author an owned BAR as type "insight". A capture-only
-      // filter silently drops the exact source that the character must carry.
-      type: { not: 'quest' },
+      // Carry the original active owned BAR regardless of its type.
       status: 'active',
       archivedAt: null,
     },
