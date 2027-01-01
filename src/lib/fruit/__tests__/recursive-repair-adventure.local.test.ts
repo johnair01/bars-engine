@@ -130,13 +130,24 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
           expect((await select('return_repair',prematureReturn.digest)).status).toBe(422)
           expect(await db.twineRun.count({where:{playerId:player,questId:child.id}})).toBe(1)
           const material = async (action: string, line?: string) => {
-            const { soil } = await (await get()).json()
-            const offer = soil.materialOffers.find((m: { action: string }) => m.action === action)
-            expect(offer, action).toBeDefined()
-            const response = await homeRoute.POST(new Request(homeURL, { method: 'POST', body: JSON.stringify({ action: 'material', digest: soil.materialDigest, offerId: offer.id, line }) }))
-            const result = await response.json()
-            expect(response.status, JSON.stringify(result)).toBe(200)
-            return result
+            // A concurrent serializable writer can invalidate even a just-read offer.
+            // Play its actual 409 recovery: re-read, require the same bound action
+            // (its ID hashes target, material, and quantity), and use the fresh digest.
+            // A changed/missing offer, any other refusal, or a third conflict still fails.
+            let originalOfferId: string | undefined
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const { soil } = await (await get()).json()
+              const offer = soil.materialOffers.find((m: { action: string }) => m.action === action)
+              expect(offer, action).toBeDefined()
+              originalOfferId ??= offer.id
+              expect(offer.id, 'Refreshed offer must retain the original action binding').toBe(originalOfferId)
+              const response = await homeRoute.POST(new Request(homeURL, { method: 'POST', body: JSON.stringify({ action: 'material', digest: soil.materialDigest, offerId: offer.id, line }) }))
+              const result = await response.json()
+              if (attempt < 2 && response.status === 409 && result.error === 'Farm changed. Read your current material offers.') continue
+              expect(response.status, JSON.stringify(result)).toBe(200)
+              return result
+            }
+            throw new Error('Material offer recovery exhausted')
           }
           const weed = await material('harvest_weed', 'I cleared the plot to return to this BAR')
           expect(weed.materialReceipt.source).toMatchObject({ barId: seedId, slot: 3 })
