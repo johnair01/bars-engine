@@ -24,6 +24,9 @@ function fakeDb(tickets: Record<string, unknown>[], lanes: LaneRow[] = []) {
         const i = lanes.findIndex(l => l.lane === create.lane); if (i >= 0) lanes[i] = create; else lanes.push(create)
       }),
     },
+    // No note is left on this work (notes.ts).
+    workLoopClaim: { findFirst: async () => null },
+    boardEdge: { findFirst: async () => null, findMany: async () => [] },
     workTicket: {
       findUnique: vi.fn(async ({ where }: { where: { id?: string; sourceKey?: string } }) =>
         tickets.find(t => (where.id && t.id === where.id) || (where.sourceKey && t.sourceKey === where.sourceKey)) ?? null),

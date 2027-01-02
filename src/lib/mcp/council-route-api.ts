@@ -644,6 +644,9 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       })(),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
       tools: toolsFor(who).map((t) => t.name),
+      ifYouLackOne: 'A tool named here that you cannot call shipped after this chat read its list, and looking again may not bring it. New fields '
+        + 'on a tool you hold do arrive. For a big file, put_kit_files and put_live_files take {path, sha, size} and answer the upload slip. '
+        + 'For a job only the new tool does, hand it to a new chat now.',
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -681,6 +684,18 @@ export async function POST(req: NextRequest) {
   const res = await postRpc(req)
   for (const [k, v] of Object.entries(MCP_CORS_HEADERS)) res.headers.set(k, v)
   return res
+}
+
+/** Put the waiting notes in a tool's JSON answer. An answer that is not JSON, or a failed read, is left as it was. */
+async function addNotes(result: ToolResult, read: (answer: Record<string, unknown>) => Promise<unknown>) {
+  const first = result.content[0]
+  if (first?.type !== 'text') return
+  try {
+    const answer = JSON.parse(first.text) as unknown
+    if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return
+    const left = await read(answer as Record<string, unknown>)
+    if (left) first.text = JSON.stringify({ leftForYou: left, ...answer })
+  } catch { /* the call landed; its answer stands */ }
 }
 
 /**
@@ -808,7 +823,14 @@ async function postRpc(req: NextRequest) {
       if (gate) return rpcResult(id, withOldFormNote({ content: gate.content, isError: gate.isError }, old, serverVersion()))
       const look = await lookTool(name, args, params, who)
       if (look) return rpcResult(id, look)
+      // Notes left upstream of what this call plays with (src/lib/work/notes.ts). Council callers only. A failed read never stops a call.
+      const notes = !stewardCall && !isMember(who) && !isNewcomerGrant(who) ? await import('@/lib/work/notes') : null
+      const wrong = notes ? await notes.takeAnswers(db, resolvedName, args) : null
+      if (wrong) return rpcResult(id, withOldFormNote({ ...bad(wrong) }, old, serverVersion()))
+      const stop = notes && resolvedName === 'put_live_files' ? await notes.stopToRead(db, args).catch(() => null) : null
+      if (stop) return rpcResult(id, withOldFormNote({ content: [{ type: 'text' as const, text: JSON.stringify(stop) }], isError: true }, old, serverVersion()))
       const result = await callTool(name, args, who)
+      if (notes && !result.isError) await addNotes(result, (answer) => notes.carry(db, resolvedName, args, answer))
       return rpcResult(id, withOldFormNote({
         content: result.content,
         isError: result.isError,

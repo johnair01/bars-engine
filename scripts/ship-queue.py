@@ -165,18 +165,25 @@ def primary_goal(coverage):
     return ranked[0]
 
 
-def blocker(pull, goal_of):
-    """Why this pull request does not count, or None when it does."""
+def blockers(pull, goal_of):
+    """Every reason this pull request does not count, so fixing one never uncovers the next (#1732, 2027-01-01)."""
+    why = []
     if pull['draft']:
-        return 'draft'
-    if pull['mergeable_state'] != 'clean':
-        return f"not mergeable ({pull['mergeable_state']})"
+        why.append('draft')
     tickets = TICKET.findall(pull.get('body') or '')
     if not tickets:
-        return 'names no ticket'
-    if not any(goal_of(t) for t in tickets):
-        return 'its ticket serves no goal'
-    return None
+        why.append('names no ticket')
+    elif not any(goal_of(t) for t in tickets):
+        why.append('its ticket serves no goal')
+    # Last, because judge() reads the end of the line to tell a pull request that waits on GitHub from a dead one.
+    if pull['mergeable_state'] != 'clean':
+        why.append(f"not mergeable ({pull['mergeable_state']})")
+    return why
+
+
+def blocker(pull, goal_of):
+    """Why this pull request does not count, or None when it does."""
+    return '; '.join(blockers(pull, goal_of)) or None
 
 
 def labelled_hours(number, now):

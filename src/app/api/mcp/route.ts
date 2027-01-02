@@ -10,6 +10,8 @@ import { getOrCreateAgentPlayer } from '@/lib/mcp/agent-player'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
+// A character walks to a bed at the Homestead's own pace before planting, which takes up to a minute.
+export const maxDuration = 120
 
 /**
  * @route POST /api/mcp

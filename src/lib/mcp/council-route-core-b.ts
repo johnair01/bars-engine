@@ -52,7 +52,7 @@ import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { amendTicket, correctionsOf } from '@/lib/work/amend'
-import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
+import { contractGaps, contractOf, ticketLine } from '@/lib/work/contract'
 import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp, chatVia } from '@/lib/board/author'
 import { workLaneGrant } from '@/lib/work/chatgpt-lane'
@@ -512,6 +512,16 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     ...(parsed.record.simulated ? { simulated: SIMULATED_OPEN_UP } : {}) }
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
   const source = authorStamp(who, byOf(args))
+  // Seed craft is part of Open Up, and the seed is placed before the move is written, so a move never reads as done while
+  // its seed has nowhere to go. It goes to the worker whose claim signed the move, and a full satchel rests it in the
+  // campaign seed library (placeOpenUpSeed in src/lib/between/farm-world.ts). Placing it twice changes nothing.
+  let seed: Record<string, unknown> | undefined
+  if (built.move === 'openUp' && built.bar && barOwnerId) {
+    const worker = agentScope?.actorPlayerId ?? (signature ? await agentPlayerIdOf(store, args.agent) : null)
+    const campaign = parsed.record.plot?.campaign ?? null
+    try { seed = await openUpSeed(store, { worker, owner: barOwnerId, bar: built.bar, label: barTitle, campaign, ticket: built.ticket, source }) }
+    catch (e) { return bad(`log_move refused, nothing written: the Open Up's seed has no place: ${e instanceof Error ? e.message : String(e)}`) }
+  }
   const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
   const result = await sessionWrite(store, writes, false, undefined, undefined, source)
   const edgeErrors: string[] = await edgesAfterWrite(store, writes, result.written, source).catch((): string[] => [])
@@ -525,12 +535,6 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   if (head && !result.refused.length) {
     try { await markMoveLogged(store, built.ticket, built.move) }
     catch (e) { edgeErrors.push(`the move is logged, but the ticket was not marked as worked: ${e instanceof Error ? e.message : String(e)}`) }
-  }
-  // Seed craft is part of Open Up: the settled move leaves its seed in the BAR owner's satchel, one per BAR.
-  let seed: Record<string, unknown> | undefined
-  if (head && !result.refused.length && built.move === 'openUp' && built.bar && barOwnerId) {
-    try { seed = await openUpSeed(barOwnerId, built.bar, barTitle) }
-    catch (e) { edgeErrors.push(`the Open Up is logged, but its seed is not in the satchel: ${e instanceof Error ? e.message : String(e)}`) }
   }
   let fruitSource: string | undefined
   if (carriedSeedPick && commonsOwner && built.bar) {
@@ -609,7 +613,7 @@ export async function readTicket(args: Record<string, unknown>, who: Principal):
   const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
   return ok({ board: 'council', corrections: correctionsOf(t.basis), ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
     claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
-    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links })
+    basis: t.basis }, contract, lacks: contractGaps(contract), line: ticketLine(t, contract), links })
 }
 
 export async function claudeContextTool(args: Record<string, unknown>, who: unknown): Promise<ToolResult> {
@@ -636,7 +640,7 @@ export async function ticketCheck(args: Record<string, unknown>, who: Principal)
   }
   const contract = contractOf(t.basis, t.brief)
   return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes },
-    contract, lacks: contractGaps(contract), line: contractLine(contract) })
+    contract, lacks: contractGaps(contract), line: ticketLine(t, contract) })
 }
 
 export async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -656,16 +660,73 @@ export async function amendTool(args: Record<string, unknown>, who: Principal): 
     contract: r.contract, lacks: r.lacks, line: r.line, amendments: r.amendments })
 }
 
-/** Put an Open Up's seed in its owner's satchel and say where it sits. One seed per BAR; a planted BAR gets no second seed. */
-export async function openUpSeed(ownerPlayerId: string, barId: string, title: string): Promise<Record<string, unknown>> {
+/** The player a named worker plays as, from its name: the same lookup signatureByName makes (src/lib/work/worker.ts). */
+async function agentPlayerIdOf(store: typeof db, agent: unknown): Promise<string | null> {
+  if (typeof agent !== 'string' || !agent.trim()) return null
+  const { normalizeAgentName } = await import('@/lib/mcp/agent-name')
+  const p = await store.player.findUnique({ where: { contactType_contactValue: { contactType: 'agent', contactValue: normalizeAgentName(agent) } }, select: { id: true } })
+  return p?.id ?? null
+}
+
+/**
+ * Put an Open Up's seed where the ladder says and say where it sits: the signing worker's satchel, or, when that is full,
+ * the campaign seed library (record seed-library-<BAR>), naming any seed of the same campaign to braid it with.
+ */
+export async function openUpSeed(store: typeof db, input: { worker: string | null; owner: string; bar: string; label: string; campaign: string | null; ticket: string; source: string }): Promise<Record<string, unknown>> {
   const { ensureHome } = await import('@/lib/between/store')
-  const { stowSeedAct } = await import('@/lib/between/farm-world-store')
-  const { home } = await ensureHome(ownerPlayerId)
-  if (!home) throw new Error(`no homeroom for player ${ownerPlayerId}`)
-  const s = await stowSeedAct(fn => db.$transaction(tx => fn(tx)), home.id, ownerPlayerId,
-    { captureId: barId, label: title.trim() || 'Open Up seed' }, new Date().toISOString())
-  if (!s.ok) throw new Error(s.why)
-  return { bar: barId, owner: ownerPlayerId, where: s.where, added: s.changed, ...(s.seed ? { id: s.seed.id, label: s.seed.label } : {}), ...(s.where === 'plot' ? { slot: s.slot } : {}) }
+  const { loadSeeds } = await import('@/lib/between/farm-world-store')
+  const { grantSeed } = await import('@/lib/between/homestead-satchel')
+  const { placeOpenUpSeed } = await import('@/lib/between/farm-world')
+  const label = input.label.trim() || 'Open Up seed'
+  const homeOf = async (player: string) => {
+    const { home } = await ensureHome(player)
+    if (!home) throw new Error(`no homeroom for player ${player}`)
+    return home.id
+  }
+  const placed = await placeOpenUpSeed({
+    stow: async owner => grantSeed(fn => db.$transaction(tx => fn(tx)), await homeOf(owner), owner, { captureId: input.bar, label }, new Date().toISOString()),
+    held: async owner => loadSeeds(db, await homeOf(owner), owner),
+    // Kin: a held seed whose Open Up tilled the same campaign (plot.campaign on its move record).
+    kinOf: async (captureIds, campaign) => (await store.$queryRaw<{ bar: string }[]>`
+      SELECT DISTINCT data->'provenance'->>'bar' AS bar FROM board_saves
+      WHERE board = 'council' AND collection = 'records' AND doc_id LIKE 'move-%-openup-%'
+        AND data->'provenance'->>'bar' = ANY(${captureIds})
+        AND data->'provenance'->'record'->'plot'->>'campaign' = ${campaign}`).map(r => r.bar).filter(Boolean),
+    rest: async entry => {
+      const docId = `seed-library-${entry.bar}`
+      const body = [`# Resting seed: ${label}`, '',
+        `The Open Up on ticket ${entry.ticket} made this seed from BAR ${entry.bar}. The satchel of ${entry.owner} was full, so it rests here`,
+        `in the campaign seed library${entry.campaign ? ` for ${entry.campaign}` : ''}.`, '',
+        `A worker in the campaign draws it with farm_world_change kind seed, captureId ${entry.bar}, into its own satchel.`,
+        entry.kin.length ? `Kin in the full satchel, to braid with: ${entry.kin.map(k => `seed-${k}`).join(', ')}.` : ''].join('\n').trim() + '\n'
+      const r = await sessionWrite(store, [{ collection: 'records', docId, mode: 'set', data: {
+        kind: 'research', status: 'resting', title: `Resting seed: ${label}`, path: `council/seed-library/${docId}.md`, body,
+        tags: ['seed', 'seed library', 'resting'],
+        links: [{ to: `bar:${entry.bar}`, kind: 'cites' }, { to: `ticket:${entry.ticket}`, kind: 'cites' },
+          ...(entry.campaign && /^(ticket|record|goal|bar):/.test(entry.campaign) ? [{ to: entry.campaign, kind: 'serves' }] : [])],
+        provenance: { source: 'log_move seed ladder', bar: entry.bar, ticket: entry.ticket, owner: entry.owner, campaign: entry.campaign, kin: entry.kin, restedAt: new Date().toISOString() },
+      } }], false, undefined, undefined, input.source)
+      if (r.refused.length) throw new Error(`the seed library refused the seed: ${JSON.stringify(r.refused[0])}`)
+      return docId
+    },
+  }, { worker: input.worker, owner: input.owner, bar: input.bar, label, campaign: input.campaign, ticket: input.ticket })
+  return { bar: input.bar, ...placed, ...(placed.where === 'satchel' || placed.where === 'plot' ? { id: placed.seedId, label } : {}) }
+}
+
+/** True when the call carries a live work claim whose named worker plays as this player. */
+async function workerPlaysAs(args: Record<string, unknown>, who: Principal, playerId: string): Promise<boolean> {
+  const ws = args.workSession as { sessionKey?: unknown; claimId?: unknown; fencingToken?: unknown } | undefined
+  const ticket = typeof args.ticket === 'string' ? args.ticket.trim().replace(/^ticket:/, '') : ''
+  if (!ws || typeof ws.sessionKey !== 'string' || typeof ws.claimId !== 'string' || typeof ws.fencingToken !== 'number' || !ticket) return false
+  const { resolveNamedWorkActor } = await import('@/lib/work/loop')
+  const r = await resolveNamedWorkActor(db, { sessionKey: ws.sessionKey, claimId: ws.claimId, fencingToken: ws.fencingToken, ticket, who: who as never })
+  return r.ok && r.actorPlayerId === playerId
+}
+
+/** True when the Board owner's admin grant acts for a character or a test player, who live in the game. */
+async function adminActsAs(who: Principal, playerId: string): Promise<boolean> {
+  const { ownerActsAs } = await import('@/lib/mcp/test-player-checkout')
+  return ownerActsAs(who, playerId, id => db.player.findUnique({ where: { id }, select: { creatorType: true, contactType: true, contactValue: true } }))
 }
 
 export async function farmWorldTool(name: string, args: Record<string, unknown>, who?: Principal): Promise<ToolResult> {
@@ -679,24 +740,30 @@ export async function farmWorldTool(name: string, args: Record<string, unknown>,
   const now = new Date().toISOString()
   const lane = typeof args.lane === 'string' ? args.lane : 'agent'
   if (name === 'farm_world_change') {
-    // Planting is the player's own act: only that player's own sign-in may plant from their satchel through the board.
+    // A real person plants only by their own sign-in. Characters and test players live in the game, so the owner's admin grant acts as them.
     if (args.kind === 'plant') {
-      if (!who || who.via !== 'oauth' || who.playerId !== playerId) return bad('farm_world_change: only the player, signed in as themselves, plants from their own satchel')
-      const seedId = typeof args.seedId === 'string' ? args.seedId : ''
-      if (!seedId || !Number.isInteger(args.slot)) return bad('farm_world_change: plant needs seedId and slot')
-      const { plantSatchelSeed } = await import('@/lib/between/farm-world-store')
-      const p = await plantSatchelSeed(fn => db.$transaction(tx => fn(tx)), home.id, playerId, seedId, args.slot as number, now, now.slice(0, 10))
+      // A named worker's live claim is its own sign-in for its own satchel, so it plants there as the player would.
+      if (!who || who.via !== 'oauth' || (who.playerId !== playerId && !(await workerPlaysAs(args, who, playerId)) && !(await adminActsAs(who, playerId))))
+        return bad('farm_world_change: a real player plants from their own satchel, signed in as themselves. A character or test player also plants through its live work claim (workSession and ticket) or the admin account')
+      const seedId = typeof args.seedId === 'string' ? args.seedId.trim() : ''
+      if (!seedId || (args.slot !== undefined && !Number.isInteger(args.slot))) return bad('farm_world_change: plant needs seedId, and slot is a bed number or left out for the nearest free bed')
+      const { seedBarIds } = await import('@/lib/between/homestead-satchel')
+      const { walkAndPlant } = await import('@/lib/homestead/walk-and-plant')
+      const held = await db.customBar.findFirst({ where: { id: { in: seedBarIds(playerId, seedId) }, creatorId: playerId }, select: { id: true } })
+      if (!held) return bad('That seed is not in this player\'s Homestead satchel. Send it with kind seed first.')
+      const p = await walkAndPlant(db, playerId, held.id, args.slot as number | undefined)
       if (!p.ok) return bad(p.why)
-      return ok({ tier: 'data', applied: true, where: 'plot', slot: p.slot, bar: p.barId, plantedAt: p.plantedAt, note: 'The seed left the satchel and is planted in that plot.' })
+      return ok({ tier: 'data', applied: p.changed, where: 'plot', slot: p.slot, bar: held.id, steps: p.steps,
+        note: p.changed ? 'They walked to the bed in their Homestead and planted it.' : 'It is already growing in that bed.' })
     }
     // A seed goes straight in the satchel; no parcel is sent (Wendell, 2026-12-30: "These seeds would go in satchels").
     if (args.kind === 'seed' || args.kind === 'sign') {
-      const { stowSeedAct } = await import('@/lib/between/farm-world-store')
-      const s = await stowSeedAct(fn => db.$transaction(tx => fn(tx)), home.id, playerId, { captureId: args.captureId, label: args.text }, now)
+      const { grantSeed } = await import('@/lib/between/homestead-satchel')
+      const s = await grantSeed(fn => db.$transaction(tx => fn(tx)), home.id, playerId, { captureId: args.captureId, label: args.text }, now)
       if (!s.ok) return bad(s.why)
       return ok({ tier: 'data', applied: s.changed, where: s.where, ...(s.seed ? { seed: s.seed } : {}), ...(s.where === 'plot' ? { slot: s.slot } : {}),
         note: s.where === 'plot' ? 'That BAR is already planted on the farm; no second seed was made.'
-          : s.changed ? 'The seed is in the player\'s satchel at the next load. They carry it to a plot and plant it.'
+          : s.changed ? 'The seed is in the player\'s Homestead satchel. They carry it to a bed and plant it.'
           : 'That seed is already in the satchel; nothing was added.' })
     }
     const r = await agentChange(db, home.id, playerId, args, now)

@@ -88,4 +88,59 @@ describe('sending a file with an upload slip', () => {
     expect(typed.isError).toBe(true)
     expect(sentUp.body).toEqual(typed.body)
   })
+
+  it('hands an old chat its slip from the put tools, with no open_upload', async () => {
+    for (const [tool, extra, done] of [['put_kit_files', {}, 'kept'], ['put_live_files', { ticket: 't1' }, 'published']] as const) {
+      const bytes = new Uint8Array(glb); bytes[0] = tool.length
+      const put = { ...extra, files: [{ path: 'g/body.glb', sha: sha(bytes), size: bytes.length }, { path: 'g/copy.glb', sha: sha(bytes), size: bytes.length },
+        { path: 'g/note.txt', text: 'Six bodies' }] }
+      const first = await call(tool, put)
+      expect(first.isError).toBe(true)
+      expect(first.body).toMatchObject({ needsUpload: ['g/body.glb', 'g/copy.glb'], header: 'x-upload-slip' })
+      expect(first.body.slips).toHaveLength(1)
+      expect([...files.keys()].filter((k) => k.includes('manifest') && tool === 'put_kit_files')).toEqual([]) // nothing half published
+      expect((await send(first.body.slips[0].slip, bytes)).status).toBe(200)
+      expect((await call(tool, put)).body[done]).toHaveLength(3)
+    }
+  })
+
+  it('says to add size when it is missing, and refuses one over the limit', async () => {
+    expect((await call('put_kit_files', { files: [{ path: 'g/b.glb', sha: sha(glb) }] })).body.error).toMatch(/Send this call again with size/)
+    expect((await call('put_kit_files', { files: [{ path: 'g/b.glb', sha: sha(glb), size: 4e6 }] })).body.error).toMatch(/over the 3145728-byte limit/)
+  })
+
+  describe('a page that loads a file by its exact sha', () => {
+    const v = (n: number) => { const b = new Uint8Array(300).fill(n); return { base64: Buffer.from(b).toString('base64'), sha: sha(b) } }
+    const page = (s: string) => `<script>const assets=[["../bodies/b.glb","${s}"]]</script>`
+    const put = (ticket: string, ...f: Record<string, unknown>[]) => call('put_live_files', { ticket, files: f })
+    const liveSha = async (path: string) => JSON.parse(new TextDecoder().decode(files.get('live/manifest.json')!)).files[path].sha
+
+    it('refuses the file alone and takes the two together', async () => {
+      await put('t1', { path: 'bodies/b.glb', base64: v(1).base64 }, { path: 'room/index.html', text: page(v(1).sha) })
+      const alone = await put('t1', { path: 'bodies/b.glb', base64: v(2).base64 })
+      expect(alone.isError).toBe(true)
+      expect(alone.body.error).toContain('room/index.html loads bodies/b.glb')
+      expect(alone.body.error).toContain(v(2).sha)
+      expect(await liveSha('bodies/b.glb')).toBe(v(1).sha)
+      const stillOld = await put('t1', { path: 'bodies/b.glb', base64: v(2).base64 }, { path: 'room/index.html', text: `${page(v(1).sha)}<!-- -->` })
+      expect(stillOld.isError).toBe(true)
+      expect((await put('t1', { path: 'bodies/b.glb', base64: v(2).base64 }, { path: 'room/index.html', text: page(v(2).sha) })).body.published).toHaveLength(2)
+    })
+
+    it('reads a page published before shas were kept, when it shares the ticket', async () => {
+      await put('t1', { path: 'bodies/b.glb', base64: v(1).base64 }, { path: 'room/index.html', text: page(v(1).sha) })
+      const m = JSON.parse(new TextDecoder().decode(files.get('live/manifest.json')!))
+      delete m.files['room/index.html'].pins
+      files.set('live/manifest.json', new TextEncoder().encode(JSON.stringify(m)))
+      expect((await put('t1', { path: 'bodies/b.glb', base64: v(2).base64 })).body.error).toContain('room/index.html')
+    })
+
+    it('leaves a first publish, the same bytes, and a page that pins nothing alone, and keeps pins out of the list', async () => {
+      expect((await put('t1', { path: 'bodies/b.glb', base64: v(1).base64 }, { path: 'room/index.html', text: '<p>A room</p>' })).isError).toBeFalsy()
+      expect((await put('t1', { path: 'bodies/b.glb', base64: v(1).base64 })).isError).toBeFalsy()
+      expect((await put('t1', { path: 'bodies/b.glb', base64: v(2).base64 })).isError).toBeFalsy()
+      await put('t1', { path: 'room/index.html', text: page(v(2).sha) })
+      expect(JSON.stringify((await call('list_live_files', { game: 'room' })).body)).not.toContain('pins')
+    })
+  })
 })

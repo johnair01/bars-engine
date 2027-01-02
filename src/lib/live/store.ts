@@ -17,7 +17,8 @@ import { NO_CARD_SHIM } from './no-card'
 import { createHash } from 'node:crypto'
 import { backend } from '@/lib/board/content-store'
 
-export type LiveEntry = { sha: string; type: string; size: number; at: string; by?: string; ticket?: string }
+/** `pins`: the sha256 values a live page's text holds, so a file it loads by sha is not replaced without it (pins.ts). */
+export type LiveEntry = { sha: string; type: string; size: number; at: string; by?: string; ticket?: string; pins?: string[] }
 export type LiveManifest = { at: string; files: Record<string, LiveEntry>; history: Record<string, LiveEntry[]> }
 
 const HISTORY = 10
@@ -84,6 +85,8 @@ export const kitPathError = (path: string) => pathError(KIT, path)
 export const typeExt = (path: string): string | null => LIVE_TYPES[extOf(path)] ?? null
 export const isText = (path: string) => TEXT_EXT.has(extOf(path))
 export const isKitText = (path: string) => KIT_TEXT_EXT.has(extOf(path))
+/** The sha256 values written in a page's text, each once. */
+export const pagePins = (text: string): string[] => [...new Set(text.match(/\b[0-9a-f]{64}\b/g) ?? [])].slice(0, 200)
 export const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 
 function store() {
@@ -138,7 +141,8 @@ async function putFile(shelf: Shelf, path: string, bytes: Uint8Array, by?: strin
   const prev = m.files[path] ?? null
   if (prev?.sha === sha) return { path, sha, size: bytes.length, previous: sha, same: true }
   await store().write('sha/' + sha, bytes, type)
-  await writeManifest(shelf, point(m, path, { sha, type, size: bytes.length, at: new Date().toISOString(), ...(by ? { by } : {}), ...(ticket ? { ticket } : {}) }))
+  const pins = shelf === LIVE && /^(html|m?js)$/.test(extOf(path)) ? { pins: pagePins(new TextDecoder().decode(bytes)) } : {}
+  await writeManifest(shelf, point(m, path, { sha, type, size: bytes.length, at: new Date().toISOString(), ...(by ? { by } : {}), ...(ticket ? { ticket } : {}), ...pins }))
   return { path, sha, size: bytes.length, previous: prev?.sha ?? null, same: false }
 }
 
@@ -189,7 +193,9 @@ async function listFiles(shelf: Shelf, game?: string): Promise<{ games: string[]
   const m = await shelfManifest(shelf, true)
   const pick = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([p]) => !game || p.startsWith(game + '/')))
   const games = [...new Set(Object.keys(m.files).map(p => p.split('/')[0]))].sort()
-  return { games, files: pick(m.files), history: pick(m.history) }
+  const bare = ({ pins: _pins, ...e }: LiveEntry): LiveEntry => e
+  const each = <A, B>(o: Record<string, A>, f: (a: A) => B) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]))
+  return { games, files: each(pick(m.files), bare), history: each(pick(m.history), h => h.map(bare)) }
 }
 
 export const putLiveFile = async (path: string, bytes: Uint8Array, by?: string, ticket?: string): Promise<PutResult> =>
