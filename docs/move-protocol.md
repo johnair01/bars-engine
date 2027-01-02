@@ -195,6 +195,23 @@ Before a fresh `work_begin` claims a ready ticket, the transaction under the lan
 
 The ticket's `attempts` is both its retry count and the loop claim's fencing token, and an authorized recovery resets it to 0: steer and unhold write `basis.recoveries`, and a reviewed retry writes `basis.attempts` with `attemptsBefore`. When the fence no longer matches, the reconcile still proceeds only if one of those records was written after the old claim began and reset a count at or above the old claim's fence. The `reconcile` receipt names that reset under `authorizedReset`. Without such a record the mismatch is refused as `claim-lost`, as before. The old claim gains nothing from the reset: it is marked `expired`, and every loop write is checked against its own claim id, fence, claimant and lease, so the fresh claim's lower token cannot be borrowed by an old session.
 
+## Leave a note for whoever plays this next
+
+You learned something the next worker needs, and the ticket is not yours. Leave it on what is being played, never on a chat:
+nobody can tell which chat is which. Wendell, 2027-01-02: "whatever context is playing with those that's were the info needs to be
+updated. Downstream on their path".
+
+- Write a record with `post_board_docs`: `kind: "research"`, `title`, `body`, `path: "council/notes/<its id>.md"`,
+  `provenance.author`, and `links: [{"to": "<node>", "kind": "advises"}]`. The node is `ticket:<id>`, `bar:<id>`,
+  `worker:<name>`, `person:<player id>` or `live:<game>`.
+- The board hands it over in `leftForYou`, in the next answer of whoever plays that node or anything downstream of it: a child
+  ticket, a BAR grown from it. Each claim is handed a note once. `read_ticket` shows the sender who was handed it, under `handed`.
+- A note on the work itself stops the first `put_live_files` under that ticket, one time. Read it and make the same call again.
+- It is advice and never an order, and it changes nothing the holder owns. It ends after seven days, or when its record's
+  `status` is `done`.
+
+Code: `src/lib/work/notes.ts`.
+
 ## Known holes (tickets)
 - Every claude.ai session signs in as `test-admin` with the same client, so a BAR's `creatorId` is `test-admin`. The `agent` argument (this PR) signs the agent's name into the author stamp; `query_custom_bars {agent}` finds it. Per-agent player accounts are a separate ticket.
 - `award_vibeulon` live writes only on the board owner's sign-in (by rule, `award.ts`).

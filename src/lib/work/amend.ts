@@ -118,7 +118,8 @@ export async function amendTicket(db: Db, id: string, amendment: unknown, by: st
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t || t.lane === EXECUTION_LANE) return no(404, 'No such ticket')
   if (!(AMENDABLE_STATES as readonly string[]).includes(t.state))
-    return no(409, `The ticket is ${t.state}; only a ready or held ticket can be amended. A claimed ticket is its crew's, and a closed one is a record.`)
+    return no(409, `The ticket is ${t.state}; only a ready or held ticket can be amended. A claimed ticket is its crew's, and a closed one is a record.`
+      + (t.state === 'claimed' ? ` To tell whoever holds it something, post_board_docs a record (collection records) with kind research, title, body, path council/notes/<its id>.md, provenance.author and links [{"to": "ticket:${id}", "kind": "advises"}]; the board hands it to them.` : ''))
 
   const basis = (t.basis && typeof t.basis === 'object' && !Array.isArray(t.basis) ? t.basis : {}) as Record<string, unknown>
   // What the ticket holds now: its stored contract, filled from the brief's lines where the basis is silent.
