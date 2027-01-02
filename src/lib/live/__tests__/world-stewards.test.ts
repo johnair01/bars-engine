@@ -65,6 +65,7 @@ const call = async (bearer: string, name: string, args: Record<string, unknown>)
 }
 
 beforeEach(() => {
+  process.env.PLAYER_SESSION_SECRET ||= 'test-only-session-secret-for-save-keys'
   process.env.BARS_PUBLIC_URL = ORIGIN
   process.env.COUNCIL_MENU_TOKEN = KEY
   delete process.env.MCP_OAUTH_SECRET
