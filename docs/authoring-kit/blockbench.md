@@ -13,8 +13,8 @@ The Directed spec targets Three.js ^0.129.0; bars-engine carries three 0.160.0, 
   names) and animation clip names.
 - `src/lib/mcp/blockbench-tools.ts`: two Council MCP tools, `blockbench_check` (read only) and
   `blockbench_register`.
-- `src/app/api/mcp/route.ts`: adds `BLOCKBENCH_TOOLS` to the tool list beside the Asset Foundry tools and dispatches
-  both names to `callBlockbenchTool` with the caller's author stamp (`authorStamp(who, byOf(args))`), so each
+- `src/lib/mcp/council-tools-base.ts` adds `BLOCKBENCH_TOOLS` to the tool list beside the Asset Foundry tools, and
+  `src/lib/mcp/council-route-api.ts` dispatches both names to `callBlockbenchTool` with the caller's author stamp (`authorStamp(who, byOf(args))`), so each
   registered revision records the real author. `src/lib/mcp-oauth/index.ts` puts `blockbench_check` on the read-only
   allowlist.
 - `src/lib/live/store.ts`: accepts `.bbmodel` as a live text type (`application/json`), so a Blockbench source can be
@@ -97,7 +97,7 @@ it to the live store through the plugin.
   this stage reuses the registry and does not change its kinds or schema.
 - Existing GLB findings from the 2026-12-15 validation (39 files with primitives missing `TEXCOORD_0`; the two
   rig-only tea-drink files) are reported by the check, not repaired here.
-- The two tools are registered directly in `src/app/api/mcp/route.ts` beside the Asset Foundry tools and use no
+- The two tools are listed in `src/lib/mcp/council-tools-base.ts` and dispatched in `src/lib/mcp/council-route-api.ts` beside the Asset Foundry tools and use no
   `foundry_file_` prefix. Each `registerAsset` call receives the caller's author stamp as its `by` value; the optional
   `by` argument is signed and rides inside that stamp as a label.
 - No `.bbmodel` source is committed beside existing GLBs yet; the plugin and `blockbench_register` carry both files

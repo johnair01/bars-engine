@@ -22,25 +22,18 @@ const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : unde
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined)
 
 export const BLOCKBENCH_TOOLS = [
-  { name: 'blockbench_check', title: 'Check a Blockbench source and GLB export',
-    description: 'Read a live `.bbmodel` source and/or `.glb` export and report the Authoring Kit checks: UVs (TEXCOORD_0 on every mesh primitive), pivots (Blockbench groups and node transforms) and animation clip names (source clips against GLB clips). Read only; give one path or both. Errors are findings that block blockbench_register; warnings are recorded in qualification.',
+  { name: 'blockbench_check', title: 'Check a Blockbench export',
+    description: 'Read only. Check a live .bbmodel and/or .glb: UVs, pivots, clip names. Errors block blockbench_register.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {
-      bbmodel_path: { type: 'string', description: 'Live path `/live/<game>/<file>.bbmodel`.' },
-      glb_path: { type: 'string', description: 'Live path `/live/<game>/<file>.glb`.' } } },
+      bbmodel_path: { type: 'string' }, glb_path: { type: 'string' } } },
     annotations: { readOnlyHint: true, openWorldHint: false } },
-  { name: 'blockbench_register', title: 'Register a Blockbench source, GLB export and clips',
-    description: 'Check a `.bbmodel` and `.glb` pair already published with put_live_files, then register three foundry assets in one call: the `.glb` (kind, default `glb`), the `.bbmodel` source (`data`, id `<id>-source`) and, when the GLB has clips, an `animation` asset (`<id>-clips`) whose spec pins the `.glb` ref and lists the clip names. Refuses invalid pairs and clip mismatches. Publish `.bbmodel` as text and `.glb` as base64 with put_live_files first.',
+  { name: 'blockbench_register', title: 'Register a Blockbench export',
+    description: 'Check a live .bbmodel and .glb pair, then register the GLB, its source (<id>-source) and its clips (<id>-clips) as Foundry assets.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {
-      id: { type: 'string', description: 'Asset id for the GLB; the source and clip assets add `-source` and `-clips`.' },
-      label: { type: 'string' },
-      kind: { type: 'string', enum: ['glb', 'character', 'object', 'architecture', 'building', 'vegetation', 'spirit'], description: 'Foundry kind of the GLB asset (default `glb`).' },
-      bbmodel_path: { type: 'string', description: 'Live path `/live/<game>/<file>.bbmodel`.' },
-      glb_path: { type: 'string', description: 'Live path `/live/<game>/<file>.glb`.' },
-      tool_version: { type: 'string', description: 'Blockbench version used to export, e.g. `5.2.4`.' },
-      tags: { type: 'array', items: { type: 'string' } },
-      note: { type: 'string' },
-      provenance: { type: 'object' },
-      by: { type: 'string' } },
+      id: { type: 'string' }, label: { type: 'string' },
+      kind: { type: 'string', enum: ['glb', 'character', 'object', 'architecture', 'building', 'vegetation', 'spirit'] },
+      bbmodel_path: { type: 'string' }, glb_path: { type: 'string' }, tool_version: { type: 'string' },
+      tags: { type: 'array', items: { type: 'string' } }, note: { type: 'string' }, provenance: { type: 'object' }, by: { type: 'string' } },
       required: ['id', 'label', 'bbmodel_path', 'glb_path'] },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
 ] as const
