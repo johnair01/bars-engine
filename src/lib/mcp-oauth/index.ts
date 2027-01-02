@@ -70,14 +70,14 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'whoami', 'resolve_reference', 'show_look', 'deal_deck', 'decision_queue', 'get_bar_cultivation_contract', 'list_applicable_bar_moves', 'get_cultivation_fixture', 'list_sprite_parts',
   'read_sprite_part', 'compose_sprite', 'ticket_check', 'inheritance_check', 'read_ticket', 'graph_neighbors', 'graph_subgraph', 'bar_alignment', 'frontier', 'whats_next', 'bar_charge_dry_run',
   'look_record_dry_run', 'extract_aesthetic_bar',
-  'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'ledger_visitor_view',
+  'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'blockbench_check', 'ledger_visitor_view',
   'lane_availability', 'chatgpt_context', 'claude_team_context', 'gemini_context', 'practice_check',
   'ledger_catalog', 'ledger_state',
   'query_custom_bars',
   'play_read',
   'list_bars', 'search_bars', 'get_bar',
   'next_move', 'loop_status', 'loop_velocity', 'oracle_route',
-  'orientation_status',
+  'orientation_status', 'computer_status',
 ]
 /**
  * Tools a `newcomer` token may call: deny by default, and none of the board's read tools until orientation unlocks them.
@@ -86,7 +86,13 @@ export const READ_ONLY_TOOLS: readonly string[] = [
  * a newcomer has no ticket of their own yet. log_move can come back with NPG-6, held to the newcomer's own orientation ticket.
  * orientation_status reads the newcomer's own steps and orientation_walk records their own walk (src/lib/orientation/checks.ts).
  */
-export const NEWCOMER_TOOLS: readonly string[] = ['whoami', 'create_custom_bar', 'orientation_status', 'orientation_walk']
+export const NEWCOMER_TOOLS: readonly string[] = ['whoami', 'create_custom_bar', 'orientation_status', 'orientation_walk', 'computer_status']
+/**
+ * Tools the Commons computer opens to a newcomer whose orientation is finished (src/lib/computer/commons-computer.ts).
+ * Wendell, 2027-01-02: "Open the computer to all qualified characters and have a quest/campaign that qualifies
+ * characters to use it." The orientation is that quest; computer_status, open to every newcomer, says what is left.
+ */
+export const COMPUTER_TOOLS: readonly string[] = ['computer_status', 'mark_weed']
 /**
  * Tools a world steward may call besides their grant's own (Wendell, 2026-12-29: "she's the steward of this world and so
  * she should be able to plant and tend", by "adding to the live store"). They open only for a person named in a

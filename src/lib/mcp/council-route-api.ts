@@ -40,6 +40,7 @@ import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, PLAY_TOOL_NAMES, ROW_DATA,
 import { publishedTypesOf, serverVersion, toolsFor } from '@/lib/mcp/tool-catalog'
 import { readOldForm, withOldFormNote } from '@/lib/mcp/stale-args'
 import { callOrientationStatus, callOrientationWalk } from '@/lib/orientation/checks'
+import { callComputerStatus, callMarkWeed } from '@/lib/computer/commons-computer'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
 import { hexagramPool, type PoolDb } from '@/lib/oracle-bridge/pool'
@@ -99,6 +100,7 @@ import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@/lib/mcp/asset-foundry-tools'
+import { callBlockbenchTool } from '@/lib/mcp/blockbench-tools'
 import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
 import { LOOP_TOOLS, callLoopMcpTool } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS, callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
@@ -153,6 +155,7 @@ import {
   isMember,
   isNewcomerGrant,
   isWorldSteward,
+  newcomerComputerQualified,
   stewardWorldsOf,
   listPicturesTool,
   listResearchImages,
@@ -254,7 +257,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const result = await playAsTestPlayer(who, args, {
       newcomerOf: async (playerId) => {
         const stewardWorlds = await stewardWorldsFor(playerId)
-        return { via: 'oauth', playerId, clientId: 'test-player', scope: SCOPE_NEWCOMER, access: 'newcomer', ...(stewardWorlds.length ? { stewardWorlds } : {}) }
+        const computerQualified = await newcomerComputerQualified(playerId)
+        return { via: 'oauth', playerId, clientId: 'test-player', scope: SCOPE_NEWCOMER, access: 'newcomer', ...(stewardWorlds.length ? { stewardWorlds } : {}), ...(computerQualified ? { computerQualified } : {}) }
       },
       allowed: toolAllowedForWho,
       run: async (tool, toolArgs, as) => {
@@ -477,6 +481,11 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const { GAME_ID } = await import('@/lib/cultivation/chat/play')
     if (!GAME_ID.test(game)) return bad('game needs a name of lowercase letters, digits and dashes, up to 48, e.g. `dinner`')
     const play = await import('@/lib/cultivation/chat/store')
+    const { playerForPlay } = await import('@/lib/mcp/private-play-tools')
+    const { playsForCharacter } = await import('@/lib/mcp/council-route-core-b')
+    const player = await playerForPlay(name, who.playerId, args, id => playsForCharacter(args, who, id))
+    if (!player.ok) return bad(player.why)
+    const playerId = player.playerId
     const card = (a: Parameters<typeof playCardView>[0]): ToolResult => {
       const view = playCardView(a)
       return {
@@ -489,19 +498,19 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     if (name === 'play_read') {
       if (args.round !== undefined && (typeof args.round !== 'number' || !Number.isSafeInteger(args.round) || args.round < 1))
         return bad('round needs a positive integer native BAR round.')
-      const a = await play.playReadStored(db, who.playerId, game, typeof args.text === 'string' ? args.text : undefined,
+      const a = await play.playReadStored(db, playerId, game, typeof args.text === 'string' ? args.text : undefined,
         typeof args.round === 'number' ? args.round : undefined)
       return card(a)
     }
     if (name === 'play_record_reading') {
       if (typeof args.digest !== 'string' || (args.when !== 'before' && args.when !== 'after'))
         return bad('play_record_reading needs digest and when: before or after')
-      const a = await play.recordPlayReading(db, who.playerId, game, args.digest.trim(), args.when, args.reading)
+      const a = await play.recordPlayReading(db, playerId, game, args.digest.trim(), args.when, args.reading)
       return { content: [text(a)], isError: !!a.refused }
     }
     if (typeof args.say !== 'string') return bad('play_say needs say: the number of a move play_read offered')
     if (typeof args.digest !== 'string') return bad('play_say needs digest: the state the player saw, from play_read')
-    const a = await play.playSayStored(db, who.playerId, game, args.say, args.digest.trim(), {
+    const a = await play.playSayStored(db, playerId, game, args.say, args.digest.trim(), {
       by: authorStamp(who, byOf(args)),
       ...(typeof args.sourceSeedId === 'string' ? { sourceSeedId: args.sourceSeedId } : {}),
       ...(typeof args.goalId === 'string' && args.goalId.trim() ? { goalId: args.goalId.trim() } : {}),
@@ -540,6 +549,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return who.via === 'lane-token' ? bad('custom BAR tools are not open to a lane token') : (await callCustomBarMcpTool(name, args, who)) ?? bad(`unknown tool: ${name}`)
   if (name === 'list_assets' || name === 'resolve_asset' || name === 'register_asset' || name === 'instantiate_environment')
     return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
+  if (name === 'blockbench_check' || name === 'blockbench_register')
+    return (await callBlockbenchTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
   if (BAR_QUERY_TOOL_NAMES.includes(name)) {
     // A council key reads as the agent; an OAuth sign-in reads as that player, so a private BAR never crosses accounts.
     const viewer = who.via === 'oauth' ? { kind: 'player' as const, playerId: who.playerId } : { kind: 'agent' as const }
@@ -613,6 +624,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'remove_kit_file') return removeKitFileTool(args)
   if (name === 'orientation_status') return callOrientationStatus(args, who)
   if (name === 'orientation_walk') return callOrientationWalk(args, who)
+  if (name === 'computer_status') return callComputerStatus(args, who)
+  if (name === 'mark_weed') return callMarkWeed(args, who, {
+    write: async (doc, source) => sessionWriteGoverned(db, [doc], false, undefined, undefined, source),
+  })
   if (name === 'whoami') {
     return ok({
       board: 'council',
@@ -795,7 +810,7 @@ async function postRpc(req: NextRequest) {
           { jsonrpc: '2.0', id, error: { code: -32003, message: who.via === 'lane-token'
             ? `${name} is not open to a lane token; a lane token calls the work loop tools for its own lane and read tools only`
             : isNewcomerGrant(who)
-              ? `${name} is not open to a newcomer connection (scope ${SCOPE_NEWCOMER}); it reaches whoami and create_custom_bar, and reading the board opens after orientation`
+              ? `${name} is not open to a newcomer connection (scope ${SCOPE_NEWCOMER}); it reaches whoami, create_custom_bar and the orientation tools; finishing orientation opens the Commons computer (computer_status says what is left)`
             : isMember(who)
               ? `${name} is not open to your Council role`
               : `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },

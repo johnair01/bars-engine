@@ -1,4 +1,4 @@
-"""Typed runs of Integrate, Accelerate, Hero Block, the upstream adjustment and Implementation. No model calls.
+"""Typed runs of Integrate, Accelerate, Hero Block, the upstream adjustment, capacity intake and Implementation. No model calls.
 
 A run carries the five basic moves in order, so asking for either one always asks for the same set.
 Sources (council store records) are named on each type. Where a newer record supersedes one, update
@@ -491,6 +491,153 @@ class UpstreamAdjustmentRun(BaseModel):
         # What was built or posted is each line's locator, on the Show Up. A Grow Up is there only when a capacity grew.
         if not acted and not self.show_up.nothing_new:
             raise ValueError("with nothing new, the run says so")
+        return self
+
+
+# ── Capacity intake: the Skill Librarian takes in a request for a capacity the tree lacks ──────────────────────────────
+#
+# One request, the five moves, one verdict. The verdict is worked out from what the moves found, in a fixed order, and the
+# Show Up must name that verdict: a request with no case goes back, a build's excuse or a rank is declined, a copy folds
+# into the node it copies, a tool or procedure goes to the library under a line, and only a checked capacity that copies
+# nothing is admitted to the tree under 'unplaced'. Three matching cases go to the term pass instead, because a line only
+# comes from there (capacity-lines-trunk-and-emergence-ruling-001).
+
+TREE_LINES = ("emotional", "somatic", "interpretive", "epistemic", "relational", "integrity", "strategic", "creative",
+              "narrative_agency", "helping", "stewardship", "authorship", "collective", "systemic_participation",
+              "rest_refusal_release")
+Verdict = Literal["return", "decline", "fold", "library", "admit", "term-pass"]
+JUNK_TESTS = ("has-a-case", "checked-by-another", "not-a-build-excuse", "carries-no-rank", "not-a-tool-or-procedure")
+
+
+class IntakeCase(BaseModel):
+    """One time the capacity was missing or used: what happened, who did it, who checked it."""
+
+    model_config = STRICT
+    ref: str = Field(min_length=1, description="a record, move, ticket or file version that shows it")
+    happened: str = Field(min_length=1)
+    doer: str = Field(min_length=1)
+    checked_by: str | None = None
+
+
+class IntakeRequest(BaseModel):
+    model_config = STRICT
+    id: str = Field(min_length=1, description="the request's ticket or BAR")
+    capacity: str = Field(min_length=1, description="the capacity, in the asker's words")
+    asked_by: str = Field(min_length=1)
+    cases: tuple[IntakeCase, ...] = ()
+
+
+class IntakeWake(BaseModel):
+    """The request taken whole, and the tree and library read at a named version."""
+
+    model_config = STRICT
+    request: IntakeRequest
+    tree_sha: str = Field(min_length=8)
+    library_read: tuple[str, ...] = Field(min_length=1, description="the library records or kits read")
+    receipt: Receipt
+
+
+class IntakeMatch(BaseModel):
+    model_config = STRICT
+    node: str = Field(min_length=1)
+    where: Literal["line", "unplaced", "not-yet-placed", "library"]
+    fit: Literal["same", "near", "none"]
+    why: str = Field(min_length=1)
+
+
+class IntakeOpen(BaseModel):
+    """What the tree and the library already hold, searched before anything is proposed."""
+
+    model_config = STRICT
+    words: tuple[str, ...] = Field(min_length=1, description="the words searched")
+    matches: tuple[IntakeMatch, ...] = ()
+    receipt: Receipt
+
+
+class JunkTest(BaseModel):
+    model_config = STRICT
+    test: Literal["has-a-case", "checked-by-another", "not-a-build-excuse", "carries-no-rank", "not-a-tool-or-procedure"]
+    passed: bool
+    evidence: str = Field(min_length=1)
+
+
+class IntakeClean(BaseModel):
+    """The five tests that keep junk off the tree, each run once."""
+
+    model_config = STRICT
+    tests: tuple[JunkTest, ...]
+    receipt: Receipt
+
+    @model_validator(mode="after")
+    def _every_test_once(self) -> "IntakeClean":
+        if sorted(t.test for t in self.tests) != sorted(JUNK_TESTS):
+            raise ValueError("clean_up runs each of the five tests once: " + ", ".join(JUNK_TESTS))
+        return self
+
+    def passed(self, test: str) -> bool:
+        return next(t.passed for t in self.tests if t.test == test)
+
+
+class IntakeShow(BaseModel):
+    model_config = STRICT
+    verdict: Verdict
+    into: str | None = Field(default=None, description="fold: the node it copies; library: the line it goes under")
+    reason: str = Field(min_length=1, description="what the asker reads, in plain words")
+    receipt: Receipt
+
+
+class CapacityIntakeRun(BaseModel):
+    VERSION: ClassVar[int] = 1
+    SOURCES: ClassVar[tuple[str, ...]] = ("skill-library-librarian-request-game-contract-001",
+                                          "capacity-tree-clean-up-001", "tool-shed-lines-grain-ruling-001",
+                                          "capacity-lines-trunk-and-emergence-ruling-001",
+                                          "grow-up-needs-skill-tree-ruling-001",
+                                          "grow-up-needs-critical-mass-of-compost-ruling-001")
+
+    model_config = STRICT
+    wake_up: IntakeWake
+    open_up: IntakeOpen
+    clean_up: IntakeClean
+    grow_up: Grow | None = None
+    show_up: IntakeShow
+
+    @property
+    def verdict(self) -> Verdict:
+        """The verdict the moves add up to, in the fixed order."""
+        clean = self.clean_up
+        if not clean.passed("has-a-case"):
+            return "return"
+        if not (clean.passed("not-a-build-excuse") and clean.passed("carries-no-rank")):
+            return "decline"
+        if any(m.fit == "same" for m in self.open_up.matches):
+            return "fold"
+        if not clean.passed("not-a-tool-or-procedure"):
+            return "library"
+        if not clean.passed("checked-by-another"):
+            return "return"
+        return "term-pass" if len(self.wake_up.request.cases) >= 3 else "admit"
+
+    @model_validator(mode="after")
+    def _verdict_follows(self) -> "CapacityIntakeRun":
+        cases = self.wake_up.request.cases
+        clean = self.clean_up
+        if clean.passed("has-a-case") != bool(cases):
+            raise ValueError("has-a-case passes exactly when the request carries a case")
+        checked = any(c.checked_by and c.checked_by != c.doer for c in cases)
+        if clean.passed("checked-by-another") != checked:
+            raise ValueError("checked-by-another passes exactly when a case was checked by someone other than its doer")
+        same = [m.node for m in self.open_up.matches if m.fit == "same"]
+        if len(same) > 1:
+            raise ValueError("a request copies one node at most; two 'same' matches are two requests")
+        show = self.show_up
+        if show.verdict != self.verdict:
+            raise ValueError(f"show_up names '{show.verdict}' but the moves add up to '{self.verdict}'")
+        if show.verdict == "fold" and show.into != same[0]:
+            raise ValueError("a fold names the node it copies (into)")
+        if show.verdict == "library" and show.into not in TREE_LINES:
+            raise ValueError("a library verdict names the one line the practice goes under (into)")
+        if show.verdict in ("return", "decline", "admit", "term-pass") and show.into:
+            raise ValueError(f"'{show.verdict}' goes nowhere but the asker, the tree's unplaced list or the term pass")
         return self
 
 
