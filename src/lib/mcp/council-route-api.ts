@@ -106,7 +106,7 @@ import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as B
 import { workLoopGate } from '@/lib/mcp/work-gate'
 import { postFeedbackTool } from '@/lib/mcp/feedback-tools'
 import { MCP_CORS_HEADERS } from '@/lib/mcp/cors'
-import { checkoutTestPlayer, playAsTestPlayer, recheckoutTestPlayer, releaseTestPlayer } from '@/lib/mcp/test-player-checkout'
+import { checkoutTestPlayer, checkoutWorkerTool, playAsTestPlayer, recheckoutTestPlayer, releaseTestPlayer } from '@/lib/mcp/test-player-checkout'
 
 import {
   BOARD_DOC_COLLECTIONS,
@@ -230,6 +230,14 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
+  if (name === 'checkout_worker') {
+    const extra = Object.keys(args).filter((k) => k !== 'worker')
+    if (extra.length) return bad('checkout_worker takes only worker')
+    try {
+      const result = await checkoutWorkerTool(who, args)
+      return result.ok ? ok(result) : bad(result.error)
+    } catch { return bad('Worker checkout failed without issuing a playable link.') }
+  }
   if (name === 'checkout_test_player') {
     if (Object.keys(args).length) return bad('checkout_test_player takes no arguments')
     try {

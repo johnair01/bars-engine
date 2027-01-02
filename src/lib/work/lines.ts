@@ -46,7 +46,7 @@ export const PERSONS_OWN: readonly string[] = [
   // A newcomer's own walk through the orientation quest (src/lib/orientation/checks.ts).
   'orientation_walk',
   // Only the Board owner's OAuth grant can check out and release a disposable test player.
-  'checkout_test_player', 'recheckout_test_player', 'release_test_player', 'play_as_test_player',
+  'checkout_worker', 'checkout_test_player', 'recheckout_test_player', 'release_test_player', 'play_as_test_player',
 ]
 
 /** A lane's own way to claim and hand back a ticket. Only that lane sees them, and they are how it does its work. */

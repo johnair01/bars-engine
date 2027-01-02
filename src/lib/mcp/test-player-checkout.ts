@@ -4,6 +4,8 @@ import { boardOwnerId } from '@/lib/board/owner'
 import { WA_ADMIN_API_TOKEN, WA_ADMIN_API_URL } from '@/lib/wa/config'
 import { isTestAccountEmail } from '@/lib/wa/test-accounts'
 import { createDisposableTestPlayer, deleteDisposableTestPlayer, disposablePlayerId, reissueDisposableTestPlayer } from '@/lib/wa/test-account-checkout'
+import { namedTestAccount } from '@/lib/wa/test-accounts'
+import { boardWorkerStore, checkoutWorker, workerAccountEmail, type WorkerStore } from '@/lib/wa/worker-accounts'
 import type { ToolResult } from '@/lib/mcp/council-route-core-a'
 
 export const TEST_PLAYER_CHECKOUT_TOOL = {
@@ -33,18 +35,28 @@ export const TEST_PLAYER_RELEASE_TOOL = {
 export const TEST_PLAYER_PLAY_TOOL = {
   name: 'play_as_test_player',
   title: 'Call a board tool as a test player',
-  description: 'Owner OAuth only: call one board tool as a checked-out wa-test player, under the newcomer grant, with no browser.',
-  inputSchema: { type: 'object', properties: { email: { type: 'string' }, tool: { type: 'string' }, args: { type: 'object' } }, required: ['email', 'tool'], additionalProperties: false },
+  description: 'Owner OAuth only: call one board tool as a checked-out wa-test player, under the newcomer grant, with no browser. Name the player by email, or a named worker by worker.',
+  inputSchema: { type: 'object', properties: { email: { type: 'string' }, worker: { type: 'string', description: 'A named worker whose account checkout_worker made, in place of email.' }, tool: { type: 'string' }, args: { type: 'object' } }, required: ['tool'], additionalProperties: false },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
 }
 
-const OWNER_TEST_TOOLS = new Set([TEST_PLAYER_CHECKOUT_TOOL.name, TEST_PLAYER_RECHECKOUT_TOOL.name, TEST_PLAYER_RELEASE_TOOL.name, TEST_PLAYER_PLAY_TOOL.name])
+export const WORKER_CHECKOUT_TOOL = {
+  name: 'checkout_worker',
+  title: "Check out a named worker's character",
+  description: "Owner OAuth only. Check out the persistent character of one named worker (e.g. Surveyor), held under test-admin. An existing worker's account is reissued a five-minute one-use sign-in link; a worker with no account gets one, from the generic worker start. One name is always one account, so this never makes a second character for a worker. Leave worker out to list the worker accounts. Do not post the link to a Board record.",
+  inputSchema: { type: 'object', properties: { worker: { type: 'string', description: 'The worker\'s name, as work_begin takes it.' } }, additionalProperties: false },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+}
+
+const OWNER_TEST_TOOLS = new Set([WORKER_CHECKOUT_TOOL.name, TEST_PLAYER_CHECKOUT_TOOL.name, TEST_PLAYER_RECHECKOUT_TOOL.name, TEST_PLAYER_RELEASE_TOOL.name, TEST_PLAYER_PLAY_TOOL.name])
 
 /** What the route lends play_as_test_player: the newcomer principal of a player, the grant check, and the call itself. */
 export interface PlayDeps {
   newcomerOf: (playerId: string) => Promise<Principal>
   allowed: (who: Principal, tool: string) => boolean
   run: (tool: string, args: Record<string, unknown>, who: Principal) => Promise<ToolResult>
+  /** A named worker's account email; the board store's unless a test lends one. */
+  workerEmail?: (worker: string) => Promise<string | null>
 }
 
 const answerOf = (r: ToolResult): unknown => {
@@ -59,7 +71,10 @@ const answerOf = (r: ToolResult): unknown => {
  */
 export async function playAsTestPlayer(who: Principal, args: Record<string, unknown>, deps: PlayDeps) {
   if (!mayCheckoutTestPlayer(who)) return { ok: false as const, error: 'Only the Board owner OAuth grant may play as a test player.' }
-  const email = typeof args.email === 'string' ? args.email.trim().toLowerCase() : ''
+  const byWorker = typeof args.worker === 'string' && args.worker.trim() ? args.worker.trim() : ''
+  if (byWorker && typeof args.email === 'string') return { ok: false as const, error: 'Name the player by email or by worker, not both.' }
+  const email = byWorker ? ((await (deps.workerEmail ?? workerAccountEmail)(byWorker)) ?? '') : typeof args.email === 'string' ? args.email.trim().toLowerCase() : ''
+  if (byWorker && !email) return { ok: false as const, error: `${byWorker} has no worker account yet; check it out with checkout_worker first.` }
   const tool = typeof args.tool === 'string' ? args.tool.trim() : ''
   if (!isTestAccountEmail(email)) return { ok: false as const, error: 'Only a wa-test account can be played as.' }
   if (!tool) return { ok: false as const, error: 'play_as_test_player needs tool, e.g. orientation_status.' }
@@ -125,4 +140,22 @@ export async function releaseTestPlayer(who: Principal, email: string) {
   } catch {
     return { ok: false as const, email, error: 'Test player owns rows the release route cannot remove; retain the actor for deliberate cleanup.' }
   }
+}
+
+/** The Board owner checks out a named worker's one persistent character, or lists the worker accounts. */
+export async function checkoutWorkerTool(who: Principal, args: Record<string, unknown>, store: WorkerStore = boardWorkerStore) {
+  if (!mayCheckoutTestPlayer(who) || who.via !== 'oauth') return { ok: false as const, error: "Only the Board owner OAuth grant may check out a worker's character." }
+  const worker = typeof args.worker === 'string' ? args.worker : ''
+  if (!worker.trim()) {
+    const accounts = await store.list()
+    return { ok: true as const, workers: accounts.map((a) => ({ worker: a.worker, email: a.email, playerId: a.playerId, parent: a.parent, character: a.character })) }
+  }
+  if (!WA_ADMIN_API_TOKEN) return { ok: false as const, error: 'WA test account sign-in is not configured.' }
+  const owner = who.playerId
+  return checkoutWorker(worker, `owner:${owner}`, {
+    store,
+    create: async ({ email, name }) => createDisposableTestPlayer(WA_ADMIN_API_URL, namedTestAccount(email, name)),
+    reissue: (email, playerId) => reissueDisposableTestPlayer(WA_ADMIN_API_URL, email, playerId, owner),
+    playerIdOf: disposablePlayerId,
+  })
 }
