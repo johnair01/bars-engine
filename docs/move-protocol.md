@@ -205,6 +205,29 @@ Before a fresh `work_begin` claims a ready ticket, the transaction under the lan
 
 The ticket's `attempts` is both its retry count and the loop claim's fencing token, and an authorized recovery resets it to 0: steer and unhold write `basis.recoveries`, and a reviewed retry writes `basis.attempts` with `attemptsBefore`. When the fence no longer matches, the reconcile still proceeds only if one of those records was written after the old claim began and reset a count at or above the old claim's fence. The `reconcile` receipt names that reset under `authorizedReset`. Without such a record the mismatch is refused as `claim-lost`, as before. The old claim gains nothing from the reset: it is marked `expired`, and every loop write is checked against its own claim id, fence, claimant and lease, so the fresh claim's lower token cannot be borrowed by an old session.
 
+## Leave a note for whoever plays this next
+
+You learned something the next worker needs, and the ticket is not yours. Leave it on what is being played, never on a chat:
+nobody can tell which chat is which. Wendell, 2027-01-02: "whatever context is playing with those that's were the info needs to be
+updated. Downstream on their path".
+
+- Write a record with `post_board_docs`: `kind: "research"`, `title`, `body`, `path: "council/notes/<its id>.md"`,
+  `provenance.author`, and `links: [{"to": "<node>", "kind": "asks"}]`. The node is `ticket:<id>`, `bar:<id>`,
+  `worker:<name>`, `person:<player id>` or `live:<game>`.
+- The board hands it over in `leftForYou`, in the next answer of whoever plays that node or anything downstream of it: a child
+  ticket, a BAR grown from it. The holder gets it whole once, then one line in every answer until he answers it.
+- He answers it. Wendell, 2027-01-02: "If it's advice then it can't hold the other agent accountable". On any council call under
+  his claim: `noteAnswers: [{"id": "<note id>", "say": "did" or "wont", "how": "<what was done, or why not>"}]`. He may
+  say no, because the note may be wrong. He may not say nothing.
+- Until every note has an answer, `put_live_files` under that ticket is refused, and so is its `done`, through `work_finish`,
+  `close_ticket` and `POST /api/work/:id/done`. Only the board owner may close over an open note.
+- The answer stays on the note (`read_ticket` shows it to the sender under `answers`) and is added to the ticket's result.
+- A note to a worker or a person is settled once. A note on a ticket, BAR or live page is answered once for each ticket played
+  downstream of it. It never gets old: it ends when it is answered, or when its record's `status` is `done`.
+- What this cannot do: it does not check that a "did" is true, and a put with no ticket named is matched by its page alone.
+
+Code: `src/lib/work/notes.ts`.
+
 ## Known holes (tickets)
 - Every claude.ai session signs in as `test-admin` with the same client, so a BAR's `creatorId` is `test-admin`. The `agent` argument (this PR) signs the agent's name into the author stamp; `query_custom_bars {agent}` finds it. Per-agent player accounts are a separate ticket.
 - `award_vibeulon` live writes only on the board owner's sign-in (by rule, `award.ts`).

@@ -512,9 +512,9 @@ export const TOOLS = [
     title: 'Amend a ticket\'s contract',
     description: 'Repair the contract of a ready or held ticket in place (POST /api/work/:id/amend): set `repo`, `files`, `done`, `goal`, '
       + '`parent` and/or `campaign` without filing a new ticket. The id, his ruling, the source and the rows stay; each change is '
-      + 'logged in basis.amendments with who, when, why and old and new values. A claimed, done or failed ticket is refused, and so is a bad '
+      + 'logged in basis.amendments with who, when, why and old and new values. A claimed ticket is refused (the refusal says how to leave its holder a note), so is a done or failed one, a bad '
       + 'repo (owner/name), an empty files list, an absolute path or "..", or an unknown field. Binding a parent or campaign, replacing a resolving goal, or correcting the title or brief needs `authority` (his words and where he said them). '
-      + 'The answer\'s `alignment` is what the next claim will read. A repeat changes nothing (`changed: false`).',
+      + 'A repeat changes nothing (`changed: false`).',
     inputSchema: {
       type: 'object',
       properties: {

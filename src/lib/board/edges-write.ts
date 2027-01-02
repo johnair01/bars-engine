@@ -12,7 +12,7 @@ const BOARD = 'council'
 /** The source on a `blocks` link a hold stored (waits-on.ts): the ticket's to drop, never a record save's. */
 export const WAITS_SOURCE = 'hold:waitsOn'
 export const ROW_KINDS: EdgeKind[] = ['parent', 'blocks', 'supersedes', 'serves', 'built_by', 'posted_in', 'cites']
-export const RECORD_KINDS: EdgeKind[] = ['parent', 'cites', 'serves', 'built_by', 'shown_in', 'inherits']
+export const RECORD_KINDS: EdgeKind[] = ['parent', 'cites', 'serves', 'built_by', 'shown_in', 'inherits', 'asks']
 
 /**
  * Write a node's edges. With `replace`, the node's live edges of those kinds that it no longer names are retired (never

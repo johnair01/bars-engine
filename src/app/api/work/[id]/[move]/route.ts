@@ -56,7 +56,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!who && !owner) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (owner && !OWNER_MOVES.has(move))
     return NextResponse.json({ error: `the owner signs unhold, close and retry; ${move} is a worker's move and stays its lane's` }, { status: 403 })
-  const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown; inheritance?: unknown; cites?: unknown; built_by?: unknown; steer?: unknown; split?: unknown; quest?: unknown; context?: unknown; waitsOn?: unknown; holdReason?: unknown }
+  const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown; inheritance?: unknown; cites?: unknown; built_by?: unknown; steer?: unknown; split?: unknown; quest?: unknown; context?: unknown; waitsOn?: unknown; holdReason?: unknown; noteAnswers?: unknown }
   const result = typeof b.result === 'string' ? b.result.slice(0, 2000) : null
   if (move === 'unhold') {
     const u = await unholdTicket(db, id, who ?? 'owner', new Date())
@@ -106,6 +106,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   // A failed ticket says what it waits on, or that it waits on nothing (waits-on.ts); the link is stored with the move.
   const waits = move === 'failed' ? await failCause(db, id, b.waitsOn) : { nodes: [] as string[] }
   if ('error' in waits) return NextResponse.json({ error: waits.error }, { status: 400 })
+  // Answers to the notes left on this work come with its done (notes.ts).
+  if (move === 'done' && b.noteAnswers !== undefined) {
+    const { takeAnswers } = await import('@/lib/work/notes')
+    const wrong = await takeAnswers(db, 'done', { ticketId: id, noteAnswers: b.noteAnswers })
+    if (wrong) return NextResponse.json({ error: wrong }, { status: 400 })
+  }
   const r = await moveTicket(db, id, who === 'lane' ? t.lane : null, move as 'done', result, new Date(), look, b.hold === true)
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
   await linkBlockers(db, id, waits.nodes)

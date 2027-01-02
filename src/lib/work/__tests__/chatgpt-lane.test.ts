@@ -56,6 +56,9 @@ function fakeDb(tickets: Row[], lanes: Row[] = []) {
       findMany: async () => lanes.filter(l => l.dry),
       upsert: async ({ create }: Row) => { const i = lanes.findIndex(l => l.lane === create.lane); if (i >= 0) lanes[i] = { ...lanes[i], ...create }; else lanes.push(create) },
     },
+    // No note is left on this work (notes.ts).
+    workLoopClaim: { findFirst: async () => null },
+    boardEdge: { findFirst: async () => null, findMany: async () => [] },
     workTicket: {
       findUnique: async ({ where }: Row) => tickets.find(t => matches(t, where)) ?? null,
       findFirst: async ({ where, orderBy }: Row) => {

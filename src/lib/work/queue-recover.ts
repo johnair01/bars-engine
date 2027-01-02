@@ -1,4 +1,5 @@
 import { alreadyTold } from './ticket'
+import { answeredLine, unanswered } from './notes'
 import { unmergedRefusal } from './merged-gate'
 import { linkBlockers, type HoldCause } from './waits-on'
 import type { Prisma } from '@prisma/client'
@@ -71,7 +72,13 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   }
   const unmerged = await unmergedRefusal(result)
   if (unmerged) return { ok: false as const, status: 409, error: unmerged }
+  // The owner may close over an open note. Anyone else answers it first (notes.ts).
+  if (by !== 'owner') {
+    const waiting = await unanswered(db, id, now)
+    if (waiting) return { ok: false as const, status: 409, error: waiting }
+  }
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
+  result = [result, await answeredLine(db, id, now)].filter(Boolean).join('\n')
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
     ...(pr ? { draft: { url: pr[0], label: `${pr[2]} #${pr[3]}` } } : {}) }
   const ticket = await db.workTicket.update({ where: { id }, data: {

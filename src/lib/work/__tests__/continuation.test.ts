@@ -25,6 +25,9 @@ function fakeDb(tickets: Row[], lanes: Row[] = []) {
       update: async ({ where, data }: any) => { const l = lanes.find(x => x.lane === where.lane)!; Object.assign(l, data); return l },
       deleteMany: async () => ({ count: 0 }),
     },
+    // No note is left on this work (notes.ts).
+    workLoopClaim: { findFirst: async () => null },
+    boardEdge: { findFirst: async () => null, findMany: async () => [] },
     workTicket: {
       findUnique: async ({ where }: any) => tickets.find(t => (where.id && t.id === where.id) || (where.sourceKey && t.sourceKey === where.sourceKey)) ?? null,
       groupBy: async () => [],
