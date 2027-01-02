@@ -1,0 +1,153 @@
+{
+  "schema": "village-inhabitants/0.1",
+  "note": "The authored village: who lives here, where they spend the day, how they stand with each other, and what they ask of a player. Shared by every player and never written by play. Every resident is a provisional id with a role, not an approved name or personality (village-world-direction-2026-12-02: no names, personalities or national visual canon invented as approved).",
+  "clock": ["morning", "midday", "evening"],
+  "anchors": {
+    "well":        { "at": [1.6, 3.5],   "label": "the well" },
+    "beds":        { "at": [-3.0, 7.4],  "label": "the seed beds" },
+    "tea-door":    { "at": [-7.0, -1.2], "label": "the tea house door" },
+    "tea-table":   { "at": [-4.6, 0.6],  "label": "the court table" },
+    "table-south": { "at": [-4.6, 2.7],  "label": "the far side of the court table" },
+    "bench":       { "at": [5.2, -1.4],  "label": "the joiner's bench" },
+    "court":       { "at": [0.4, 2.2],   "label": "the middle of the court" }
+  },
+  "residents": [
+    {
+      "id": "res-01",
+      "status": "provisional",
+      "role": "keeps the tea house",
+      "figure": { "who": "f", "outfit": "C1", "look": { "skin": 5, "height": 1.62, "hair": "lowbun" }, "ring": "#c98a4b" },
+      "day": { "morning": { "at": "well", "doing": "draws the day's water", "act": "breathe" },
+               "midday":  { "at": "tea-door", "doing": "sets out cups", "act": "hold" },
+               "evening": { "at": "tea-table", "doing": "pours for whoever sits", "act": "hold" } },
+      "desire": "to see the court table full at dusk",
+      "reservation": "will not pour for someone who has not said what they came for",
+      "greeting": "You came in the gate looking for something. Sit when you know what it is."
+    },
+    {
+      "id": "res-02",
+      "status": "provisional",
+      "role": "builds with his hands at the bench",
+      "figure": { "who": "m", "outfit": "A1", "look": { "skin": 1, "height": 1.72, "hair": "topknot" }, "ring": "#7f9a6a" },
+      "day": { "morning": { "at": "bench", "doing": "cuts blocks for the roof", "act": "breathe" },
+               "midday":  { "at": "bench", "doing": "eyes the bare roof frame", "act": "none" },
+               "evening": { "at": "table-south", "doing": "sits at the table he built", "act": "none" } },
+      "desire": "a roof over the bench before the rains",
+      "reservation": "does not ask for help, even when he needs it",
+      "greeting": "Mind the frame. It's the only part of the roof there is."
+    },
+    {
+      "id": "res-03",
+      "status": "provisional",
+      "role": "carries seed between the beds and the well",
+      "figure": { "who": "f", "outfit": "B2h", "look": { "skin": 2, "height": 1.68, "hair": "braid" }, "ring": "#5f86a8" },
+      "day": { "morning": { "at": "beds", "doing": "sorts seed by the beds", "act": "breathe" },
+               "midday":  { "at": "well", "doing": "waters the far bed", "act": "none" },
+               "evening": { "at": "court", "doing": "watches the court go quiet", "act": "breathe" } },
+      "desire": "to know who planted the far bed by the well",
+      "reservation": "keeps the names of her seeds to herself",
+      "greeting": "Step around the beds, not over them."
+    }
+  ],
+  "edges": [
+    { "id": "e-thanks", "from": "res-01", "to": "res-02", "kind": "owes", "text": "He built her court table. She has never thanked him out loud." },
+    { "id": "e-leaves", "from": "res-03", "to": "res-01", "kind": "brings", "text": "She leaves a handful from the beds at the tea house every morning." },
+    { "id": "e-timber", "from": "res-02", "to": "res-03", "kind": "strained", "text": "They argued over timber from the well's old cover. They nod and do not talk." }
+  ],
+  "quests": [
+    {
+      "id": "q-thanks",
+      "from": "res-01",
+      "because": { "edge": "e-thanks" },
+      "title": "A word for the joiner",
+      "ask": "Carry my thanks to the joiner. If I go myself I will say it wrong.",
+      "unpacking": {
+        "q1": "She wants the joiner to know the table is loved.",
+        "q2": "Saying a true thing and having it land.",
+        "q3": "The thanks has waited three seasons.",
+        "q4": "Embarrassed at how long it has been.",
+        "q5": "Relief, and a little warmth at dusk.",
+        "q6": "She fears he will wave it off."
+      },
+      "move": "openUp",
+      "when": ["midday", "evening"],
+      "requires": [],
+      "steps": [
+        { "id": "carry", "do": "talk", "to": "res-01", "text": "Take her word." },
+        { "id": "give",  "do": "talk", "to": "res-02", "text": "Give her word to the joiner." }
+      ],
+      "complete": "The player has spoken with res-02 while carrying res-01's word.",
+      "reply": { "res-02": "She said that? ... Tell her the table was the easy part." }
+    },
+    {
+      "id": "q-beam",
+      "from": "res-02",
+      "because": { "circumstance": "The rains are close and the bench roof is a bare frame." },
+      "title": "One beam on the bench roof",
+      "ask": "If you've a steady hand, lay one beam on the frame. Write on it what it holds up for you.",
+      "unpacking": {
+        "q1": "He wants the bench covered before the rains.",
+        "q2": "Seeing the roof go up one beam at a time.",
+        "q3": "Four posts and no roof.",
+        "q4": "Worried the season's work will be rained out.",
+        "q5": "Steady, with dry hands.",
+        "q6": "He will not ask twice."
+      },
+      "move": "showUp",
+      "when": ["morning", "midday"],
+      "requires": [],
+      "steps": [
+        { "id": "lay", "do": "build", "at": "roof", "text": "Lay a beam on the roof frame and write what it holds up." }
+      ],
+      "complete": "The player has laid one beam (a block carrying a line they wrote) on the roof frame.",
+      "reply": { "res-02": "That'll hold. Come back when it rains and see." }
+    },
+    {
+      "id": "q-bed",
+      "from": "res-03",
+      "because": { "edge": "e-timber" },
+      "title": "Who planted the far bed?",
+      "ask": "Ask the joiner whether he planted the far bed. I won't ask him myself.",
+      "unpacking": {
+        "q1": "She wants to know who tends the far bed.",
+        "q2": "Knowing whose hands are in the soil next to hers.",
+        "q3": "A bed she did not plant is coming up green.",
+        "q4": "Unsettled that someone works her ground unseen.",
+        "q5": "Easy again by the well.",
+        "q6": "She would rather not know than ask him."
+      },
+      "move": "cleanUp",
+      "when": ["morning", "midday", "evening"],
+      "requires": ["q-beam"],
+      "steps": [
+        { "id": "ask",    "do": "talk", "to": "res-02", "text": "Ask the joiner about the far bed." },
+        { "id": "answer", "do": "talk", "to": "res-03", "text": "Bring his answer back to her." }
+      ],
+      "complete": "The player has asked res-02 and brought the answer back to res-03.",
+      "reply": { "res-02": "I planted it with the well cover's sawdust. Don't tell her it was me... no, tell her.", "res-03": "Him. Of course it was him." }
+    }
+  ],
+  "places": {
+    "note": "Every building is a stack of blocks, so a block can be added or composted on its own. Blocks are [x, y, z, w, h, d, colour]; y is the block's base.",
+    "tea-house": [
+      [-9.4, 0, -4.6, 0.6, 2.4, 4.8, "#b9a48c"], [-4.6, 0, -4.6, 0.6, 2.4, 4.8, "#b9a48c"], [-7.0, 0, -6.8, 5.4, 2.4, 0.5, "#c7b199"],
+      [-8.3, 0, -2.4, 2.2, 2.4, 0.4, "#c7b199"], [-5.7, 0, -2.4, 2.2, 2.4, 0.4, "#c7b199"],
+      [-7.0, 2.4, -4.6, 5.8, 0.35, 5.4, "#8f5f4a"], [-7.0, 2.75, -4.6, 4.2, 0.35, 3.8, "#8f5f4a"]
+    ],
+    "court-table": [ [-4.6, 0, 1.6, 1.8, 0.7, 1.0, "#9a7656"] ],
+    "bench": [
+      [5.2, 0, -2.6, 2.4, 0.85, 0.8, "#a07c5b"],
+      [3.6, 0, -4.6, 0.3, 2.6, 0.3, "#8a6a4e"], [8.4, 0, -4.6, 0.3, 2.6, 0.3, "#8a6a4e"],
+      [3.6, 0, -1.4, 0.3, 2.6, 0.3, "#8a6a4e"], [8.4, 0, -1.4, 0.3, 2.6, 0.3, "#8a6a4e"],
+      [6.0, 2.6, -4.6, 5.1, 0.25, 0.3, "#8a6a4e"], [6.0, 2.6, -1.4, 5.1, 0.25, 0.3, "#8a6a4e"]
+    ],
+    "roof-slots": [ [6.0, 2.85, -4.0], [6.0, 2.85, -3.4], [6.0, 2.85, -2.8], [6.0, 2.85, -2.2], [6.0, 2.85, -1.6] ],
+    "roof-slot-size": [5.1, 0.22, 0.55],
+    "well": [
+      [1.6, 0, 4.4, 1.6, 0.7, 0.3, "#9c9a92"], [1.6, 0, 6.0, 1.6, 0.7, 0.3, "#9c9a92"],
+      [0.8, 0, 5.2, 0.3, 0.7, 1.3, "#9c9a92"], [2.4, 0, 5.2, 0.3, 0.7, 1.3, "#9c9a92"]
+    ],
+    "beds": [ [-3.0, 0, 9.0, 2.6, 0.25, 1.2, "#5e4a3a"], [-6.2, 0, 8.4, 2.4, 0.25, 1.2, "#5e4a3a"], [3.4, 0, 8.4, 2.2, 0.25, 1.2, "#5e4a3a"] ],
+    "far-bed-shoots": [ [3.4, 0.25, 8.4, 1.8, 0.18, 0.7, "#6f9a4e"] ]
+  }
+}
