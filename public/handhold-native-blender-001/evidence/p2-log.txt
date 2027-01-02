@@ -1,0 +1,10 @@
+14:46:08 | INFO: Data are loaded, start creating Blender stuff
+14:46:08 | INFO: Blender create Mesh node 0
+14:46:08 | INFO: glTF import finished in 0.17s
+14:46:08 | INFO: Data are loaded, start creating Blender stuff
+14:46:08 | INFO: Blender create Mesh node 0
+14:46:08 | INFO: Blender create Mesh node 1
+14:46:08 | INFO: glTF import finished in 0.19s
+Info: Saved as "p2-sect-woman-b-handhold-stick.blend"
+@@JSON@@{"blender": "5.3.1", "recipe_sha256": "92c5bcae4b511d136212a813b5e5d7d09e67c97b29311daf6947a7f958bfcf38", "target": {"armature": "SectWomanB_Armature", "bones": 78, "matrix_world_scale": [1.0, 1.0, 1.0], "rotation_modes": ["QUATERNION"]}, "prop": {"root": "Stick", "children": ["Stick.001", "Mesh_1"], "world_before": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]], "parent": ["SectWomanB_Armature", "BONE", "R_Hand"], "world_after": [[0.02655, 0.4824, -0.87555, 0.00806], [-0.07764, 0.8742, 0.47931, -0.40207], [0.99663, 0.05525, 0.06067, 0.73422], [0.0, 0.0, 0.0, 1.0]]}, "script_stdout": ["Handhold: applied 'Stick' to SectWomanB_Armature (15 finger bones, prop Stick)."], "fit": {"unit": 0.525296, "rotation_wxyz": [-0.744126, -0.665576, -0.056798, -0.007668]}, "fit_residual_m": {"mean": 0.00484, "max": 0.01123}}
+@@SEC@@ 0.7

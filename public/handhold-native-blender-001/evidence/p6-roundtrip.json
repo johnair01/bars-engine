@@ -1,0 +1,32 @@
+{
+ "export": [
+  "FINISHED"
+ ],
+ "glb_bytes": 1062444,
+ "glb_sha256": "6910b40a792b399a9948b8c1311fcfecf0e541bb9456a0d68cd61dadd309261f",
+ "actions_after_reimport": [
+  "SectWomanB_ArmatureAction"
+ ],
+ "max_bone_rotation_error_deg": 0.0,
+ "max_bone_position_error_over_hand_length": 1e-05,
+ "stick_position_error_over_hand_length": 8e-06,
+ "stick_rotation_error_deg": 0.0,
+ "per_bone_deg": {
+  "R_Hand": 0.0,
+  "R_Thumb1": 0.0,
+  "R_Thumb2": 0.0,
+  "R_Thumb3": 0.0,
+  "R_Index1": 0.0,
+  "R_Index2": 0.0,
+  "R_Index3": 0.0,
+  "R_Mid1": 0.0,
+  "R_Mid2": 0.0,
+  "R_Mid3": 0.0,
+  "R_Ring1": 0.0,
+  "R_Ring2": 0.0,
+  "R_Ring3": 0.0,
+  "R_Pinky1": 0.0,
+  "R_Pinky2": 0.0,
+  "R_Pinky3": 0.0
+ }
+}

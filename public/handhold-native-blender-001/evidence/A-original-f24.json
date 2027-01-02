@@ -1,0 +1,42 @@
+{
+ "tag": "A-original-f24",
+ "frame": 24,
+ "palm_frame": {
+  "x": [
+   -0.9944,
+   -0.0009,
+   -0.1058
+  ],
+  "y": [
+   -0.1057,
+   -0.0364,
+   0.9937
+  ],
+  "z": [
+   -0.0047,
+   0.9993,
+   0.0361
+  ]
+ },
+ "wrist_to_mcp": 0.09072,
+ "stick_scale_applied": 1.0,
+ "stick_dims_world": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "stick_world_scale": [
+  1.0,
+  1.0,
+  1.0
+ ],
+ "stick_diameter_world": 0.032,
+ "renders": [
+  "/home/claude/handhold-job/out/p3/A-original-f24-palm.png",
+  "/home/claude/handhold-job/out/p3/A-original-f24-back.png",
+  "/home/claude/handhold-job/out/p3/A-original-f24-thumb-side.png",
+  "/home/claude/handhold-job/out/p3/A-original-f24-pinky-side.png",
+  "/home/claude/handhold-job/out/p3/A-original-f24-fingertips.png",
+  "/home/claude/handhold-job/out/p3/A-original-f24-three-quarter.png"
+ ]
+}

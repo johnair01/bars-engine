@@ -1,0 +1,45 @@
+{
+ "tag": "C-diagnostic-32mm-at-1p7m",
+ "frame": 1,
+ "palm_frame": {
+  "x": [
+   -0.9976,
+   0.0688,
+   0.0
+  ],
+  "y": [
+   -0.0688,
+   -0.9972,
+   0.0297
+  ],
+  "z": [
+   0.002,
+   0.0296,
+   0.9996
+  ]
+ },
+ "wrist_to_mcp": 0.05876,
+ "stick_scale_applied": 0.5882353,
+ "stick_dims_world": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "stick_world_scale": [
+  0.5882,
+  0.5882,
+  0.5882
+ ],
+ "stick_diameter_world": 0.01882,
+ "figure_height_file_units": 2.0,
+ "renders": [
+  "/home/claude/handhold-job/out/p3/C-diagnostic-32mm-at-1p7m-palm.png",
+  "/home/claude/handhold-job/out/p3/C-diagnostic-32mm-at-1p7m-back.png",
+  "/home/claude/handhold-job/out/p3/C-diagnostic-32mm-at-1p7m-thumb-side.png",
+  "/home/claude/handhold-job/out/p3/C-diagnostic-32mm-at-1p7m-pinky-side.png",
+  "/home/claude/handhold-job/out/p3/C-diagnostic-32mm-at-1p7m-fingertips.png",
+  "/home/claude/handhold-job/out/p3/C-diagnostic-32mm-at-1p7m-three-quarter.png",
+  "/home/claude/handhold-job/out/p3/C-diagnostic-32mm-at-1p7m-figure-front.png",
+  "/home/claude/handhold-job/out/p3/C-diagnostic-32mm-at-1p7m-figure-three-quarter.png"
+ ]
+}
