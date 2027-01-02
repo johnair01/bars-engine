@@ -198,3 +198,29 @@ describe('next_move names everything log_move asks of a Clean Up', () => {
     expect(after().needs[1]).toBe('card (an Emotional Alchemy move id such as fire_earth), or bar (the BAR this move made)')
   })
 })
+
+describe('new native Clean Up clearance admission', () => {
+  const ledger: MoveRecord[] = [{ move: 'wakeUp' }, { move: 'openUp' }]
+  const proof = { blocked: 'receipt:blocked', cleared: 'receipt:cleared', compost: 'receipt:owned-compost', recurrence: 'receipt:recurrence' }
+  const ctx: MoveContext = { actor: 'agent', requireClearance: true }
+  const record: MoveRecord = { move: 'cleanUp', block: 'root weed', clearance: proof }
+  it('refuses naming-only Clean Up, leaving the same legal next move', () => {
+    expect(checkMove(ledger, {move:'cleanUp', block:'root weed'}, ctx).ok).toBe(false)
+    expect(nextMove(ledger).next).toBe('cleanUp')
+    expect(nextMove(ledger).needs.some(n => n.includes('clearance'))).toBe(true)
+  })
+  it('refuses caller-supplied receipt IDs without server verification', () => {
+    expect(checkMove(ledger,record,ctx).ok).toBe(false)
+  })
+  it('refuses reused receipts and mismatched verification', () => {
+    expect(checkMove(ledger,{...record,clearance:{...proof, cleared:proof.blocked}}, {...ctx,verifiedClearance:proof}).ok).toBe(false)
+    expect(checkMove(ledger,record,{...ctx,verifiedClearance:{...proof,compost:'receipt:foreign'}}).ok).toBe(false)
+  })
+  it('admits exact trusted receipt set in rule test only', () => {
+    expect(checkMove(ledger,record,{...ctx,verifiedClearance:proof}).ok).toBe(true)
+  })
+  it('retains old receipt read semantics and refuses incomplete shape', () => {
+    expect(checkMove(ledger,{move:'cleanUp',block:'legacy'}, {actor:'agent'}).ok).toBe(true)
+    expect(parseMoveRecord({move:'cleanUp',block:'weed',clearance:{blocked:'receipt:blocked'}}).ok).toBe(false)
+  })
+})

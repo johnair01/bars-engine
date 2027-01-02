@@ -261,3 +261,8 @@ A stable session/frame receipt replays without recording a second move; altered
 witnesses conflict. This alternative neither rolls nor grants a vibeulon.
 The next Clean Up has no inferred elemental pair: qualify its card or BAR
 from real evidence. No private transcript is copied into the move record.
+
+
+### Native Clean Up clearance (root weed repair, pending native witness integration)
+
+A new native Clean Up must not return simply because a block is named. Its `clearance` identifies four distinct receipts: previously blocked action, successful same-actor retry, usable owned compost, and recurrence check. The receiver must independently verify these exact references against authoritative action and inventory state, not copy caller assertions. Partial/failure are practice receipts and leave Clean Up open. Historical move records remain readable, without retroactive clearance. A live write boundary must refuse without verified clearance; a real native receipt producer must be integrated and tested before release. No legacy Between or mock replay counts as actual Homestead play. See Council records weed-growup-off-ledger-workaround-root-witness-001 and surveyor-root-cleanup-practice-gate-001.

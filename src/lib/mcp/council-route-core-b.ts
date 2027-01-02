@@ -492,7 +492,7 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   if (!already) {
     const ledger = await readLedger(store as unknown as LedgerDb, built.ticket)
     const record = await withParentFrame(ledger, parsed.record, parentIdOf)
-    const verdict = checkMove(ledger, record, { actor, interviewVerified })
+    const verdict = checkMove(ledger, record, { actor, interviewVerified, requireClearance: true })
     const reasons = [...(verdict.ok ? [] : verdict.reasons), ...(refs?.errors ?? [])]
     if (reasons.length) return bad(`log_move refused, nothing written: ${reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger, frameOf(record)))}`)
     if (carriedSeedPick && built.bar) {
