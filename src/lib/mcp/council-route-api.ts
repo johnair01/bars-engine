@@ -302,7 +302,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'read_rows') return readRows(args, who)
   if (name === 'find_records') return findRecords(args)
   if (name === 'put_picture') return putPicture(args)
-  if (name === 'read_picture') return readPicture(args)
+  if (name === 'read_picture') return readPicture(args, who)
   if (name === 'list_pictures') return listPicturesTool(args, who)
   if (name === 'post_board_docs') return postBoardDocs(args, who)
   if (name === 'list_tickets') return listTickets(args, who)

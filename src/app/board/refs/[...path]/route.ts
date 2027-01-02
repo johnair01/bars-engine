@@ -9,14 +9,10 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { isBoardOwner } from '@/lib/board/owner'
-import { manifest, readRefObject } from '@/lib/board/content-store'
+import { readRefPath, isRefPath } from '@/lib/board/ref-read'
 import { councilCaller } from '@/lib/work/lanes'
 
 export const dynamic = 'force-dynamic'
-
-/** A look's refs folder under the callsheet stills: `council/callsheets/stills/<look>/refs/<source>/<file>`. Nothing
- *  else, and never a path that climbs out of one. */
-const REF = /^council\/callsheets\/stills\/[A-Za-z0-9._/ -]+\/refs\/[A-Za-z0-9._/ -]+$/
 
 /** A session sends `Authorization: Bearer $COUNCIL_MENU_TOKEN`; his own page arrives with the sign-in cookie.
  *
@@ -30,11 +26,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
   const parts = (await params).path ?? []
   let p = ''
   try { p = parts.map(decodeURIComponent).join('/') } catch { return new NextResponse('Not a reference.', { status: 404 }) }
-  if (!REF.test(p) || p.includes('..')) return new NextResponse('Not a reference picture or recipe.', { status: 404 })
-  const entry = (await manifest()).files[p]
-  const got = entry ? await readRefObject(entry.sha) : null
-  if (!entry || !got) return new NextResponse('That reference has not been pushed.', { status: 404 })
+  if (!isRefPath(p)) return new NextResponse('Not a reference picture or recipe.', { status: 404 })
+  const got = await readRefPath(p)
+  if (!got) return new NextResponse('That reference has not been pushed.', { status: 404 })
   return new NextResponse(got.body, {
-    headers: { 'Content-Type': entry.type, 'Cache-Control': 'private, max-age=31536000, immutable' },
+    headers: { 'Content-Type': got.type, 'Cache-Control': 'private, max-age=31536000, immutable' },
   })
 }

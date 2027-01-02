@@ -239,7 +239,8 @@ export const TOOLS = [
       type: 'object',
       properties: {
         id: { type: 'string', description: 'Any picture ID: foundry-image-..., foundry-file-..., a stills URL or a still sha256.' },
-        namespace: { type: 'string', enum: ['stills', 'private-reference'], description: 'Optional. Use private-reference for a Foundry receipt hash.' },
+        namespace: { type: 'string', enum: ['stills', 'private-reference', 'refs'], description: 'Optional. Use private-reference for a Foundry receipt hash, refs with path for a look reference.' },
+        path: { type: 'string', description: 'A look reference by its manifest path, council/callsheets/stills/<look>/refs/<file>, or its /board/refs link. Read by the board owner or a council session.' },
         sha: { type: 'string', description: 'The sha256, or the board URL that names it. Optional with a foundry ID.' },
         docId: { type: 'string', description: 'A row or step ID, or a foundry-image- or foundry-file- ID.' },
         field: { type: 'string', description: 'The field that holds it, e.g. `still`.' },
