@@ -21,6 +21,7 @@ export default async function WorkersPage() {
   return (
     <WorkersFrame>
       <h1 className="ub-title" style={{ fontSize: 26 }}>Workers</h1>
+      <Link href="/board/surveyor" className="ub-panel block no-underline">The Living Surveyor Map · shared farm</Link>
       {workers.length === 0 && <div className="ub-panel"><p>No one has been called by name yet.</p></div>}
       {workers.map(w => (
         <Link key={w.name} href={workerHref(w.name)} className="ub-panel block no-underline">
