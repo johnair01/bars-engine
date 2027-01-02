@@ -90,8 +90,21 @@ const FILTERS = `<svg width="0" height="0" style="position:absolute" aria-hidden
 <filter id="mint" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix values="1 0 0 0 0 0 1.05 0 0 0 0 0 1 0 0 -7 9 -1 0 -.75"/></filter></svg>`
 const LIGHT = `<svg viewBox="0 0 24 24"><path d="M3 11c0-5 4-8 9-8s9 3 9 8c-3 1.4-15 1.4-18 0z" fill="#dffbea" stroke="#3f8d66"/><path d="M10 12h4l.8 8.5h-5.6z" fill="#f4fff8" stroke="#3f8d66"/></svg>`
 
+/**
+ * The link's fragment carries what the server must never see, such as the key to the owner's own sealed answers
+ * (`#k=`, live/pragya-seed-001/candidate/pg-intake.js). Live pages run in an opaque sandbox, so the fragment is the only
+ * thing that can carry it into the world, and the sign-up trip drops it, because `returnTo` is built on the server.
+ * This page is not sandboxed, so it keeps the fragment for this world and puts it back on every way into the world.
+ * Wendell, 2027-01-01: the gift's "Walk in" dropped the key, and her answers never opened.
+ */
+export const KEEP_FRAGMENT = `
+const keepAs='gift-fragment:'+location.pathname;let kept=location.hash.slice(1);
+const from=kept;for(const s of [()=>sessionStorage,()=>localStorage]){try{const st=s();if(from)st.setItem(keepAs,from);else if(!kept)kept=st.getItem(keepAs)||''}catch(_){}}
+const carry=u=>{if(!kept)return u;const i=u.indexOf('#');return i<0?u+'#'+kept:u+'&'+kept};`
+
 // Every step is in the page from the start and the script reveals them. Only a press on "Take my world" posts the form.
-const SCRIPT = `
+const SCRIPT = KEEP_FRAGMENT + `
+document.querySelectorAll('a[data-carry]').forEach(a=>{a.href=carry(a.getAttribute('href'))});
 const $=s=>document.querySelector(s),f=$('.frame'),go=$('#go'),form=$('#take'),steps=[...document.querySelectorAll('.step')],li=[...document.querySelectorAll('.lights li')],sp=[...document.querySelectorAll('.spore')];
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,wait=ms=>new Promise(r=>setTimeout(r,calm?60:ms));
 const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
@@ -116,7 +129,7 @@ go.onclick=async e=>{
       landing=d.landing;at=3;show(3);label('Walk in');go.disabled=false;
     }catch(_){location.reload()}
     return}
-  location.href=landing;
+  location.href=carry(landing);
 };`
 
 /**
@@ -141,7 +154,7 @@ export function giftPage(g: Gift, o: { action: string; token: string; signedInAs
     + `<div class="step${on(0)}"><h1 tabindex="-1">${esc(g.open.title)}</h1><p>${esc(g.open.body)}</p></div>`
     + `<div class="step"><ul class="lights">${g.lights.map((l) => `<li>${LIGHT}<span>${esc(l)}</span></li>`).join('')}</ul></div>`
     + `<div class="step${on(2)}"><h1 tabindex="-1">${esc(g.answer)}</h1><p class="hand">${esc(g.note)}</p><p class="sign">${esc(g.from)}</p>${who}</div>`
-    + `<div class="step"><h1 tabindex="-1">${esc(g.kept.title)}</h1><p>${esc(g.kept.body)}</p><p class="quiet"><a href="${esc(o.setup)}">Tend it from Claude Code</a></p></div>`
+    + `<div class="step"><h1 tabindex="-1">${esc(g.kept.title)}</h1><p>${esc(g.kept.body)}</p><p class="quiet"><a data-carry href="${esc(o.setup)}">Tend it from Claude Code</a></p></div>`
     + `</section><form class="foot" id="take" method="post" action="${esc(o.action)}"><input type="hidden" name="t" value="${esc(o.token)}">`
     + `<button class="ub-button primary" id="go" type="button">${o.atTake ? '<i class="seal"></i>Take my world' : esc(g.open.button)}</button>`
     // Without a script nothing can open, so this is the one button, and it says what it does.
