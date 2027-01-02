@@ -38,11 +38,12 @@ export const TOOLS = [
     name: 'post_rows',
     title: 'Post Council Board rows',
     description: 'Post rows to the Council Board, one document per row, lifting any inline picture to a stored link. '
-      + 'The board shows them at its next load, and no pull request carries them. A row that fails the row rule or the '
-      + 'picture gate is refused with its reason. A look replaces older looks by `supersedes`: a list of row ids (the old '
-      + '`replaces` is read as the same thing). A look with no `supersedes` replaces the open looks of its strand (`<stem>-look-N`, '
+      + 'The board shows them at its next load. A row that fails the row rule or the '
+      + 'picture gate is refused with its reason. A look says `about`: asset (needs `reference` and three `rounds`, scripts/looks/rounds.py), '
+      + 'reference, words or play. A look replaces older looks by `supersedes`: a list of row ids (or '
+      + '`replaces`). A look with no `supersedes` replaces the open looks of its strand (`<stem>-look-N`, '
       + 'lower N); `supersedes: []` posts a parallel look. The answer names each replaced look, his answer and note on it, and '
-      + 'what to carry into the new look: carry them before you stop. A question he answered keeps its words: a new question takes '
+      + 'what to carry into the new look. A question he answered keeps its words: a new question takes '
       + 'a new id. A `ship-batch-<n>` question needs the stored pass `ship-batch-read-<n>` with the same `batch`, and its `carrier`. '
       + '`carrier` on a question names the ticket that carries out his answer: the answer wakes it and files no new ticket. With none named, the answer goes to the tickets that wait on the question.',
     inputSchema: {
