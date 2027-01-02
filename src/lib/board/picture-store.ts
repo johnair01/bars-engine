@@ -10,6 +10,7 @@
  * main stays the record, and this file only lets a client with no checkout list what the server stored.
  */
 import { createHash } from 'node:crypto'
+import sharp from 'sharp'
 import { allowedPath, backend, readObject, setEntries, storeObject, storeRefObject, type Entry } from './content-store'
 
 export const PICTURE_TYPES: Record<string, string> = {
@@ -60,7 +61,9 @@ export function decodePictureData(data: string, type?: string): { type: string; 
     return { error: `a picture is ${Object.keys(PICTURE_TYPES).join(', ')}; this one says ${mime || 'nothing'}` }
   const b64 = (uri ? uri[2] : text).replace(/\s+/g, '')
   if (!b64) return { error: 'the picture is empty' }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || b64.length % 4 === 1) return { error: 'the picture is not valid base64' }
   const bytes = Buffer.from(b64, 'base64')
+  if (bytes.toString('base64').replace(/=+$/, '') !== b64.replace(/=+$/, '')) return { error: 'the picture is not canonical base64' }
   if (!bytes.length) return { error: 'the picture is not base64' }
   if (bytes.length > MAX_PICTURE_BYTES)
     return { error: `the picture is ${bytes.length} bytes; the most one call carries is ${MAX_PICTURE_BYTES}` }
@@ -98,6 +101,15 @@ export async function storePicture(input: { data: string; type?: string; round?:
     Promise<{ picture?: StoredPicture; error?: string }> {
   const decoded = decodePictureData(input.data, input.type)
   if ('error' in decoded) return { error: decoded.error }
+  try {
+    const image = sharp(decoded.bytes, { animated: true, limitInputPixels: 16_000_000, failOn: 'warning' })
+    const metadata = await image.metadata()
+    const formats: Record<string, string> = { png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
+    if (formats[metadata.format ?? ''] !== decoded.type) return { error: 'picture bytes do not match declared MIME type' }
+    await image.stats()
+  } catch {
+    return { error: 'picture bytes are not a complete supported image' }
+  }
   const path = input.path?.trim() || undefined
   if (path && (!path.startsWith(STILLS) || !allowedPath(path)))
     return { error: `${path} is not a stills path the store takes; a picture path starts council/callsheets/stills/` }
