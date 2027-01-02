@@ -1,7 +1,36 @@
+/**
+ * The character the scene dresses the player in, as the scene's own address reads it (char, mesh, name, phys, shoe, skin).
+ * A character the player carries in on the host's address wins over the saved one, because the save can land after the
+ * walk-out tap. Only /live/ bodies and the creator's tone ids pass; the scene checks each again.
+ */
+export type CarriedQuery = Record<string, string | string[] | undefined>
+export type SavedCharacter = { body: { door: string }; skin?: string; identity?: { name?: string } } | null
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
+const CHECKS: Record<string, RegExp> = {
+  char: /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/,
+  mesh: /^\/live\/[A-Za-z0-9_\-/.]+\.glb$/,
+  phys: /^[a-z]+\.-?\d{1,3}(~[a-z]+\.-?\d{1,3})*$/,
+  shoe: /^[a-z0-9_-]+__[a-z-]+$/,
+  skin: /^(made|[1-9]|10)$/,
+  name: /^[^<>&"]{1,40}$/,
+}
+export function sceneCharacter(query: CarriedQuery, saved: SavedCharacter): URLSearchParams {
+  const out = new URLSearchParams()
+  const take = (k: string, v: string) => { if (v && CHECKS[k].test(v) && !(k === 'mesh' && v.includes('..'))) out.set(k, v) }
+  if (one(query.char)) { for (const k of Object.keys(CHECKS)) take(k, one(query[k])); if (out.has('char')) return out }
+  if (!saved) return out
+  take('char', saved.body.door)
+  if (!out.has('char')) return out
+  take('name', saved.identity?.name ?? '')
+  if (saved.skin && saved.skin !== 'made') take('skin', saved.skin)
+  return out
+}
+
 /** The Commons scene the signed-in host opens. `?workbench=1` opens the one whose exhibits work as benches. */
-export function commonsScene({ playtest = false, workbench = false }: { playtest?: boolean; workbench?: boolean } = {}) {
+export function commonsScene({ playtest = false, workbench = false, character }: { playtest?: boolean; workbench?: boolean; character?: URLSearchParams } = {}) {
   const page = workbench ? 'workbench-commons.html' : 'first-adventure-owned-bars-boot-portal.html'
-  return `/live/commons-shared-foundation-001/candidate/${page}?native=1${playtest ? '&playtest=1' : ''}`
+  const dressed = !playtest && !workbench && character?.has('char') ? '&' + character.toString() : ''
+  return `/live/commons-shared-foundation-001/candidate/${page}?native=1${playtest ? '&playtest=1' : ''}${dressed}`
 }
 
 /** The sandboxed Commons scene may ask its signed-in host for only these actions. */

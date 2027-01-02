@@ -7,9 +7,10 @@ import { isHomesteadPortalEvent, ownedHomesteadPath } from '@/lib/live/commons-h
 
 // @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001
 // The pinned scene lets the character inspect and carry the same owned BAR separately.
-export default function CommonsAdventureHost({ playtest = false, workbench = false }: { playtest?: boolean; workbench?: boolean }) {
+export default function CommonsAdventureHost({ playtest = false, workbench = false, character = '' }: { playtest?: boolean; workbench?: boolean; character?: string }) {
   const frame = useRef<HTMLIFrameElement>(null)
-  const scene = commonsScene({ playtest, workbench })
+  // The player walks the village in the character they made (sceneCharacter, built on the server).
+  const scene = commonsScene({ playtest, workbench, character: new URLSearchParams(character) })
   useEffect(() => {
     // @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001
     // A private image enters the scene only after this host has read its authorized BAR.

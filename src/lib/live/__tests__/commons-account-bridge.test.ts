@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedCommonsRequest, commonsReport, commonsScene } from '@/lib/live/commons-account-bridge'
+import { allowedCommonsRequest, commonsReport, commonsScene, sceneCharacter } from '@/lib/live/commons-account-bridge'
 
 describe('Commons account bridge', () => {
   it('relays only the creation and Seed Keeper operations', () => {
@@ -48,4 +48,19 @@ it('opens the everyday Commons unless the workbench trial is asked for', () => {
   expect(commonsScene()).toBe(at + 'first-adventure-owned-bars-boot-portal.html?native=1')
   expect(commonsScene({ playtest: true })).toBe(at + 'first-adventure-owned-bars-boot-portal.html?native=1&playtest=1')
   expect(commonsScene({ workbench: true })).toBe(at + 'workbench-commons.html?native=1')
+})
+
+it('dresses the player in the character they carry in, else the one they saved', () => {
+  const at = '/live/commons-shared-foundation-001/candidate/first-adventure-owned-bars-boot-portal.html?native=1'
+  const saved = { body: { door: 'a2-curvy' }, skin: '4', identity: { name: 'Ada' } }
+  const carried = { char: 'a2-slender', mesh: '/live/a2-walking-bodies-001/a2-slender.glb', phys: 'hips.20~legs.-10', shoe: 'a2__boots', skin: '7', name: 'Mira', other: 'x' }
+  expect(commonsScene({ character: sceneCharacter(carried, saved) })).toBe(at + '&char=a2-slender&mesh=%2Flive%2Fa2-walking-bodies-001%2Fa2-slender.glb&phys=hips.20%7Elegs.-10&shoe=a2__boots&skin=7&name=Mira')
+  expect(sceneCharacter({}, saved).toString()).toBe('char=a2-curvy&name=Ada&skin=4')
+  expect(sceneCharacter({}, { ...saved, skin: 'made' }).toString()).toBe('char=a2-curvy&name=Ada')
+  expect(sceneCharacter({}, null).toString()).toBe('')
+  // Only /live/ bodies and the creator's tones pass.
+  expect(sceneCharacter({ char: 'a2-slender', mesh: 'https://elsewhere.example/x.glb', skin: '11' }, null).toString()).toBe('char=a2-slender')
+  expect(sceneCharacter({ char: 'a2-slender', mesh: '/live/../x.glb' }, null).toString()).toBe('char=a2-slender')
+  // Playtest and workbench keep their plain scene.
+  expect(commonsScene({ playtest: true, character: sceneCharacter(carried, null) })).toBe(at + '&playtest=1')
 })

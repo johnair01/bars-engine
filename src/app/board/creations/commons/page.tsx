@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { getCurrentPlayer } from '@/lib/auth'
 import { readCharacter } from '@/lib/commons/character-saves'
 import { entryFor } from '@/app/commons/entry'
+import { sceneCharacter } from '@/lib/live/commons-account-bridge'
 import CommonsAdventureHost from './CommonsAdventureHost'
 
 export const dynamic = 'force-dynamic'
@@ -17,9 +18,11 @@ export default async function CommonsAdventurePage({
   const query = await searchParams
   const { playtest, workbench } = query
   // A player with no character makes one before the village (src/app/commons/entry.ts). Playtest and workbench stay open for the tools that use them.
-  if (playtest !== '1' && workbench !== '1') {
-    const go = entryFor({ signedIn: true, hasCharacter: !!(await readCharacter(db, player.id)), query, door: 'village' })
+  const open = playtest === '1' || workbench === '1'
+  const saved = open ? null : await readCharacter(db, player.id)
+  if (!open) {
+    const go = entryFor({ signedIn: true, hasCharacter: !!saved, query, door: 'village' })
     if (go) redirect(go)
   }
-  return <CommonsAdventureHost playtest={playtest === '1'} workbench={workbench === '1'} />
+  return <CommonsAdventureHost playtest={playtest === '1'} workbench={workbench === '1'} character={sceneCharacter(query, saved).toString()} />
 }
