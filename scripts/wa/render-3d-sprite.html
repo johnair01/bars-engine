@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:transparent">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+// Renders a foundry character (manifest key in ?char=) into a 3 x 4 grid of cells, 128x256 px each, for scripts/wa/render-3d-sprite.py to shrink
+// to a 32x64 woka sheet. Rows: down, left, right, up. Columns: stride, stand, stride. Walk and Idle are the shared library's clips.
+import * as THREE from 'three';
+import { manifest, CHAR_BASE, loadGLB, stand, bakeShared } from '/foundry/core.js';
+const CW = 128, CH = 256, key = new URLSearchParams(location.search).get('char') || 'tripo-female';
+const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(CW, CH); r.setClearColor(0, 0);
+const scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xffffff, 0x886644, 1.7));
+const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(2, 4, 3); scene.add(sun);
+const cam = new THREE.OrthographicCamera(-0.55, 0.55, 1.1, -0.1, 0.1, 20); // 1.1 m wide, 1.2 m tall frame -> 1 : 2 cell, feet near the bottom
+cam.left = -0.5; cam.right = 0.5; cam.top = 1.7 + 0.15; cam.bottom = -0.15 - 0.0; // fixed below
+const H = 1.7, halfH = (H + 0.2) / 2, halfW = halfH * CW / CH; cam.left = -halfW; cam.right = halfW; cam.top = halfH - 0.05; cam.bottom = -halfH - 0.05;
+cam.position.set(0, halfH - 0.05, 6); cam.lookAt(0, halfH - 0.05, 0); cam.updateProjectionMatrix();
+const man = (await manifest()).characters.find(c => c.key === key), { gltf } = await loadGLB(CHAR_BASE + man.file);
+const fig = stand(gltf, H, man.yaw || 0); scene.add(fig.holder);
+const clips = Object.fromEntries(gltf.animations.map(a => [a.name, a]));
+if (man.adapter) (await bakeShared(fig, man.adapter, ['Idle_Loop', 'Walk_Loop'])).clips.forEach(c => clips[c.name] = c);
+const mixer = new THREE.AnimationMixer(fig.figure);
+const yaws = [0, -Math.PI / 2, Math.PI / 2, Math.PI]; // facing the camera (+z), screen left, screen right, away
+const frames = [['Walk_Loop', 0.0], ['Idle_Loop', 0], ['Walk_Loop', 0.5]];
+const out = document.createElement('canvas'); out.width = CW * 3; out.height = CH * 4; const o = out.getContext('2d');
+for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
+  mixer.stopAllAction(); const [n, f] = frames[col], c = clips[n], a = mixer.clipAction(c); a.play(); mixer.setTime(f * c.duration); fig.holder.updateMatrixWorld(true);
+  fig.holder.rotation.y = yaws[row]; r.render(scene, cam); o.drawImage(r.domElement, col * CW, row * CH);
+}
+window.__sheet = out.toDataURL('image/png'); window.__ready = true;
+</script>
