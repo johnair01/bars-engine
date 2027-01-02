@@ -102,6 +102,9 @@ const keepAs='gift-fragment:'+location.pathname;let kept=location.hash.slice(1);
 const from=kept;for(const s of [()=>sessionStorage,()=>localStorage]){try{const st=s();if(from)st.setItem(keepAs,from);else if(!kept)kept=st.getItem(keepAs)||''}catch(_){}}
 const carry=u=>{if(!kept)return u;const i=u.indexOf('#');return i<0?u+'#'+kept:u+'&'+kept};`
 
+/** The way back in after the world is taken: put the kept fragment on the world's link and go. */
+export const returnScript = (landing: string) => `<script>${KEEP_FRAGMENT}\nlocation.replace(carry(${JSON.stringify(landing).replace(/</g, '\\u003c')}))</script>`
+
 // Every step is in the page from the start and the script reveals them. Only a press on "Take my world" posts the form.
 const SCRIPT = KEEP_FRAGMENT + `
 document.querySelectorAll('a[data-carry]').forEach(a=>{a.href=carry(a.getAttribute('href'))});

@@ -239,6 +239,20 @@ export async function claimInvite(world: string, token: string, playerId: string
   return { ok: true, landing: open.invite.landing, already }
 }
 
+/** The player who took a world through this link, or null. The link stays their way back in after it is spent. */
+export async function takenBy(world: string, token: string): Promise<{ player: string; landing: string } | null> {
+  if (!WORLD_SLUG.test(world) || !token) return null
+  const h = hashOf(token)
+  const i = ((await grantOf(world)).invites ?? []).find((x) => sameHash(x.hash, h))
+  return i?.claimedAt && i.claimedBy ? { player: i.claimedBy, landing: i.landing } : null
+}
+
+/** Does this player own or steward this world now? */
+export async function keepsWorld(playerId: string, world: string): Promise<boolean> {
+  const doc = await grantOf(world)
+  return doc.owner === playerId || doc.stewards.some((s) => s.player === playerId)
+}
+
 /** The world a live path belongs to: its first folder. */
 export const worldOfPath = (path: string) => path.split('/')[0] ?? ''
 

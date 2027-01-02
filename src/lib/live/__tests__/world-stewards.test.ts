@@ -244,7 +244,7 @@ describe('a claim link', () => {
     session.player = { id: 'p-pragya', name: 'Pragya' }
     const res = await claim('gift-world', token)
     expect(res.status).toBe(303)
-    expect(res.headers.get('location')).toBe(`${ORIGIN}/live/gift-world/candidate/index.html?steward=1`)
+    expect(res.headers.get('location')).toMatch(/^[^#]*\/live\/gift-world\/candidate\/index\.html\?steward=1#sv=wp1\.[\w.-]+$/)
     expect((await rpc(newcomerToken('p-pragya'), 'tools/list')).body.result!.tools!.map((t) => t.name)).toContain('put_live_files')
     const view = await call(KEY, 'steward_world', { world: 'gift-world' })
     expect(view.out.invites).toMatchObject([{ state: 'claimed', claimedBy: 'p-pragya' }])
@@ -324,7 +324,7 @@ describe('a claim link', () => {
     const press = () => claimPost(new NextRequest(`${ORIGIN}/steward/claim/gift-world?t=${token}`, {
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN, accept: 'application/json' }, body: new URLSearchParams({ t: token }).toString(),
     }), ctx('gift-world'))
-    expect(await (await press()).json()).toEqual({ landing: '/live/gift-world/candidate/index.html' })
+    expect(await (await press()).json()).toEqual({ landing: expect.stringMatching(/^\/live\/gift-world\/candidate\/index\.html#sv=wp1\.[\w.-]+$/) })
     expect((await call(KEY, 'steward_world', { world: 'gift-world' })).out.owner).toBe('p-pragya')
     expect((await press()).status).toBe(410)
   })

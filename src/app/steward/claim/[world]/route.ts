@@ -6,6 +6,7 @@
  *   button. Pressing it (POST) makes them the world's owner or steward as the link specifies, spends the link, and lands
  *   them in the world. GET never
  *   claims, so a link preview or prefetch cannot spend it. src/lib/live/world-stewards.ts holds the rules.
+ *   A spent link opens the world again for the player who spent it, with a save key for their account.
  *   An owner link to a world with a gift.json opens on the giver's own page instead (src/lib/live/gift-page.ts).
  * @permissions public (the token is the permission; a signed-in player claims)
  * @energyCost 0
@@ -17,8 +18,9 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { publicOrigin } from '@/lib/mcp-oauth'
-import { checkInvite, claimInvite } from '@/lib/live/world-stewards'
-import { giftOf, giftPage } from '@/lib/live/gift-page'
+import { checkInvite, claimInvite, takenBy } from '@/lib/live/world-stewards'
+import { KEEP_FRAGMENT, giftOf, giftPage, returnScript } from '@/lib/live/gift-page'
+import { withSaveKey } from '@/lib/live/world-progress'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -53,9 +55,19 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   const { world } = await ctx.params
   const token = req.nextUrl.searchParams.get('t') ?? ''
   const open = await checkInvite(world, token)
-  if (!open.ok) return refused(open.why)
   const player = await getCurrentPlayer()
   const here = `/steward/claim/${encodeURIComponent(world)}?t=${encodeURIComponent(token)}`
+  if (!open.ok) {
+    // A spent link stays the way back in for the player who spent it, with the place they left saved to their account.
+    const taken = open.why === 'claimed' ? await takenBy(world, token) : null
+    if (taken && !player) return page(200, 'Your world is here', `<h1>Your world is here</h1><p>Sign in and it opens where you stopped.</p>`
+      + `<p><a class="btn" href="/login?returnTo=${encodeURIComponent(here)}">Sign in</a></p><script>${KEEP_FRAGMENT}</script>`)
+    if (taken && player?.id === taken.player) {
+      const to = withSaveKey(`/live/${taken.landing}`, player.id, world)
+      return page(200, 'Opening your world', `<h1>Opening your world</h1><p><a href="${esc(to)}">Walk in</a></p>${returnScript(to)}`)
+    }
+    return refused(open.why)
+  }
   const gift = open.invite.role === 'owner' ? await giftOf(world) : null
   if (gift) {
     // Signing in comes back to the step where the world is taken, so nobody sits through the opening twice.
@@ -87,6 +99,6 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   const asJson = req.headers.get('accept') === 'application/json'
   if (!r.ok) return asJson ? NextResponse.json({ why: r.why }, { status: 410 }) : refused(r.why)
   // A gift walks into the world itself. Its Claude Code setup stays one link away on the gift's last card.
-  if (asJson) return NextResponse.json({ landing: `/live/${r.landing}` }, { headers: { 'Cache-Control': 'no-store' } })
-  return NextResponse.redirect(new URL(`/live/${r.landing}?steward=1`, publicOrigin()), 303)
+  if (asJson) return NextResponse.json({ landing: withSaveKey(`/live/${r.landing}`, player.id, world) }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.redirect(new URL(withSaveKey(`/live/${r.landing}?steward=1`, player.id, world), publicOrigin()), 303)
 }
