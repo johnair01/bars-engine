@@ -32,6 +32,8 @@ const eslintConfig = defineConfig([
     ".claude/**",
     "vendor/**",
     "public/vendor/**",
+    // Ajian Motion, vendored unchanged (MIT), with its bridge page; not project source:
+    ".agents/skills/ajian-motion/**",
     "prisma/generated/**",
     // The MCP Apps client, vendored as one string by scripts/mcp/vendor-ext-apps.mjs.
     "src/lib/board/look-app/ext-apps-bundle.generated.ts",
