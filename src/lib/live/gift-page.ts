@@ -91,7 +91,7 @@ const FILTERS = `<svg width="0" height="0" style="position:absolute" aria-hidden
 const LIGHT = `<svg viewBox="0 0 24 24"><path d="M3 11c0-5 4-8 9-8s9 3 9 8c-3 1.4-15 1.4-18 0z" fill="#dffbea" stroke="#3f8d66"/><path d="M10 12h4l.8 8.5h-5.6z" fill="#f4fff8" stroke="#3f8d66"/></svg>`
 
 // Every step is in the page from the start and the script reveals them. Only a press on "Take my world" posts the form.
-const SCRIPT = `
+export const SCRIPT = `
 const $=s=>document.querySelector(s),f=$('.frame'),go=$('#go'),form=$('#take'),steps=[...document.querySelectorAll('.step')],li=[...document.querySelectorAll('.lights li')],sp=[...document.querySelectorAll('.spore')];
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,wait=ms=>new Promise(r=>setTimeout(r,calm?60:ms));
 const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
@@ -99,6 +99,11 @@ const run=(name,to,ms)=>new Promise(done=>{if(calm){f.style.setProperty(name,to+
 const label=(t,seal)=>{go.textContent='';if(seal){const i=document.createElement('i');i.className='seal';go.append(i)}go.append(t)};
 const show=n=>{f.dataset.at=n;steps.forEach((s,i)=>s.classList.toggle('on',i===n));const h=steps[n].querySelector('h1');if(h)h.focus({preventScroll:true})};
 let at=+f.dataset.at,landing='';
+// A gift link can carry a private key after the # (#k=), which never reaches the server and is lost on the way through sign-up.
+// Live pages run sandboxed and cannot keep it, so this page keeps it for this tab and hands it on when the owner walks in.
+const KEEP='gift-key:'+location.pathname,found=(/[#&](k=[A-Za-z0-9_-]{20,})/.exec(location.hash)||[])[1]||'';
+let key=found;try{if(found)sessionStorage.setItem(KEEP,found);else key=sessionStorage.getItem(KEEP)||''}catch(_){}
+const withKey=u=>key?u+'#'+key:u,setup=$('#setup');if(setup&&key)setup.href=withKey(setup.getAttribute('href'));
 if(at===2){f.style.setProperty('--rise','114%');f.style.setProperty('--warm','190%');sp.forEach(s=>s.classList.add('on'));$('#root').style.display='none'}
 go.onclick=async e=>{
   e.preventDefault();
@@ -116,7 +121,7 @@ go.onclick=async e=>{
       landing=d.landing;at=3;show(3);label('Walk in');go.disabled=false;
     }catch(_){location.reload()}
     return}
-  location.href=landing;
+  location.href=withKey(landing);
 };`
 
 /**
@@ -141,7 +146,7 @@ export function giftPage(g: Gift, o: { action: string; token: string; signedInAs
     + `<div class="step${on(0)}"><h1 tabindex="-1">${esc(g.open.title)}</h1><p>${esc(g.open.body)}</p></div>`
     + `<div class="step"><ul class="lights">${g.lights.map((l) => `<li>${LIGHT}<span>${esc(l)}</span></li>`).join('')}</ul></div>`
     + `<div class="step${on(2)}"><h1 tabindex="-1">${esc(g.answer)}</h1><p class="hand">${esc(g.note)}</p><p class="sign">${esc(g.from)}</p>${who}</div>`
-    + `<div class="step"><h1 tabindex="-1">${esc(g.kept.title)}</h1><p>${esc(g.kept.body)}</p><p class="quiet"><a href="${esc(o.setup)}">Tend it from Claude Code</a></p></div>`
+    + `<div class="step"><h1 tabindex="-1">${esc(g.kept.title)}</h1><p>${esc(g.kept.body)}</p><p class="quiet"><a id="setup" href="${esc(o.setup)}">Tend it from Claude Code</a></p></div>`
     + `</section><form class="foot" id="take" method="post" action="${esc(o.action)}"><input type="hidden" name="t" value="${esc(o.token)}">`
     + `<button class="ub-button primary" id="go" type="button">${o.atTake ? '<i class="seal"></i>Take my world' : esc(g.open.button)}</button>`
     // Without a script nothing can open, so this is the one button, and it says what it does.
