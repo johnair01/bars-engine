@@ -56,6 +56,16 @@ Rules:
   choice in it. There is no meeting and no standing agent.
 - The coordinator's chat runs the same loop on his asks.
 
+## A new step goes inside a tool chats already hold
+
+A chat keeps the tool list it read when it connected, so a tool with a new name is out of reach of every chat already open. A new
+field on a tool it holds does arrive (tested from such a chat on 2027-01-02, record `weed-chats-act-on-an-old-picture-20270102-001`).
+
+- When a job needs a new step, have the tool people already call answer with that step, the way `put_kit_files` answers an upload slip.
+  Add a tool name only for a job that is wholly new.
+- When the board refuses or warns, its answer carries what the chat needs to finish. A weed record names which answer should have said it.
+- A ticket line that starts `TAKEN` means build nothing for it here.
+
 ## Every move names its worker
 
 A move names three parties: the **worker** answers for it, the **lane** carried it, and the **summoner** called him
