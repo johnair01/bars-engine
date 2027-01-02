@@ -815,6 +815,8 @@ async function postRpc(req: NextRequest) {
       if (look) return rpcResult(id, look)
       // Notes left upstream of what this call plays with (src/lib/work/notes.ts). Council callers only. A failed read never stops a call.
       const notes = !stewardCall && !isMember(who) && !isNewcomerGrant(who) ? await import('@/lib/work/notes') : null
+      const wrong = notes ? await notes.takeAnswers(db, resolvedName, args) : null
+      if (wrong) return rpcResult(id, withOldFormNote({ ...bad(wrong) }, old, serverVersion()))
       const stop = notes && resolvedName === 'put_live_files' ? await notes.stopToRead(db, args).catch(() => null) : null
       if (stop) return rpcResult(id, withOldFormNote({ content: [{ type: 'text' as const, text: JSON.stringify(stop) }], isError: true }, old, serverVersion()))
       const result = await callTool(name, args, who)

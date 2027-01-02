@@ -23,10 +23,10 @@ export type NodeType = (typeof NODE_TYPES)[number]
  * allows the asset graph to be legible"; src/lib/board/charge.ts). A vibeulon is held_by the `person:<player id>` whose felt
  * shift minted it, so a person's own graph is walkable (Wendell 2026-12-16: "award vibeulons to my personal sourcecred
  * graph"; src/lib/board/award.ts). A BAR `bar:<id>` minted its colorless vibeulon `vibeulon:<id>` at birth (NPG-14), so
- * a move record that cites the BAR walks on to that coin. A record advises the ticket, BAR, `worker:<name>`, person or live
+ * a move record that cites the BAR walks on to that coin. A record asks something of the ticket, BAR, `worker:<name>`, person or live
  * game it was written for, and the board hands it to whoever plays that next (src/lib/work/notes.ts).
  */
-export const EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'shown_in', 'inherits', 'minted_by', 'minted', 'bought', 'held_by', 'attempts', 'advises'] as const
+export const EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'shown_in', 'inherits', 'minted_by', 'minted', 'bought', 'held_by', 'attempts', 'asks'] as const
 export type EdgeKind = (typeof EDGE_KINDS)[number]
 
 export interface Edge { from: string; to: string; kind: EdgeKind }

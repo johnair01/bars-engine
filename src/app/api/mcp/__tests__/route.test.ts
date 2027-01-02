@@ -34,7 +34,10 @@ vi.mock('@/lib/db', () => ({
       create: async ({ data }: { data: Record<string, unknown> }) => { const row = { id: 's-new', endedAt: null, endReason: null, ticketId: null, claimId: null, ...data }; loop.sessions.push(row); return row },
       update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => { const row = loop.sessions.find((s) => s.id === where.id)!; Object.assign(row, data); return row },
     },
+    // No note is left on this work (notes.ts).
+    boardEdge: { findFirst: async () => null, findMany: async () => [] },
     workLoopClaim: {
+      findFirst: async () => null,
       findMany: async () => [],
       findUnique: async ({ where }: { where: { id: string } }) => loop.claims.find((c) => c.id === where.id) ?? null,
       create: async ({ data }: { data: Record<string, unknown> }) => { const row = { status: 'active', ...data }; loop.claims.push(row); return row },

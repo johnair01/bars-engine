@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 /**
@@ -15,7 +15,7 @@ describe.skipIf(!local)('a note left upstream', () => {
   let db: typeof import('@/lib/db').db
   let POST: typeof import('@/app/api/mcp/route').POST
   const files = new Map<string, Uint8Array>()
-  type Answer = Record<string, unknown> & { error?: string; leftForYou?: { say: string; notes: { title: string; body: string; on: string; handed?: unknown[] }[] } }
+  type Answer = Record<string, unknown> & { error?: string; leftForYou?: { say: string; notes: { title: string; body: string; on: string; handed?: unknown[]; answers?: unknown[] }[] } }
   const call = async (name: string, args: Record<string, unknown>) => {
     const res = await POST(new NextRequest('http://localhost/api/mcp', { method: 'POST', headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }))
@@ -31,7 +31,7 @@ describe.skipIf(!local)('a note left upstream', () => {
   }
   const leave = async (n: string, to: string) => {
     const r = await call('post_board_docs', { docs: [{ collection: 'records', docId: `${run}-${n}`, data: { kind: 'research', title: `Note ${n}`, path: `council/notes/${run}-${n}.md`, body: `Body ${n}`,
-      links: [{ to, kind: 'advises' }], provenance: { author: 'the other chat' } } }] })
+      links: [{ to, kind: 'asks' }], provenance: { author: 'the other chat' } } }] })
     expect(r.a.written, JSON.stringify(r.a)).toHaveLength(1)
   }
   const begin = async (ticketId: string, worker: string) => {
@@ -41,6 +41,16 @@ describe.skipIf(!local)('a note left upstream', () => {
     return { r, auth: { sessionKey: r.a.sessionKey as string, claimId: c.id, fencingToken: c.fencingToken } }
   }
   const titles = (a: Answer) => (a.leftForYou?.notes ?? []).map((n) => n.title)
+
+  // The lane has eight slots, so each test gives its own back.
+  const free = async () => {
+    const mine = await db.workTicket.findMany({ where: { sourceKey: { startsWith: 'notes' } }, select: { id: true } })
+    const claims = await db.workLoopClaim.findMany({ where: { ticketId: { in: mine.map(t => t.id) }, status: 'active' }, select: { id: true, sessionId: true } })
+    await db.workLoopClaim.updateMany({ where: { id: { in: claims.map(c => c.id) } }, data: { status: 'released', endedAt: new Date() } })
+    await db.workLoopSession.updateMany({ where: { id: { in: claims.map(c => c.sessionId) } }, data: { endedAt: new Date(), leaseUntil: null } })
+    await db.workTicket.updateMany({ where: { id: { in: mine.map(t => t.id) }, state: 'claimed' }, data: { state: 'held', claimedBy: null, leaseUntil: null } })
+  }
+  afterEach(() => free())
 
   beforeAll(async () => {
     process.env.DATABASE_URL = URL
@@ -53,38 +63,57 @@ describe.skipIf(!local)('a note left upstream', () => {
     const { setBackend } = await import('@/lib/board/content-store')
     setBackend({ name: 'memory', async read(k) { const b = files.get(k); return b ? { body: new Response(new Uint8Array(b)).body! } : null }, async write(k, b) { files.set(k, b) } })
     POST = (await import('@/app/api/mcp/route')).POST
+    await free()
   }, 60_000)
   afterAll(async () => {
     await db.boardEdge.deleteMany({ where: { fromNode: { startsWith: `record:${run}` } } })
     await db.$disconnect()
   })
 
-  it('reaches the holder of a claimed ticket in the next answer, once, and changes nothing he holds', async () => {
+  const answer = (n: string, say = 'did', how = 'Mended the neck and looked at it walking.') => ({ noteAnswers: [{ id: `${run}-${n}`, say, how }] })
+
+  it('reaches the holder whole once, then asks until he answers, and only he can answer', async () => {
     const id = await ticket('claimed'), { auth } = await begin(id, 'Tiller')
     const before = await db.workTicket.findUnique({ where: { id } })
     const refused = await call('amend_ticket', { id, done: 'Something else.' })
-    expect(refused.a.error).toContain(`"to": "ticket:${id}", "kind": "advises"`)
+    expect(refused.a.error).toContain(`"to": "ticket:${id}", "kind": "asks"`)
     await leave('torn', `ticket:${id}`)
     expect(await db.workTicket.findUnique({ where: { id } })).toEqual(before)
-    // Someone who is not the holder sees it and uses nothing up.
     expect(titles((await call('next_move', { ticket: id })).a)).toEqual(['Note torn'])
-    const next = await call('work_advance', { ...auth, summary: 'Read the work.' })
-    expect(titles(next.a)).toEqual(['Note torn'])
-    expect(next.a.leftForYou!.say).toMatch(/advice .*never an order/)
-    expect(titles((await call('work_advance', { ...auth, summary: 'Opened the options.' })).a)).toEqual([])
-    // The one who left it can see it was handed over.
-    expect((await call('read_ticket', { id })).a.leftForYou!.notes[0].handed).toMatchObject([{ claim: auth.claimId, tool: 'work_advance' }])
+    expect(titles((await call('work_advance', { ...auth, summary: 'Read the work.' })).a)).toEqual(['Note torn'])
+    const again = (await call('next_move', { ticket: id, workSession: auth })).a.leftForYou!
+    expect(again.notes).toBeUndefined()
+    expect(again.say).toContain(`${run}-torn (Note torn)`)
+    // Nobody answers for him, with no session or with a wrong key.
+    expect((await call('next_move', { ticket: id, ...answer('torn') })).a.error).toContain('Only the worker who holds this ticket')
+    expect((await call('next_move', { ticket: id, workSession: { ...auth, sessionKey: 'made-up' }, ...answer('torn') })).a.error).toContain('does not hold this claim')
+    expect((await call('next_move', { ticket: id, workSession: auth, ...answer('torn', 'did', 'ok') })).a.error).toContain('what you did')
+    // A chat whose tool list has no such field sends it as text.
+    const said = await call('next_move', { ticket: id, workSession: auth, noteAnswers: JSON.stringify(answer('torn').noteAnswers) })
+    expect(said.isError, JSON.stringify(said.a)).toBe(false)
+    expect(said.a.leftForYou).toBeUndefined()
+    expect((await call('read_ticket', { id })).a.leftForYou!.notes[0]).toMatchObject({ handed: [{ claim: auth.claimId, tool: 'work_advance' }], answers: [{ by: 'Tiller', say: 'did', ticket: id }] })
   })
 
-  it('stops one publish under that ticket, then lets the same call through', async () => {
+  it('refuses a publish until the note is answered, however often it is tried', async () => {
     const id = await ticket('publish')
     await begin(id, 'Tailor'); await leave('cut', `ticket:${id}`)
     const put = { ticket: id, files: [{ path: `${run}/body.json`, text: '{}' }] }
-    const first = await call('put_live_files', put)
-    expect(first.isError).toBe(true)
-    expect(first.a).toMatchObject({ notes: [{ title: 'Note cut', body: 'Body cut' }] })
+    for (let i = 0; i < 2; i++) expect((await call('put_live_files', put)).a).toMatchObject({ notes: [{ title: 'Note cut', body: 'Body cut' }] })
     expect([...files.keys()]).toEqual([])
-    expect((await call('put_live_files', put)).a.published).toHaveLength(1)
+    expect((await call('put_live_files', { ...put, ...answer('cut') })).a.published).toHaveLength(1)
+  })
+
+  it('refuses done until the note is answered, and a no is kept in the result with its reason', async () => {
+    const { moveTicket, closeTicket } = await import('@/lib/work/queue')
+    const id = await ticket('finish'), { auth } = await begin(id, 'Weaver')
+    await leave('hem', `ticket:${id}`)
+    expect(await moveTicket(db, id, 'claude', 'done', 'No code was needed.')).toMatchObject({ ok: false, status: 409, error: expect.stringContaining('Body hem') })
+    expect(await closeTicket(db, id, 'No code was needed.', 'mcp')).toMatchObject({ ok: false, status: 409 })
+    expect((await db.workTicket.findUnique({ where: { id } }))!.state).toBe('claimed')
+    await call('next_move', { ticket: id, workSession: auth, ...answer('hem', 'wont', 'The hem was already mended in the last round.') })
+    expect(await moveTicket(db, id, 'claude', 'done', 'No code was needed.')).toMatchObject({ ok: true })
+    expect((await db.workTicket.findUnique({ where: { id } }))!.result).toContain('"Note hem" NOT done (Weaver): The hem was already mended')
   })
 
   it('follows the worker, the BAR and the parent ticket downstream', async () => {
@@ -100,13 +129,12 @@ describe.skipIf(!local)('a note left upstream', () => {
     expect(titles((await call('work_advance', { ...auth, summary: 'Nothing for me.' })).a)).toEqual([])
   })
 
-  it('ends after a week, and when it is marked done', async () => {
+  it('does not get old, and ends when it is taken back', async () => {
     const id = await ticket('old'); await begin(id, 'Gardener')
     await leave('stale', `ticket:${id}`)
-    await db.boardEdge.updateMany({ where: { fromNode: `record:${run}-stale` }, data: { createdAt: new Date(Date.now() - 8 * 86_400_000) } })
-    expect((await call('next_move', { ticket: id })).a.leftForYou).toBeUndefined()
-    await leave('closed', `ticket:${id}`)
-    await db.boardSave.create({ data: { board: 'council', collection: 'records', docId: `${run}-closed`, data: { title: 'Note closed', path: 'council/notes/x.md', status: 'done' } } })
+    await db.boardEdge.updateMany({ where: { fromNode: `record:${run}-stale` }, data: { createdAt: new Date(Date.now() - 60 * 86_400_000) } })
+    expect(titles((await call('next_move', { ticket: id })).a)).toEqual(['Note stale'])
+    await db.boardSave.create({ data: { board: 'council', collection: 'records', docId: `${run}-stale`, data: { title: 'Note stale', path: 'council/notes/x.md', status: 'done' } } })
     expect((await call('next_move', { ticket: id })).a.leftForYou).toBeUndefined()
   })
 })

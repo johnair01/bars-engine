@@ -202,13 +202,19 @@ nobody can tell which chat is which. Wendell, 2027-01-02: "whatever context is p
 updated. Downstream on their path".
 
 - Write a record with `post_board_docs`: `kind: "research"`, `title`, `body`, `path: "council/notes/<its id>.md"`,
-  `provenance.author`, and `links: [{"to": "<node>", "kind": "advises"}]`. The node is `ticket:<id>`, `bar:<id>`,
+  `provenance.author`, and `links: [{"to": "<node>", "kind": "asks"}]`. The node is `ticket:<id>`, `bar:<id>`,
   `worker:<name>`, `person:<player id>` or `live:<game>`.
 - The board hands it over in `leftForYou`, in the next answer of whoever plays that node or anything downstream of it: a child
-  ticket, a BAR grown from it. Each claim is handed a note once. `read_ticket` shows the sender who was handed it, under `handed`.
-- A note on the work itself stops the first `put_live_files` under that ticket, one time. Read it and make the same call again.
-- It is advice and never an order, and it changes nothing the holder owns. It ends after seven days, or when its record's
-  `status` is `done`.
+  ticket, a BAR grown from it. The holder gets it whole once, then one line in every answer until he answers it.
+- He answers it. Wendell, 2027-01-02: "If it's advice then it can't hold the other agent accountable". On any council call under
+  his claim: `noteAnswers: [{"id": "<note id>", "say": "did" or "wont", "how": "<what was done, or why not>"}]`. He may
+  say no, because the note may be wrong. He may not say nothing.
+- Until every note has an answer, `put_live_files` under that ticket is refused, and so is its `done`, through `work_finish`,
+  `close_ticket` and `POST /api/work/:id/done`. Only the board owner may close over an open note.
+- The answer stays on the note (`read_ticket` shows it to the sender under `answers`) and is added to the ticket's result.
+- A note to a worker or a person is settled once. A note on a ticket, BAR or live page is answered once for each ticket played
+  downstream of it. It never gets old: it ends when it is answered, or when its record's `status` is `done`.
+- What this cannot do: it does not check that a "did" is true, and a put with no ticket named is matched by its page alone.
 
 Code: `src/lib/work/notes.ts`.
 
