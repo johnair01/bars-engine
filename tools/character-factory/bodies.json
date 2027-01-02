@@ -1,0 +1,6 @@
+{"slender":      {"neckWidth": 1.45, "breast": 0.55, "pelvis": 0.95, "waist": 0.98},
+ "athletic":     {"neckWidth": 1.45, "breast": 0.3, "shoulder": 1.22, "rib": 1.12, "upperArmWidth": 1.4, "forearmWidth": 1.25, "thighWidth": 1.15, "waist": 0.95},
+ "curvy":        {"neckWidth": 1.45, "breast": 1.6, "pelvis": 1.25, "waist": 1.08, "thighWidth": 1.2, "glutes": 1.2},
+ "full-figured": {"neckWidth": 1.45, "breast": 1.9, "waist": 1.6, "pelvis": 1.35, "rib": 1.2, "thighWidth": 1.45, "upperArmWidth": 1.55, "forearmWidth": 1.25, "legWidth": 1.15},
+ "mature":       {"neckWidth": 1.45, "breast": 0.8, "waist": 1.2, "pelvis": 1.05, "shoulder": 0.95},
+ "broad":        {"neckWidth": 1.45, "breast": 0, "shoulder": 1.35, "rib": 1.4, "waist": 1.5, "pelvis": 1.05, "armWidth": 1.35, "upperArmWidth": 1.4, "legWidth": 1.2, "hand": 1.2}}

@@ -1,0 +1,27 @@
+'use strict'
+const assert=require('node:assert/strict')
+const {lab}=require('./face.cjs'),{validate,solve}=require('./agent.cjs')
+const lib=require('./library.json'),measure=require('./seamRatios.json')
+const d=require('./depth.js')(lab,lib,measure),j={...require('./AzureExample.json'),profileMode:'exact'}
+assert.throws(()=>validate({...j,depthPrior:'unknown'}))
+const raw=solve({...j,depthPrior:'off'}),auto=solve(j)
+assert.equal(raw.report.depthPrior.mode,'off')
+assert.equal(auto.report.depthPrior.families,12)
+assert.equal(auto.report.depthPrior.mode,'auto')
+assert.ok(auto.report.cheekCheck.maxSag<.009)
+assert.ok(Math.abs(auto.report.after.profileRmsPx-raw.report.after.profileRmsPx)<.1)
+assert.deepEqual(auto.report.after.frontErrorPx,raw.report.after.frontErrorPx)
+for(const k of Object.keys(j.parameters))assert.ok(!(k in auto.report.depthPrior.inferred))
+for(const [i,{p}] of lib.faces.entries()){
+ const q=lab.limit({...p,socket:.099,noseBed:.019})
+ const {p:t,report:r}=d.infer(q,{fixed:['socket','noseBed'],omit:i+1})
+ assert.equal(r.families,11)
+ assert.equal(t.socket,q.socket)
+ assert.equal(t.noseBed,q.noseBed)
+ assert.ok(!r.weights.some(([n])=>n===i+1))
+ assert.ok(Math.abs(r.weights.reduce((s,v)=>s+v[1],0)-1)<1e-8)
+ assert.ok(Object.values(r.inferred).every(Number.isFinite))
+ for(const k of ['mouth','eyeX','eyeH','eyeW','noseAt','mouthAt','height'])assert.equal(t[k],q[k])
+ assert.ok(!('cornerDepth' in d.infer({...q,mouthGap:.12}).report.inferred))
+}
+console.log('Preset depth prior',lib.faces.length,'families, manual overrides and projected points OK')
