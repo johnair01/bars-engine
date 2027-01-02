@@ -60,6 +60,16 @@ class Queue(unittest.TestCase):
         self.assertEqual(dead, [(1, 'draft')])
         self.assertFalse(due)
 
+    def test_every_reason_is_named_at_once(self):
+        # 1732 was told only that its checks were running, and its missing ticket came out after they passed.
+        pull = {'draft': True, 'mergeable_state': 'unstable', 'body': 'No id here'}
+        self.assertEqual(q.blocker(pull, lambda t: 'g'), 'draft; names no ticket; not mergeable (unstable)')
+        self.assertIsNone(q.blocker({'draft': False, 'mergeable_state': 'clean', 'body': ticket_id(1)}, lambda t: 'g'))
+
+    def test_one_still_waiting_on_github_is_not_dead_whatever_else_it_lacks(self):
+        pull = {'draft': False, 'mergeable_state': 'blocked', 'body': ''}
+        self.assertEqual(q.judge([(1, q.blocker(pull, lambda t: 'g'), 99)])[1], [])
+
 
 class Board:
     """A board that keeps tickets as the real one does: one ruling, source and title make one ticket."""
