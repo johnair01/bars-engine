@@ -63,6 +63,8 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
 
   // Steven MVP: a signed-in player's own orientation. status reads their BARs; walk writes one BAR in their own account.
   orientation_status: 'read', orientation_walk: 'board-management',
+  // The Commons computer: status reads the caller's own BARs; mark_weed writes one weed record as that player.
+  computer_status: 'read', mark_weed: 'board-management',
 
   // oracle-route-01: reads the hexagram BAR pool; writes nothing.
   oracle_route: 'read',

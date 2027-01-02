@@ -542,17 +542,17 @@ export const TOOLS = [
     title: 'Change a player\'s farm',
     description: 'Answer a player\'s capture by changing their farm. DATA changes apply at once: '
       + 'kind seed (text, 60 characters; to their Homestead satchel, one per `captureId` BAR), '
-      + 'plant (the player, or admin for a character or test player, walks: `seedId`, `slot`), note (text, 280) or object (lantern, bench, stone, flowers '
-      + 'or scarecrow, with optional text) on a slot 0 to 153. Anything that changes how the farm plays is a RULE: it is refused, '
-      + 'kept as a not-yet with its reason, and you bring it to Wendell as one board row. Send `ask` instead of `kind` to '
-      + 'file a rule request. Pass `before`, an https link to a before picture.',
+      + 'plant (the player, or admin for a character or test player, walks: `seedId`, `slot`), clear (walks, cuts a marked weed: `captureId` its record, text what it blocked), note (text, 280) or object (lantern, bench, stone, flowers '
+      + 'or scarecrow, with optional text) on a slot 0 to 153. A change to how the farm plays is a RULE: refused, '
+      + 'kept as a not-yet with its reason, and brought to Wendell as one board row; `ask` instead of `kind` '
+      + 'files one. `before`: an https before picture.',
     inputSchema: {
       type: 'object',
       properties: {
         playerId: { type: 'string', description: 'The player whose farm it is.' },
         captureId: { type: 'string', description: 'The capture (BAR or backlog item) this answers.' },
         slot: { type: 'integer', minimum: 0, maximum: 153 },
-        kind: { type: 'string', description: 'seed, plant, note or object.' },
+        kind: { type: 'string', description: 'seed, plant, clear, note or object.' },
         seedId: { type: 'string' },
         text: { type: 'string' },
         object: { type: 'string', description: 'lantern, bench, stone, flowers or scarecrow.' },
@@ -569,9 +569,8 @@ export const TOOLS = [
   {
     name: 'farm_world_read',
     title: 'Read a player\'s farm world',
-    description: 'Read what agents have changed on a player\'s farm: every change with its status and pictures, the '
-      + 'not-yets waiting on a rule decision, and the log. Pass `after` with `changeId` to attach the after picture, or '
-      + '`revert` with `changeId` to take a change back.',
+    description: 'Read a player\'s farm: each change agents made, with status and pictures, the not-yets, the marked weeds '
+      + 'and the log. `after` with `changeId` attaches the after picture; `revert` takes the change back.',
     inputSchema: {
       type: 'object',
       properties: {

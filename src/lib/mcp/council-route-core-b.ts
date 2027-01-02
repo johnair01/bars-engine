@@ -724,7 +724,7 @@ async function workerPlaysAs(args: Record<string, unknown>, who: Principal, play
 }
 
 /** True when the Board owner's admin grant acts for a character or a test player, who live in the game. */
-async function adminActsAs(who: Principal, playerId: string): Promise<boolean> {
+export async function adminActsAs(who: Principal, playerId: string): Promise<boolean> {
   const { ownerActsAs } = await import('@/lib/mcp/test-player-checkout')
   return ownerActsAs(who, playerId, id => db.player.findUnique({ where: { id }, select: { creatorType: true, contactType: true, contactValue: true } }))
 }
@@ -756,6 +756,14 @@ export async function farmWorldTool(name: string, args: Record<string, unknown>,
       return ok({ tier: 'data', applied: p.changed, where: 'plot', slot: p.slot, bar: held.id, steps: p.steps,
         note: p.changed ? 'They walked to the bed in their Homestead and planted it.' : 'It is already growing in that bed.' })
     }
+    // The sickle: walk to a marked weed and cut it, once a Clean Up has shown its cause is gone.
+    if (args.kind === 'clear') {
+      if (!who || who.via !== 'oauth' || (who.playerId !== playerId && !(await workerPlaysAs(args, who, playerId)) && !(await adminActsAs(who, playerId))))
+        return bad('farm_world_change: a real player clears their own weeds, signed in as themselves')
+      const { walkAndCut } = await import('@/lib/homestead/marked-weeds')
+      const c = await walkAndCut(db, playerId, String(args.captureId ?? '').replace(/^record:/, ''), typeof args.text === 'string' ? args.text : '')
+      return c.ok ? ok({ tier: 'data', applied: c.changed, slot: c.slot, steps: c.steps, compost: c.compost, note: c.note }) : bad(c.why)
+    }
     // A seed goes straight in the satchel; no parcel is sent (Wendell, 2026-12-30: "These seeds would go in satchels").
     if (args.kind === 'seed' || args.kind === 'sign') {
       const { grantSeed } = await import('@/lib/between/homestead-satchel')
@@ -775,7 +783,8 @@ export async function farmWorldTool(name: string, args: Record<string, unknown>,
   const id = typeof args.changeId === 'string' ? args.changeId : ''
   if (id && args.revert === true) { const r = await agentRevert(db, home.id, playerId, id, lane, now); return r.ok ? ok({ reverted: id }) : bad(r.why ?? 'not reverted') }
   if (id && args.after !== undefined) { const r = await agentAfter(db, home.id, playerId, id, args.after, now); return r.ok ? ok({ afterAttached: id }) : bad(r.why ?? 'not attached') }
-  return ok(await loadWorld(db, home.id, playerId))
+  const { weedsIn } = await import('@/lib/homestead/marked-weeds')
+  return ok({ ...(await loadWorld(db, home.id, playerId)), weeds: await weedsIn(db, playerId) })
 }
 
 /** The interactive lanes' tools: chatgpt_*, claude_team_* and gemini_*, each read against its own lane's allowlist. */

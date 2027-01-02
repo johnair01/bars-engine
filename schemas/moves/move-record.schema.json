@@ -825,6 +825,59 @@
       "minLength": 1,
       "maxLength": 2000
     },
+    "clears": {
+      "description": "Clean Up: the marked weed whose cause is gone, and the proof: a passing check, or a look with its three rounds.",
+      "type": "object",
+      "properties": {
+        "weed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "proof": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "exit": {
+                  "type": "number",
+                  "const": 0
+                }
+              },
+              "required": [
+                "command",
+                "exit"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "look": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "look"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "weed",
+        "proof"
+      ],
+      "additionalProperties": false
+    },
     "card": {
       "description": "Clean Up: EA move ID, e.g. fire_earth.",
       "type": "string",

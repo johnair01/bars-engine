@@ -40,6 +40,7 @@ import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, PLAY_TOOL_NAMES, ROW_DATA,
 import { publishedTypesOf, serverVersion, toolsFor } from '@/lib/mcp/tool-catalog'
 import { readOldForm, withOldFormNote } from '@/lib/mcp/stale-args'
 import { callOrientationStatus, callOrientationWalk } from '@/lib/orientation/checks'
+import { callComputerStatus, callMarkWeed } from '@/lib/computer/commons-computer'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
 import { hexagramPool, type PoolDb } from '@/lib/oracle-bridge/pool'
@@ -153,6 +154,7 @@ import {
   isMember,
   isNewcomerGrant,
   isWorldSteward,
+  newcomerComputerQualified,
   stewardWorldsOf,
   listPicturesTool,
   listResearchImages,
@@ -254,7 +256,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const result = await playAsTestPlayer(who, args, {
       newcomerOf: async (playerId) => {
         const stewardWorlds = await stewardWorldsFor(playerId)
-        return { via: 'oauth', playerId, clientId: 'test-player', scope: SCOPE_NEWCOMER, access: 'newcomer', ...(stewardWorlds.length ? { stewardWorlds } : {}) }
+        const computerQualified = await newcomerComputerQualified(playerId)
+        return { via: 'oauth', playerId, clientId: 'test-player', scope: SCOPE_NEWCOMER, access: 'newcomer', ...(stewardWorlds.length ? { stewardWorlds } : {}), ...(computerQualified ? { computerQualified } : {}) }
       },
       allowed: toolAllowedForWho,
       run: async (tool, toolArgs, as) => {
@@ -613,6 +616,12 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'remove_kit_file') return removeKitFileTool(args)
   if (name === 'orientation_status') return callOrientationStatus(args, who)
   if (name === 'orientation_walk') return callOrientationWalk(args, who)
+  if (name === 'computer_status') return callComputerStatus(args, who)
+  if (name === 'mark_weed') return callMarkWeed(args, who, {
+    write: async (doc, source) => sessionWriteGoverned(db, [doc], false, undefined, undefined, source),
+    actsFor: async id => (await import('@/lib/mcp/council-route-core-b')).adminActsAs(who, id),
+    grow: async weed => (await import('@/lib/homestead/marked-weeds')).growInHomestead(db, weed),
+  })
   if (name === 'whoami') {
     return ok({
       board: 'council',
@@ -795,7 +804,7 @@ async function postRpc(req: NextRequest) {
           { jsonrpc: '2.0', id, error: { code: -32003, message: who.via === 'lane-token'
             ? `${name} is not open to a lane token; a lane token calls the work loop tools for its own lane and read tools only`
             : isNewcomerGrant(who)
-              ? `${name} is not open to a newcomer connection (scope ${SCOPE_NEWCOMER}); it reaches whoami and create_custom_bar, and reading the board opens after orientation`
+              ? `${name} is not open to a newcomer connection (scope ${SCOPE_NEWCOMER}); it reaches whoami, create_custom_bar and the orientation tools; finishing orientation opens the Commons computer (computer_status says what is left)`
             : isMember(who)
               ? `${name} is not open to your Council role`
               : `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },

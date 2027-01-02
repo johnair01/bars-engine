@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { enter, newFarm, type Farm } from './farm'
+import { AGENT_BEDS, enter, newFarm, type Farm } from './farm'
 import { plantedHome } from './rules'
 
 /**
@@ -182,4 +182,14 @@ export async function saveOwnedSoilIfCurrent(db: OwnedPlotStore, playerId: strin
   observed: NonNullable<Awaited<ReturnType<typeof readOwnedSavedSoil>>>, farm: Farm) {
   if (observed.playerId !== playerId) return false
   return writeFarmSave(db, observed, farm)
+}
+
+/** The names of the weeds holding an agent's whole farm, or null while it still has a bed to work. */
+export async function homesteadFull(db: OwnedPlotStore, playerId: string): Promise<string[] | null> {
+  // A worker who has never opened a Homestead has no weeds, and a caller with no farm tables has nothing to count.
+  if (!db.betweenGarden || !db.betweenPrivate) return null
+  const soil = await readOwnedSavedSoil(db, playerId)
+  if (!soil) return null
+  const under = Object.values(soil.farm.slots).filter(s => s.state === 'weeded')
+  return under.length >= AGENT_BEDS ? under.flatMap(s => s.weeds?.map(w => w.title) ?? [s.plant?.line ?? 'an untended bed']) : null
 }
