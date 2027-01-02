@@ -45,7 +45,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   greybox_recognize: 'read', greybox_transform: 'read', inheritance_check: 'read', lane_availability: 'read',
   practice_check: 'read',
   ledger_catalog: 'read', ledger_state: 'read', ledger_visitor_view: 'read', list_applicable_bar_moves: 'read',
-  list_assets: 'read', list_bars: 'read', list_books: 'read', list_kit_files: 'read', list_live_files: 'read',
+  blockbench_check: 'read', list_assets: 'read', list_bars: 'read', list_books: 'read', list_kit_files: 'read', list_live_files: 'read',
   list_open: 'read', list_pictures: 'read', list_research_references: 'read', list_sprite_parts: 'read',
   list_tickets: 'read', look_record_dry_run: 'read', loop_checks: 'read', mechanic_eval: 'read',
   ontology_profile: 'read', pipeline_next: 'read', pipeline_status: 'read', play_read: 'read',
@@ -83,7 +83,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   import_custom_bar: 'board-management', instantiate_environment: 'board-management', ledger_edit: 'board-management',
   invest_charge: 'board-management', open_campaign: 'board-management', checkout_test_player: 'board-management', recheckout_test_player: 'board-management', release_test_player: 'board-management', play_as_test_player: 'board-management', ledger_publish: 'board-management', log_move: 'board-management', play_say: 'board-management', play_record_reading: 'board-management',
   post_feedback: 'board-management', post_ticket: 'board-management', propose_bar_cross_link: 'board-management', publish_research_image: 'board-management',
-  put_picture: 'board-management', open_upload: 'board-management', register_asset: 'board-management', register_existing_bible_reference: 'board-management',
+  put_picture: 'board-management', open_upload: 'board-management', register_asset: 'board-management', blockbench_register: 'board-management', register_existing_bible_reference: 'board-management',
   remove_kit_file: 'board-management', remove_live_file: 'board-management', revert_kit_file: 'board-management',
   revert_live_file: 'board-management', steward_world: 'board-management', steer_ticket: 'board-management', reconcile_terminal_attribution: 'board-management',
 
