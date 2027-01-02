@@ -72,7 +72,7 @@ const zoomBy = f => { if (!rig) return; rig.dist = Math.min(CAM.max, Math.max(CA
   jump.addEventListener('pointerdown', e => { e.preventDefault(); input.jump = true; });
   $('zoomIn').addEventListener('pointerdown', e => { e.preventDefault(); zoomBy(0.75); }); $('zoomOut').addEventListener('pointerdown', e => { e.preventDefault(); zoomBy(1.33); });
   addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (state.mode === 'walk' && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) { if (k === 'e' || k === '=' || k === '+') zoomBy(0.75); if (k === 'q' || k === '-') zoomBy(1.33); } }); }
-let walker = null, rig = null; const WALKER = Q.get('char') || 'tripo-warrior', FIG_H = 1.7;
+let walker = null, rig = null; const WALKER = Q.get('char') || 'sect-woman-b' /* the standard body first (CLAUDE.md, 2026-12-13) */, FIG_H = 1.7;
 async function makeWalker() {
   const man = (await manifest()).characters.find(c => c.key === WALKER), { gltf } = await loadGLB(CHAR_BASE + man.file);
   const fig = stand(gltf, FIG_H, man.yaw || 0), clips = Object.fromEntries(gltf.animations.map(a => [a.name, a]));

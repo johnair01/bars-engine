@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a332f">
+<title>The clip bank</title>
+<!-- The clip bank (2026-12-13): every figure plays every clip of the shared library by name. An R&D page, not a player-facing place.
+     ?who=f,m,door-elder-man (or all)  ?clip=Sword_Attack  ?t=0.6 holds every figure at that second (for pictures). -->
+<!-- @ui-bible ui-aesthetic-sheet003-material-b (the control panel is the shared lacquer and brass panel)
+     @ui-bible ui-aesthetic-sheet003-controls-b (plain shared buttons for the clips, outside the scene)
+     @ui-bible global-user-ui-bible-living-grammar-010-mobile-author-refine-001 (the figures stay in view on a phone)
+     @ui-bible global-user-ui-bible-v0-1 (44px targets, keyboard reachable, plain words) -->
+<link rel="stylesheet" href="/ui/tokens.css">
+<link rel="stylesheet" href="/ui/bible.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfdbe0; }
+  #stage canvas { display: block; touch-action: none; }
+  .hud.ub-panel { position: fixed; z-index: 5; left: 12px; top: calc(10px + env(safe-area-inset-top, 0px)); max-width: min(380px, calc(100vw - 24px)); margin: 0; display: grid; gap: var(--ui-s2); }
+  #msg { font-size: .85rem; }
+  .clips.ub-chips { position: fixed; z-index: 5; left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); flex-wrap: nowrap; overflow-x: auto; padding: 4px 12px; margin: 0; }
+  .clips .ub-button { flex: none; }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+} }</script>
+</head><body>
+<div id="stage" aria-label="Figures standing in a row, each playing the chosen library clip. Drag to look around."></div>
+<div class="hud ub-panel">
+  <b class="ub-title">The clip bank</b>
+  <select id="who" class="ub-field" aria-label="Who plays"></select>
+  <label class="ub-check"><input type="checkbox" id="repeat" checked> Repeat clips that play once</label>
+  <span id="msg">Loading the library…</span>
+</div>
+<nav class="clips ub-chips" id="clips" aria-label="Library clips"></nav>
+<script type="module" src="./clip-bank.js"></script>
+</body></html>

@@ -2,7 +2,8 @@
 
 Deprecated 2026-11-16 (Wendell: "We shouldn't be using this model for tests anymore now we have the cultivation model
 we've created. We need to deprecate this figure."). The cultivation characters it named as the replacement were themselves
-deprecated on 2026-12-25 ([`DEPRECATED_CULTIVATION_FIGURE.md`](DEPRECATED_CULTIVATION_FIGURE.md)). Do not use `public/between/m/dusk/average-dusk.glb` for a test, preview, look or new brief.
+deprecated on 2026-12-25 ([`DEPRECATED_CULTIVATION_FIGURE.md`](DEPRECATED_CULTIVATION_FIGURE.md)); the Foundry standard
+bodies took their place ([`SUPERSEDED_CHARACTER_FIGURES.md`](SUPERSEDED_CHARACTER_FIGURES.md)). Do not use `public/between/m/dusk/average-dusk.glb` for a test, preview, look or new brief.
 
 Nothing is deleted. These places still load the figure at runtime, so they are left alone until a pull request
 replaces each one with a sect character. Wendell decides the order.

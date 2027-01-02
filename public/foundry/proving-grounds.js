@@ -23,7 +23,7 @@ const G = buildGrounds(scene);
 const orbit = new OrbitControls(cam, R.domElement); orbit.enableDamping = true; orbit.dampingFactor = 0.08; orbit.minDistance = 0.8; orbit.maxDistance = 30; orbit.maxPolarAngle = Math.PI * 0.495;
 addEventListener('resize', () => { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
 
-const state = { mode: 'inspect', focus: 'tripo-female', walkerKey: 'tripo-female', render: 'textured', skeleton: false, clip: 'Idle_Loop', playing: true, speed: 1, loaded: false, errors: [] };
+const state = { mode: 'inspect', focus: 'tripo-female', walkerKey: 'sect-woman-b', /* the walker is the standard body first (CLAUDE.md, 2026-12-13) */ render: 'textured', skeleton: false, clip: 'Idle_Loop', playing: true, speed: 1, loaded: false, errors: [] };
 const C = {}; // key -> { man, gltf, info, clips, show:{holder,fig,mixer,action,helper}, baked }
 const report = { page: 'Foundry Proving Grounds, Experiment 003', userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency, characters: {}, fps: null, renderer: null };
 

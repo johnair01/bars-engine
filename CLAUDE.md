@@ -120,6 +120,16 @@ cultivation figure. Deprecated means labeled, not deleted:
 [`docs/DEPRECATED_CULTIVATION_FIGURE.md`](docs/DEPRECATED_CULTIVATION_FIGURE.md) and
 [`docs/DEPRECATED_DUSK_FIGURE.md`](docs/DEPRECATED_DUSK_FIGURE.md) list what still loads each one.
 
+The standard bodies among them are the ones in `public/foundry/characters/manifest.json` that carry
+`"adapter": "ual-tripo"`, sect-woman-b first (Wendell, 2026-12-13, on the Between walk test page: "This model in the
+beteeen walk should be one of our new standard models"; his Living Village 002 playtest passed sect-woman-b on
+2026-12-07: "character belongs in Calrunia; walking/running correct"). Load one with `loadPortable` in
+`public/foundry/core.js`; it plays every shared-library clip by name through the clip bank (`public/sect/cult/clipbank.js`).
+Wendell, 2026-12-13: "Swap them all now": every page that built the cultivation figure gets a standard body through
+`public/foundry/standard-figure.js` (`?figure=cult` on a page brings the old figure back for comparison); he looked at the
+test pages and passed them on 2026-12-27 ("They look right, ship it"). The moves the standard bodies can't do yet are
+listed in [`docs/SUPERSEDED_CHARACTER_FIGURES.md`](docs/SUPERSEDED_CHARACTER_FIGURES.md).
+
 ## Stack
 
 TypeScript, Next.js 14+, Prisma (PostgreSQL), Tailwind CSS, AI SDK. Source in `src/`, tests in `tests/`.

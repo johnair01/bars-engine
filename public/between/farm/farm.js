@@ -217,7 +217,7 @@ const faceDir = () => V(Math.sin(avatar.rotation.y), 0, Math.cos(avatar.rotation
 let CU = null;   // { W, F, FG, ank0 }
 async function loadCultivator() {
   try {
-    const [{ makeWalker }, FG] = await Promise.all([import('../cult/walker.js'), import('../cult/make/figure.js')]);
+    let [{ makeWalker }, FG] = await Promise.all([import('../cult/walker.js'), import('../cult/make/figure.js')]);
     const W = await makeWalker({ who: 'f', outfit: 'A2' }), F = W.X.F;
     const turn = -Math.atan2(F.fr.f.x, F.fr.f.z);   // face +z in the holder, as cult/player-body.js does, so avatar.rotation.y turns her
     if (Math.abs(turn) > 1e-3) { F.root.rotation.y = turn; F.fr.f.applyAxisAngle(V(0, 1, 0), turn); F.fr.l.applyAxisAngle(V(0, 1, 0), turn); F.root.updateMatrixWorld(true); }
@@ -228,6 +228,9 @@ async function loadCultivator() {
       o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material); });
     for (const c of [...avatar.children]) c.visible = false; avatar.add(W.holder); avatar.updateMatrixWorld(true);
     const lp = b => W.holder.worldToLocal(b.getWorldPosition(V()));
+    /* a Foundry standard body (walker.js since 2026-12-13, Wendell: "Swap them all now") is posed for the hoe by
+       foundry/standard-figure.js's aim and resetPose, which take the same bone names */
+    if (W.foundry) { const SF = await import('../../foundry/standard-figure.js'); FG = { aim: SF.aim, resetPose: SF.resetPose }; SF.resetPose(F); }
     CU = { W, F, FG, ank0: Math.min(lp(F.bones.ankleL).y, lp(F.bones.ankleR).y), lp }; hoeTool.visible = true;
   } catch (e) { console.warn('the cultivator figure did not load; the drawn figure stays', e); }
 }
