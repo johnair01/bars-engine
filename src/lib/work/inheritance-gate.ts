@@ -246,6 +246,35 @@ export async function checkInheritance(pin: Pin, sub: Submission, produced: { pa
 
   // Produced prerequisite: the art direction record.
   for (const r of reqs) {
+    if (r.produced === 'exhibit-game') {
+      const spec = produced.find((f) => f.path.endsWith('/exhibit-game.json'))
+      let game: Record<string, unknown> | null = null
+      try { game = spec ? JSON.parse(spec.text) as Record<string, unknown> : null } catch { /* malformed is refused below */ }
+      const states = Array.isArray(game?.states) ? game.states : []
+      const moves = Array.isArray(game?.transitions) ? game.transitions : []
+      const ids = new Set(states.filter((s): s is string => typeof s === 'string' && !!s.trim()))
+      const transitions = moves.length > 0 && moves.every((m) => m && typeof m === 'object'
+        && ids.has(m.from) && ids.has(m.to) && typeof m.action === 'string' && !!m.action.trim()
+        && typeof m.object === 'string' && !!m.object.trim()
+        && typeof m.visibleConsequence === 'string' && !!m.visibleConsequence.trim())
+      const engine = typeof game?.stateEngine === 'string' ? game.stateEngine : ''
+      const loaded = !!engine && produced.some((f) => f.path !== spec?.path && f.text.includes(engine))
+      const valid = ids.size >= 3 && transitions && loaded
+        && typeof game?.invitation === 'string' && !!game.invitation.trim()
+        && typeof game?.joyHypothesis === 'string' && !!game.joyHypothesis.trim()
+        && typeof game?.recovery === 'string' && !!game.recovery.trim()
+        && typeof game?.persistence === 'string' && !!game.persistence.trim()
+        && typeof game?.completion === 'string' && !!game.completion.trim()
+        && typeof game?.gameDesignerReview === 'string' && !!game.gameDesignerReview.trim()
+        && typeof game?.artDirectionRevision === 'string' && !!game.artDirectionRevision.trim()
+        && typeof game?.conceptPOV === 'string' && !!game.conceptPOV.trim()
+      if (!valid) missing.push({ requirement: r.id, tier: 'produced', reason: 'missing or invalid exhibit-game.json with a loaded engine, states, observable legal transitions and continuity', fix: r.fix })
+    }
+    if (r.id === 'ui-bible' && pin.profiles.includes('commons-exhibit-game-v1')) {
+      const surfaces = produced.filter((f) => /\.(?:html|css|js|mjs)$/.test(f.path) && /<(?:button|input|select|textarea)\b|createElement\(['"](?:button|input|select|textarea)['"]\)|\.onclick\s*=/.test(f.text))
+      for (const surface of surfaces) if (!/@ui-bible\s+[\w-]+/.test(surface.text) || !/(?:ub-|--ui-|card-tokens)/.test(surface.text))
+        missing.push({ requirement: r.id, tier: 'produced', reason: `${surface.path} has controls without a UI Bible citation and shared visual piece`, fix: r.fix })
+    }
     if (r.produced !== 'art-direction') continue
     const id = (sub.artDirection ?? '').trim()
     const doc = id ? await reader.record(id) : null
