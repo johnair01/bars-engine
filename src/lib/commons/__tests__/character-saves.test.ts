@@ -35,6 +35,10 @@ describe('character save', () => {
         expect(JSON.stringify(r)).not.toContain('victim')
         expect(JSON.stringify(r)).not.toContain('dropped')
     })
+    it('keeps a Training Wrap body with every slider its drawn face starts from', () => {
+        const look = { v: 1, t: 6, tone: 3, deep: 0.3, warm: -0.5, hair: 8, h: 1, jw: 0.45, jc: -0.79, cf: 0.509, by: -0.069, es: 0.25, et: -0.036, sk: [122, 70, 48] }
+        expect(checkCharacter({ ...recipe, body: { index: 17, key: 'a2-curvy', door: 'a2-curvy', sha256: 'b'.repeat(64) }, head: { mode: 'composer', look } })).toMatchObject({ body: { index: 17, key: 'a2-curvy' }, head: { mode: 'composer', look } })
+    })
     it('refuses an old recipe or one with no body', () => {
         expect(checkCharacter({ ...recipe, version: 3 })).toMatchObject({ status: 400 })
         expect(checkCharacter({ ...recipe, body: {} })).toMatchObject({ status: 400 })
