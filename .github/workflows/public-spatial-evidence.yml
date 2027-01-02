@@ -1,0 +1,41 @@
+name: Public spatial evidence
+on:
+  pull_request:
+    paths:
+      - 'tools/foundry/ops/**'
+      - '.github/workflows/public-spatial-evidence.yml'
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/foundry/ops/lib/public-spatial.test.mjs
+      - run: npm ci
+      - run: npm install --prefix "$HOME/pw" playwright@1.51.1
+      - run: node -e "require(process.env.HOME+'/pw/node_modules/playwright')"
+      - run: "$HOME/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Prepare exact-revision control manifest
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import {execFileSync} from 'node:child_process'
+          const commit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/spatial.json',JSON.stringify({manifestVersion:1,operation:'browser-verify',profile:'public-spatial',id:'heaven-control',ticketId:'cmxhrplgl022o2oeh1y24csxo',commit,hosts:['bars-engine.vercel.app'],journeys:[{name:'inspection',viewport:'mobile',evidence:false,steps:[{kind:'goto',path:'/live/heaven-runtime-008/index.html?cam=CAM-008&v=2',expectStatus:200},{kind:'selector',selector:'body[data-ready="1"]',state:'attached',timeout:30000},{kind:'webgl'},{kind:'shot',label:'front'},{kind:'cameraDrag'},{kind:'shot',label:'side'},{kind:'cameraZoom'},{kind:'shot',label:'detail'},{kind:'noPageErrors'}]}]}))
+          JS
+      - name: Inspect public control scene
+        run: node tools/foundry/ops/browser_verify.mjs --manifest "$RUNNER_TEMP/spatial.json" --base https://bars-engine.vercel.app --hosted --out "$RUNNER_TEMP/spatial-evidence" --budget 180
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spatial-evidence
+          path: |
+            ${{ runner.temp }}/spatial.json
+            ${{ runner.temp }}/spatial-evidence/
+          if-no-files-found: warn
+          retention-days: 7
