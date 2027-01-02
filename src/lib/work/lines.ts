@@ -45,6 +45,8 @@ export const PERSONS_OWN: readonly string[] = [
   'answer_row', 'answer_look', 'fold_look', 'award_vibeulon', 'invest_charge', 'close_say', 'play_say', 'play_record_reading',
   // A newcomer's own walk through the orientation quest (src/lib/orientation/checks.ts).
   'orientation_walk',
+  // A qualified character's own weed, marked at the Commons computer (src/lib/computer/commons-computer.ts).
+  'mark_weed',
   // Only the Board owner's OAuth grant can check out and release a disposable test player.
   'checkout_test_player', 'recheckout_test_player', 'release_test_player', 'play_as_test_player',
 ]

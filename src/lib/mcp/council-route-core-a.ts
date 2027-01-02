@@ -34,7 +34,7 @@ import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { allTicketPages, ticketPages } from '@/lib/work/ticket-read'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, STEWARD_TOOLS, toolAllowedFor, verifyAccessToken, type Grant } from '@/lib/mcp-oauth'
+import { COMPUTER_TOOLS, memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, STEWARD_TOOLS, toolAllowedFor, verifyAccessToken, type Grant } from '@/lib/mcp-oauth'
 import { stewardWorldsFor } from '@/lib/live/world-stewards'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
 import { LANE_SLOT_RULE, laneForWorkToken } from '@/lib/work/lanes'
@@ -177,7 +177,7 @@ TOOLS.push(...CHATGPT_LANE_TOOLS.map((t) => JSON.parse(toGemini(JSON.stringify(t
 export type Principal =
   | { via: 'council-token' }
   | { via: 'lane-token'; lane: string }
-  | { via: 'oauth'; playerId: string; clientId: string; scope: Grant; access: 'admin' | 'member' | 'newcomer'; memberRole?: string; memberLanes?: string[]; memberPermissions?: string[]; memberCampaigns?: string[]; stewardWorlds?: string[] }
+  | { via: 'oauth'; playerId: string; clientId: string; scope: Grant; access: 'admin' | 'member' | 'newcomer'; memberRole?: string; memberLanes?: string[]; memberPermissions?: string[]; memberCampaigns?: string[]; stewardWorlds?: string[]; computerQualified?: boolean }
 
 /** The council token and a `council` grant read and write; a `council:read` grant reads only; a `newcomer` grant reaches NEWCOMER_TOOLS only. */
 export const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : who.via === 'lane-token' ? SCOPE_READ : SCOPE)
@@ -187,7 +187,9 @@ export const toolAllowedForWho = (who: Principal, tool: string): boolean => {
   if (who.via === 'lane-token') return READ_ONLY_TOOLS.includes(tool) || LOOP_TOOL_NAMES.has(tool)
   // A world steward (newcomer or member) also reaches world-local tools; stewardRefusal holds them to that world.
   if (isWorldSteward(who) && STEWARD_TOOLS.includes(tool)) return true
-  if (who.via === 'oauth' && who.scope === SCOPE_NEWCOMER) return toolAllowedFor(SCOPE_NEWCOMER, tool)
+  // A newcomer who finished orientation is qualified for the Commons computer (src/lib/computer/commons-computer.ts).
+  if (who.via === 'oauth' && who.scope === SCOPE_NEWCOMER)
+    return toolAllowedFor(SCOPE_NEWCOMER, tool) || (who.computerQualified === true && COMPUTER_TOOLS.includes(tool))
   if (who.via === 'oauth' && who.access === 'member') return memberToolAllowed(tool, who.memberRole)
   return toolAllowedFor(scopeOf(who), tool)
 }
@@ -204,6 +206,16 @@ export function notInvited(): NextResponse {
     status: 403,
     headers: { ...NO_STORE, 'WWW-Authenticate': `Bearer error="access_denied", resource_metadata="${resourceMetadataUrl()}"` },
   })
+}
+
+/** Whether a newcomer's orientation is finished, which qualifies their character for the Commons computer. A failed read qualifies no one. */
+export async function newcomerComputerQualified(playerId: string): Promise<boolean> {
+  try {
+    const { computerQualification } = await import('@/lib/computer/commons-computer')
+    return (await computerQualification(playerId)).qualified
+  } catch {
+    return false
+  }
 }
 
 /** Who is calling: the council token (agents) or an OAuth access token (a claude.ai connector); otherwise a refusal. */
@@ -224,7 +236,8 @@ export async function authenticate(req: NextRequest): Promise<Principal | NextRe
       // A world steward grant adds the live-store tools for that world only (world-stewards.ts).
       if (who.scope === SCOPE_NEWCOMER) {
         const stewardWorlds = await stewardWorldsFor(who.playerId)
-        return { via: 'oauth', ...who, access: 'newcomer', ...(stewardWorlds.length ? { stewardWorlds } : {}) }
+        const computerQualified = await newcomerComputerQualified(who.playerId)
+        return { via: 'oauth', ...who, access: 'newcomer', ...(stewardWorlds.length ? { stewardWorlds } : {}), ...(computerQualified ? { computerQualified } : {}) }
       }
       const access = await resolveCouncilAccess(who.playerId)
       if (!access) return notInvited()
