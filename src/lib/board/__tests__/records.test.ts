@@ -63,7 +63,7 @@ describe('sessionWrite records (store-only)', () => {
     ])
     expect(r.refused).toEqual([])
     expect(r.written).toEqual(['records/rows-store-only-1', 'records/resolved-positions-build'])
-    expect(db.rows.map(x => x.data)).toEqual([rowsDoc, resolvedDoc])
+    expect(db.rows.map(x => x.data)).toEqual([rowsDoc, resolvedDoc].map(d => ({ ...d, savedAt: expect.any(String) })))
   })
 
   it('accepts a research study record (the council research kind)', async () => {
@@ -74,7 +74,7 @@ describe('sessionWrite records (store-only)', () => {
       { collection: 'records', docId: 'research-2026-11-10-calrunia-gm-guide-answers', data: doc },
     ])
     expect(r).toEqual({ written: ['records/research-2026-11-10-calrunia-gm-guide-answers'], same: 0, refused: [] })
-    expect(db.rows[0].data).toEqual(doc)
+    expect(db.rows[0].data).toEqual({ ...doc, savedAt: expect.any(String) })
   })
 
   it('accepts a record whose path names board/, refuses one naming neither prefix', async () => {
