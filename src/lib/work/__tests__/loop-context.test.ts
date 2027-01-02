@@ -8,6 +8,7 @@ import { PrismaClient } from '@prisma/client'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { callLoopMcpTool } from '@/lib/mcp/loop-tools'
 
+vi.mock('server-only', () => ({}))
 // The in-memory store keeps no players; the named worker every claim now carries is a fixed one here.
 vi.mock('@/lib/mcp/agent-player', async (orig) => ({ ...(await orig<object>()), getOrCreateAgentPlayer: async () => ({ id: 'p-tiller', created: false }) }))
 import { writeTicketEdges } from '@/lib/board/edges-write'

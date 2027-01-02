@@ -64,6 +64,15 @@
             "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/ui-bible.mjs --hook"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/council/tools/recall.py --hook",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SubagentStop": [

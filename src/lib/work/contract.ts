@@ -108,3 +108,15 @@ export function contractLine(c: TicketContract): string {
   const lacks = `Lacks ${gaps.map(g => names[g]).join(', ')}.`
   return req.length ? `${lacks} Freebuff and DeepAI skip it until those are named.` : `${lacks} Any lane may take it.`
 }
+
+/**
+ * The line a ticket's reader sees. A ticket another chat holds says that first: on 2027-01-01 read_ticket answered "any
+ * lane may take it" for a claimed ticket, and a second chat built the same work.
+ */
+export function ticketLine(t: { state: string; claimedBy?: string | null; leaseUntil?: Date | null }, c: TicketContract, now = new Date()): string {
+  const line = contractLine(c)
+  if (t.state !== 'claimed' || (t.leaseUntil && t.leaseUntil <= now)) return line
+  const until = t.leaseUntil ? ` until ${t.leaseUntil.toISOString().slice(0, 16)}Z unless it is renewed` : ''
+  return `TAKEN: ${t.claimedBy ?? 'another chat'} is working on this${until}. If that is not this chat, build nothing for it here. `
+    + 'Take another ticket with whats_next, or read this one again after the claim ends.'
+}

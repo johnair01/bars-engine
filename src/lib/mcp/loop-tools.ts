@@ -12,6 +12,8 @@ import { equipFor, EXITS, putDown } from '@/lib/work/equip'
 import { gateDays } from '@/lib/work/gate-days'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { goalOwners, reconcileTerminalAttribution } from '@/lib/board/context-reconcile-db'
+import { recall } from '@/lib/board/recall'
+import { findResearch } from '@/lib/board/store'
 import { LANE_SLOT_RULE } from '@/lib/work/lanes'
 import { fittingWorkers, readWorkerCard, workerHref, workerRequired } from '@/lib/work/worker'
 import type { Proposed } from '@/lib/board/closing-read'
@@ -220,6 +222,10 @@ export async function callLoopMcpTool(
   name: string, args: Record<string, unknown>, who: LoopWho, db: PrismaClient,
 ): Promise<Result | null> {
   if (!LOOP_TOOL_NAMES.has(name)) return null
+  // Research titles go only to callers who may search the research themselves: a member or newcomer connection gets no recall.
+  const mayRecall = who.via !== 'oauth' || who.access === 'admin'
+  const recallFor = async (title?: string | null) => (mayRecall && title
+    ? recall(title, (q, limit, offset) => findResearch(q, limit, offset, db)) : null)
   if (name === 'reconcile_terminal_attribution') {
     const ticketId = typeof args.ticketId === 'string' ? args.ticketId.trim().replace(/^ticket:/, '') : ''
     if (!/^[A-Za-z0-9_-]{3,64}$/.test(ticketId))
@@ -241,7 +247,7 @@ export async function callLoopMcpTool(
   if (name === 'next_move') {
     const ticket = typeof args.ticket === 'string' ? args.ticket.trim().replace(/^ticket:/, '') : ''
     if (!/^[A-Za-z0-9_-]{3,64}$/.test(ticket)) return out({ board: 'council', ok: false, error: 'next_move needs ticket: the ticket id' }, true)
-    const t = await db.workTicket.findUnique({ where: { id: ticket }, select: { id: true, lane: true, basis: true, brief: true } })
+    const t = await db.workTicket.findUnique({ where: { id: ticket }, select: { id: true, lane: true, basis: true, brief: true, title: true } })
     if (!t || t.lane === EXECUTION_LANE) return out({ board: 'council', ok: false, error: `next_move: ${ticket} is not a ticket the store holds` }, true)
     const witnesses = await readLedgerWitnesses(db as unknown as LedgerDb, ticket)
     const ledger = witnesses.map(w => w.record)
@@ -280,9 +286,11 @@ export async function callLoopMcpTool(
     const charges = await readOpenChargeBars(db as unknown as LedgerDb, ticket).catch(() => [])
     const dealt = charges.map(c => ({ chargeBar: c.id, charge: c.charge, hand: handForCharge(c.charge) })).filter(c => c.hand)
     const hand = dealt[0]?.hand ?? null
+    const known = answer.next === 'wakeUp' ? await recallFor(t.title) : null
     return out({ board: 'council', ticket, ...answer, requirementSources, ...(claimQualification ? { claimQualification } : {}), call: callsFor(ticket, answer), ...(answer.next === 'openUp' ? { example: OPEN_UP_EXAMPLE } : {}), frames: framesOf(ledger), ...(late.length ? { late } : {}),
       ...(audit.gaps.length ? { audit: audit.gaps } : {}), ...(audit.simulated ? { simulated: SIMULATED_OPEN_UP } : {}),
       ...(hand ? { hand, handMoves: hand.moves, charges: dealt.map(c => ({ chargeBar: c.chargeBar, vector: c.charge.vector, emotion: c.charge.emotion ?? null, element: c.hand!.element })) } : {}),
+      ...(known ? { recall: known } : {}),
       workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
   }
   const common = { claimId: String(args.claimId ?? ''), fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN }
@@ -359,5 +367,7 @@ export async function callLoopMcpTool(
   const card = called ? await readWorkerCard(db, called.name).catch(() => null) : null
   const earlier = card?.visits.filter(v => v.claimId !== claimId).slice(0, 5)
     .map(v => ({ ticket: v.ticketId, title: v.title, at: v.at.toISOString(), moves: v.moves }))
-  return out({ ...r, ...(called ? { card: workerHref(called.name), earlier: earlier ?? 'could not be read; open his card', ...(card ? { lines: card.lines } : {}) } : {}), ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}), ...(closingRead ? { closingRead } : {}) })
+  const begun = name === 'work_begin' ? (r as { ticket?: { title?: string } }).ticket?.title : undefined
+  const known = await recallFor(begun)
+  return out({ ...r, ...(known ? { recall: known } : {}), ...(called ? { card: workerHref(called.name), earlier: earlier ?? 'could not be read; open his card', ...(card ? { lines: card.lines } : {}) } : {}), ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}), ...(closingRead ? { closingRead } : {}) })
 }

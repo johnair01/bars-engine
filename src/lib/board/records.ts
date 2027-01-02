@@ -18,6 +18,33 @@ export const ONTOLOGY_PROFILE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/
 /** One megabyte: a callsheet with its history fits; nothing legitimate is bigger. */
 export const MAX_RECORD_BYTES = 1024 * 1024
 
+/**
+ * The catalog card of a stored record: how it is found, never what it says. Wendell, 2027-01-01: "Create a weed for not
+ * being able to retitle", after an old rig record kept recommending a method a newer study had replaced. An `update` may
+ * change these fields and nothing else, so the text, kind, path, status and provenance a record was filed with stand.
+ */
+const CATALOG_LISTS = ['tags', 'strands', 'concepts', 'aliases'] as const
+export const CATALOG_FIELDS = ['title', 'answer', 'supersededBy', ...CATALOG_LISTS] as const
+const MAX_ANSWER = 400
+
+export function catalogErrors(data: Record<string, unknown>): string[] {
+  const errors: string[] = []
+  const other = Object.keys(data).filter(k => !CATALOG_FIELDS.includes(k as never))
+  if (other.length) errors.push(`a stored record's update changes its catalog card only (${CATALOG_FIELDS.join(', ')}), not `
+    + `${other.join(', ')}; new text is a new docId`)
+  if (!Object.keys(data).length) errors.push('name at least one catalog field')
+  const line = (v: unknown, max: number) => typeof v === 'string' && /\S/.test(v) && v.length <= max && !/[\r\n]/.test(v)
+  if ('title' in data && !line(data.title, 300)) errors.push('title is one line of at most 300 characters')
+  if ('answer' in data && !line(data.answer, MAX_ANSWER)) errors.push(`answer is one line of at most ${MAX_ANSWER} characters: what the study found`)
+  if ('supersededBy' in data && data.supersededBy !== null && !line(data.supersededBy, 200))
+    errors.push('supersededBy is the docId of the record that replaced it, or null to lift it')
+  for (const k of CATALOG_LISTS) {
+    const v = data[k]
+    if (k in data && !(Array.isArray(v) && v.length <= 24 && v.every(x => line(x, 80)))) errors.push(`${k} is a list of at most 24 short phrases`)
+  }
+  return errors
+}
+
 export function recordErrors(data: Record<string, unknown>): string[] {
   const errors: string[] = []
   if (!RECORD_TYPES.includes(data.kind as never)) errors.push(`a record's kind is one of ${RECORD_TYPES.join(', ')}`)

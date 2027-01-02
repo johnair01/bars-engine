@@ -37,12 +37,13 @@ export const TOOLS = [
   {
     name: 'post_rows',
     title: 'Post Council Board rows',
-    description: 'Post rows to the Council Board, one document per row, lifting any inline picture to a stored link. '
-      + 'The board shows them at its next load, and no pull request carries them. A row that fails the row rule or the '
-      + 'picture gate is refused with its reason. A look replaces older looks by `supersedes`: a list of row ids (the old '
-      + '`replaces` is read as the same thing). A look with no `supersedes` replaces the open looks of its strand (`<stem>-look-N`, '
+    description: 'Post rows to the Council Board, one document per row, storing any inline picture. '
+      + 'The board shows them at its next load. A row that fails the row rule or the '
+      + 'picture gate is refused with its reason. A look says `about`: asset (with `reference`, `rounds`: scripts/looks/rounds.py), '
+      + 'reference, words or play. A look replaces older looks by `supersedes`: a list of row ids (or '
+      + '`replaces`). A look with no `supersedes` replaces the open looks of its strand (`<stem>-look-N`, '
       + 'lower N); `supersedes: []` posts a parallel look. The answer names each replaced look, his answer and note on it, and '
-      + 'what to carry into the new look: carry them before you stop. A question he answered keeps its words: a new question takes '
+      + 'what to carry into the new look. A question he answered keeps its words: a new question takes '
       + 'a new id. A `ship-batch-<n>` question needs the stored pass `ship-batch-read-<n>` with the same `batch`, and its `carrier`. '
       + '`carrier` on a question names the ticket that carries out his answer: the answer wakes it and files no new ticket. With none named, the answer goes to the tickets that wait on the question.',
     inputSchema: {
@@ -85,7 +86,7 @@ export const TOOLS = [
   {
     name: 'search_research',
     title: 'List or search Council research',
-    description: 'Discover research by ordinary-language terms in titles, text, tags, strands and related concepts. Omit query to list. Read a result with read_rows, collection records.',
+    description: 'Search research in plain words: titles, text, tags, strands, concepts. Omit query to list. Read one with read_rows, collection records.',
     inputSchema: {
       type: 'object',
       properties: { query: { type: 'string', maxLength: 300 }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 } },
@@ -278,8 +279,9 @@ export const TOOLS = [
   {
     name: 'post_board_docs',
     title: 'Write board documents',
-    description: 'Write Your steps lists and steps, Outreach contacts and shows, and the council\'s records, through the '
-      + 'same sessionWrite call as POST /api/board/session-writes. Rows stay with post_rows.',
+    description: 'Write Your steps lists and steps, Outreach contacts and shows, and the council\'s records, as '
+      + 'POST /api/board/session-writes does. Rows stay with post_rows. On records '
+      + 'update sets only title, answer, tags, strands, concepts, aliases, supersededBy.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -511,9 +513,9 @@ export const TOOLS = [
     title: 'Amend a ticket\'s contract',
     description: 'Repair the contract of a ready or held ticket in place (POST /api/work/:id/amend): set `repo`, `files`, `done`, `goal`, '
       + '`parent` and/or `campaign` without filing a new ticket. The id, his ruling, the source and the rows stay; each change is '
-      + 'logged in basis.amendments with who, when, why and old and new values. A claimed, done or failed ticket is refused, and so is a bad '
+      + 'logged in basis.amendments with who, when, why and old and new values. A claimed ticket is refused (the refusal says how to leave its holder a note), so is a done or failed one, a bad '
       + 'repo (owner/name), an empty files list, an absolute path or "..", or an unknown field. Binding a parent or campaign, replacing a resolving goal, or correcting the title or brief needs `authority` (his words and where he said them). '
-      + 'The answer\'s `alignment` is what the next claim will read. A repeat changes nothing (`changed: false`).',
+      + 'A repeat changes nothing (`changed: false`).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1053,7 +1055,8 @@ export const TOOLS = [
               path: { type: 'string', description: '`<game>/<file>`, e.g. `lantern-walk/index.html`.' },
               text: { type: 'string', description: 'The file as text.' },
               base64: { type: 'string', description: 'The file as base64, for pictures, models, sound and wasm.' },
-              sha: { type: 'string', description: 'Or the sha256 of bytes sent with open_upload.' },
+              sha: { type: 'string', description: 'Or its sha256, with size: answers an upload slip.' },
+              size: { type: 'integer' },
             },
             required: ['path'],
           },
@@ -1135,8 +1138,7 @@ export const TOOLS = [
   {
     name: 'open_upload',
     title: 'Open an upload',
-    description: 'For files too big to type: a 15-minute slip each. PUT the bytes from your shell, then publish with '
-      + 'put_live_files or put_kit_files as {path, sha}.',
+    description: 'Upload slips for files too big to type. put_live_files and put_kit_files give them too.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1172,7 +1174,8 @@ export const TOOLS = [
               path: { type: 'string', description: '`<game>/<file>`, e.g. `sect-battle/dev/pix.py`.' },
               text: { type: 'string', description: 'The file as text.' },
               base64: { type: 'string', description: 'The file as base64, for pictures, models and sound.' },
-              sha: { type: 'string', description: 'Or the sha256 of bytes sent with open_upload.' },
+              sha: { type: 'string', description: 'Or its sha256, with size: answers an upload slip.' },
+              size: { type: 'integer' },
             },
             required: ['path'],
           },

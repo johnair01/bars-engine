@@ -319,6 +319,8 @@ export const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture w
   + 'in a pull request. A round starts at pipeline_status and asset_brief, and asset_verify reads the judge receipt '
   + 'before its look posts. A character is composed with compose_sprite, from the parts list_sprite_parts answers: the '
   + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published. '
+  + 'Before a Wake Up, a build or a second try at a fix, call search_research with the subject in one or two plain words and read '
+  + 'what fits: the answer is often already stored. next_move and work_begin hand you a first `recall`. '
   + 'Every piece of work is done by a named worker: call work_begin with ticketId, worker (his name) and summoner (who '
   + 'called him) before any move. A call with no worker is refused and lists the workers whose past work fits; call one of '
   + 'them, or name a new one. '

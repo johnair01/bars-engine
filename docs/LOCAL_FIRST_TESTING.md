@@ -129,6 +129,18 @@ He looks at a change in one of three ways, in this order:
    pictures yourself first (check-before-he-sees-it). Then attach them to the thread reply, or carry them into a look
    row the usual way (six-faces-council `docs/stills-round.md`, `docs/merging.md` "A look row is checked"): a look's
    Open it shows its stills through `/board/look`, which needs no preview.
+   **An asset meets its reference three times before he sees it** (Wendell, 2027-01-01: "we check three times before it
+   gets in front of me"). The board refuses a look about an asset without its reference and three rounds
+   (`src/lib/board/three-rounds.ts`). One tool makes them:
+   ```bash
+   python3 scripts/looks/rounds.py start DIR --reference concept.png --now build.png
+   python3 scripts/looks/rounds.py round DIR --changed "the light sits on the person" --now build-2.png   # three or more
+   python3 scripts/looks/rounds.py close DIR    # the row's fields, and the pictures to store first
+   ```
+   It sets every version beside the reference with no numbers and no marks, because he judges with his own eyes. A change
+   that moves away from the reference is put back and does not count. A look says what it is `about`: `asset`, `reference`
+   (he picks what to build toward), or `words` or `play` with `why_no_reference`. A picture sent straight into a chat goes
+   as the last sheet, or through `rounds.py stamp`, which marks it NOT CHECKED. His private drawings use `close --private`.
 2. **The app on his Mac (Remote Control).** When he wants to click through it himself, a Remote Control session
    starts the branch on his Mac and replies with the `http://localhost:<port>` URL.
 3. **Production, after the daily deploy.** Once the change ships (section 7) it is on bars-engine.vercel.app.

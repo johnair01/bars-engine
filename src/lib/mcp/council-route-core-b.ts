@@ -52,7 +52,7 @@ import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { amendTicket, correctionsOf } from '@/lib/work/amend'
-import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
+import { contractGaps, contractOf, ticketLine } from '@/lib/work/contract'
 import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp, chatVia } from '@/lib/board/author'
 import { workLaneGrant } from '@/lib/work/chatgpt-lane'
@@ -609,7 +609,7 @@ export async function readTicket(args: Record<string, unknown>, who: Principal):
   const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
   return ok({ board: 'council', corrections: correctionsOf(t.basis), ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
     claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
-    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links })
+    basis: t.basis }, contract, lacks: contractGaps(contract), line: ticketLine(t, contract), links })
 }
 
 export async function claudeContextTool(args: Record<string, unknown>, who: unknown): Promise<ToolResult> {
@@ -636,7 +636,7 @@ export async function ticketCheck(args: Record<string, unknown>, who: Principal)
   }
   const contract = contractOf(t.basis, t.brief)
   return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes },
-    contract, lacks: contractGaps(contract), line: contractLine(contract) })
+    contract, lacks: contractGaps(contract), line: ticketLine(t, contract) })
 }
 
 export async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
