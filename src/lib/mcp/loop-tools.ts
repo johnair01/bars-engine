@@ -1,8 +1,8 @@
 import type { PrismaClient } from '@prisma/client'
 import { verifiedInterviewsForAudit } from '@/lib/mcp/interview-acceptance'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
-import { readLedgerWitnesses, projectWorkFrame, readOpenChargeBars, type LedgerDb } from '@/lib/board/move-log'
-import { auditFrame, framesOf, lateMoves, nextMove, handForCharge, ROOT_FRAME, SIMULATED_OPEN_UP, type NextMove } from '@/lib/board/move-rules'
+import { ledgerEntry, ledgerPrefix, readLedgerWitnesses, projectWorkFrame, readOpenChargeBars, type LedgerDb } from '@/lib/board/move-log'
+import { auditFrame, frameOf, framesOf, lateMoves, LEGACY_FRAME, moveKey, nextMove, handForCharge, ROOT_FRAME, SIMULATED_OPEN_UP, type Move, type NextMove } from '@/lib/board/move-rules'
 import { linkBlockers, resolveWaits } from '@/lib/work/waits-on'
 import { contractOf } from '@/lib/work/contract'
 import { qualifyRequirementClaims, WORK_FINISH_EVIDENCE, type RequirementClaim } from '@/lib/board/requirement-source'
@@ -73,6 +73,54 @@ export const RECONCILE_TERMINAL_TOOL = {
     required: ['ticketId'],
   },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+}
+
+/**
+ * The practice witness ties a claim's move to the move record its worker logged, so next_move answers one state for both.
+ * projectWorkFrame (move-log.ts) reads it from the work_advance receipt and the claim's move; this is its only writer.
+ * The server writes it: the newest record of the same move on the ticket that log_move signed with this claim. A witness a
+ * client sends is dropped, and a move with no signed record gets none. It informs; it grants nothing (authority stays none).
+ */
+export type PracticeWitness = {
+  version: 1; policy: 'practice'; intent: 'same-move'; ticket: string; frame: string; docId: string; saveId: string
+}
+export type SignedSave = { docId: string; saveId: string; data: unknown }
+
+export function practiceWitnessFor(ticket: string, claimId: string, move: Move, saves: SignedSave[]): PracticeWitness | null {
+  const own = ticket.trim().replace(/^ticket:/, '')
+  for (const s of [...saves].reverse()) {
+    const p = (s.data && typeof s.data === 'object' ? (s.data as { provenance?: Record<string, unknown> }).provenance : null) ?? null
+    const record = ledgerEntry(s.data)
+    if (!p || !record || record.legacy || p.claimId !== claimId || record.move !== move) continue
+    if (String(p.ticket ?? '').replace(/^ticket:/, '').toLowerCase() !== own.toLowerCase()) continue
+    const frame = frameOf(record)
+    if (frame === LEGACY_FRAME) continue
+    return { version: 1, policy: 'practice', intent: 'same-move', ticket: own, frame, docId: s.docId, saveId: s.saveId }
+  }
+  return null
+}
+
+/** Read the ticket's move records, oldest first, with their saves, and answer the witness for this claim's open move. */
+export async function readPracticeWitness(db: PrismaClient, claimId: string): Promise<PracticeWitness | null> {
+  const open = await db.workLoopMove.findFirst({ where: { claimId, status: 'open' }, select: { ticketId: true, move: true } })
+  const move = open ? moveKey(open.move) : null
+  if (!open || !move) return null
+  const heads = await db.boardDocHead.findMany({
+    where: { board: 'council', collection: 'records', docId: { startsWith: ledgerPrefix(open.ticketId) } },
+    orderBy: { receivedAt: 'asc' }, select: { docId: true, saveId: true }, take: 500,
+  })
+  if (!heads.length) return null
+  const saves = await db.boardSave.findMany({ where: { id: { in: heads.map(h => h.saveId) } }, select: { id: true, data: true } })
+  const byId = new Map(saves.map(s => [s.id, s.data]))
+  return practiceWitnessFor(open.ticketId, claimId, move, heads.map(h => ({ ...h, data: byId.get(h.saveId) })))
+}
+
+/** A client's evidence with any practiceWitness it sent taken out, and the server's witness put in when there is one. */
+export function withPracticeWitness(evidence: unknown, witness: PracticeWitness | null): Record<string, unknown> | undefined {
+  const sent = evidence && typeof evidence === 'object' && !Array.isArray(evidence) ? { ...(evidence as Record<string, unknown>) } : {}
+  delete sent.practiceWitness
+  if (witness) sent.practiceWitness = witness
+  return Object.keys(sent).length ? sent : (evidence === undefined ? undefined : sent)
 }
 
 /**
@@ -321,9 +369,11 @@ export async function callLoopMcpTool(
       })
     }
     if (name === 'work_advance') {
+      // The witness is read before the advance and written with it, onto the claim's move and the receipt, in one transaction.
+      const witness = common.claimId ? await readPracticeWitness(db, common.claimId).catch(() => null) : null
       return advanceLoopWork(db, {
         ...common, who, sessionKey: String(args.sessionKey ?? ''), summary: String(args.summary ?? ''),
-        exemptions: args.exemptions, skips: args.skips, evidence: args.evidence,
+        exemptions: args.exemptions, skips: args.skips, evidence: withPracticeWitness(args.evidence, witness),
       })
     }
     if (name === 'work_finish') {
