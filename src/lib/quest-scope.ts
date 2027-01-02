@@ -1,23 +1,18 @@
-/**
- * Quest scope helpers: campaign vs personal vs public.
- * Campaign quests (thread.adventure.campaignRef) can only be completed on the gameboard.
- */
+/** Which campaign a quest belongs to, and the Kotter stage that campaign is in. */
 import { db } from '@/lib/db'
+import { resolveCampaignInstanceForRef } from '@/lib/campaign-instance-resolve'
 
 /**
- * Returns true if the quest is a campaign quest (belongs to a thread whose
- * adventure has campaignRef set). Campaign quests can only be completed on the gameboard.
+ * The instance and stage of the campaign this quest serves, or null when it serves none. The adventure that holds the
+ * quest's thread names the campaign; a quest in no campaign adventure answers with its own campaignRef.
  */
-export async function isCampaignQuest(questId: string): Promise<boolean> {
+export async function campaignStageOfQuest(quest: { id: string; campaignRef: string | null }) {
   const threadQuest = await db.threadQuest.findFirst({
-    where: { questId },
-    include: {
-      thread: {
-        include: { adventure: { select: { campaignRef: true } } },
-      },
-    },
+    where: { questId: quest.id, thread: { adventure: { campaignRef: { not: null } } } },
+    select: { thread: { select: { adventure: { select: { campaignRef: true } } } } },
   })
-  if (!threadQuest?.thread?.adventure) return false
-  const campaignRef = threadQuest.thread.adventure.campaignRef
-  return !!campaignRef && campaignRef.trim() !== ''
+  const ref = threadQuest?.thread.adventure?.campaignRef?.trim() || quest.campaignRef?.trim()
+  if (!ref) return null
+  const instance = await resolveCampaignInstanceForRef(ref)
+  return instance && { instanceId: instance.id, kotterStage: instance.kotterStage ?? 1 }
 }

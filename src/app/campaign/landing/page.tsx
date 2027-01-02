@@ -129,10 +129,10 @@ export default async function CampaignLandingPage(props: {
 
         <div className="flex flex-wrap gap-4">
           <Link
-            href={`/campaign/board?ref=${encodeURIComponent(campaignRef)}`}
+            href={`/campaign/hub?ref=${encodeURIComponent(campaignRef)}`}
             className="text-sm text-purple-400 hover:text-purple-300"
           >
-            Open gameboard →
+            Campaign hub →
           </Link>
           <Link href="/vault" className="text-sm text-amber-400/90 hover:text-amber-300">
             Vault →

@@ -4,19 +4,19 @@ import { useState, useTransition } from 'react'
 import { generateQuestFromContext } from '@/actions/quest-generation'
 import Link from 'next/link'
 
-type SlotOption = { id: string; questId: string; title: string; campaignRef: string }
+type ParentOption = { id: string; title: string; campaignRef: string | null }
 
 export function QuestFromContextForm({
   allyshipDomains,
-  slots,
+  parents,
   defaultCampaignRef,
 }: {
   allyshipDomains: string[]
-  slots: SlotOption[]
+  parents: ParentOption[]
   defaultCampaignRef: string
 }) {
   const [campaignRef, setCampaignRef] = useState(defaultCampaignRef)
-  const [slotId, setSlotId] = useState<string>('')
+  const [parentQuestId, setParentQuestId] = useState<string>('')
   const [allyshipDomain, setAllyshipDomain] = useState<string>('')
   const [result, setResult] = useState<{ questId?: string; error?: string } | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -27,7 +27,7 @@ export function QuestFromContextForm({
     startTransition(async () => {
       const res = await generateQuestFromContext({
         campaignRef,
-        slotId: slotId || undefined,
+        parentQuestId: parentQuestId || undefined,
         allyshipDomain: allyshipDomain || undefined,
       })
       if ('error' in res) {
@@ -53,21 +53,21 @@ export function QuestFromContextForm({
       </div>
 
       <div className="space-y-2">
-        <label className="block text-xs uppercase text-zinc-500">Slot (optional — for auto-attach)</label>
+        <label className="block text-xs uppercase text-zinc-500">Parent campaign quest (optional)</label>
         <select
-          value={slotId}
-          onChange={(e) => setSlotId(e.target.value)}
+          value={parentQuestId}
+          onChange={(e) => setParentQuestId(e.target.value)}
           className="w-full bg-black border border-zinc-700 rounded px-3 py-2 text-white text-sm"
         >
-          <option value="">— Draft only (no slot) —</option>
-          {slots.map((s) => (
+          <option value="">— Draft only (no parent) —</option>
+          {parents.map((s) => (
             <option key={s.id} value={s.id}>
               {s.title} ({s.campaignRef})
             </option>
           ))}
         </select>
         <p className="text-[10px] text-zinc-500">
-          With slot: quest auto-attaches. Without: draft for manual placement.
+          With a parent: the quest attaches under it. Without: a draft for manual placement.
         </p>
       </div>
 

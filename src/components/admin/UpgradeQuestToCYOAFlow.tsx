@@ -414,7 +414,7 @@ export function UpgradeQuestToCYOAFlow({ questId, quest, existingAdventureId }: 
         <h3 className="text-lg font-bold text-white">Generate & publish</h3>
         <p className="text-sm text-zinc-400">Choose how to create the Adventure. Both link to the original quest.</p>
         <div className="space-y-2 mb-3">
-          <label className="block text-xs text-zinc-500">Move type (for 4-slot gameboard)</label>
+          <label className="block text-xs text-zinc-500">Move type</label>
           <select
             value={adventureMoveType}
             onChange={(e) => setAdventureMoveType(e.target.value)}

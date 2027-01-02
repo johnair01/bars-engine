@@ -54,9 +54,6 @@ export default async function CampaignTwinePage(props: {
                 <CampaignOutlineNavButton href={`/campaign/hub?ref=${encodeURIComponent(campaignRef)}`}>
                     Portals
                 </CampaignOutlineNavButton>
-                <CampaignOutlineNavButton href={`/campaign/board?ref=${encodeURIComponent(campaignRef)}`}>
-                    Featured field
-                </CampaignOutlineNavButton>
                 <CampaignDonateCta campaignRef={campaignRef} />
                 <CampaignOutlineNavButton href="/event">Event page</CampaignOutlineNavButton>
             </nav>

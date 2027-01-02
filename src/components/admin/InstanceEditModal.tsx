@@ -114,7 +114,7 @@ export function InstanceEditModal({
             </div>
 
             <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold">Allyship Domain (gameboard deck)</label>
+              <label className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold">Allyship Domain</label>
               <select name="allyshipDomain" defaultValue={instance.allyshipDomain ?? ''} className="w-full bg-black border border-zinc-800 rounded px-3 py-2 text-white">
                 <option value="">— None (legacy deck) —</option>
                 <option value="GATHERING_RESOURCES">GATHERING_RESOURCES</option>

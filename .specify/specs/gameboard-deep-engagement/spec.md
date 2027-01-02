@@ -1,5 +1,7 @@
 # Spec: Gameboard Deep Engagement — 3-Step Completion, Steward Visibility, Hexagram-Aligned Generation
 
+> **Retired, 2026-12-31.** Wendell: "Game boards are for parties versus worlds." The campaign gameboard's page and code are gone; `/campaign/board` lands on the campaign hub, and campaign quests finish wherever they are played. Kept as history.
+
 ## Purpose
 
 Transform the gameboard from "Complete is the star" to a deep-engagement flow where players must Wake Up (read), Clean Up (reflect on obstacles), and only then Show Up (complete). Add steward visibility so the community sees who holds each quest; enable vibeulon bidding, AID offers, and private forks. Generate quests via hexagram + campaign-goal alignment—without Kotter stage names in titles—so each quest answers: *How does [stage action] directly tie to people showing up in the campaign goal?*

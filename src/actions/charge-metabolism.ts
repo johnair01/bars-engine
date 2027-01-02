@@ -165,9 +165,8 @@ export type Phase3Taxonomic = {
  * Assigns to player and links via source321SessionId.
  */
 export type QuestPlacementTarget = {
-  type: 'thread' | 'gameboard'
+  type: 'thread'
   threadId?: string
-  slotQuestId?: string
 }
 
 export async function createQuestFrom321Metadata(
@@ -253,15 +252,12 @@ export async function createQuestFrom321Metadata(
       })
     }
 
-    // Optional: place quest into thread or gameboard immediately
+    // Optional: place quest into a thread immediately
     if (target) {
-      const { addQuestToThread, addQuestAsSubquestToGameboard } = await import('@/actions/quest-placement')
+      const { addQuestToThread } = await import('@/actions/quest-placement')
       if (target.type === 'thread' && target.threadId) {
         const placed = await addQuestToThread(quest.id, target.threadId)
         if ('error' in placed) console.warn('[createQuestFrom321Metadata] placement to thread failed:', placed.error)
-      } else if (target.type === 'gameboard' && target.slotQuestId) {
-        const placed = await addQuestAsSubquestToGameboard(quest.id, target.slotQuestId)
-        if ('error' in placed) console.warn('[createQuestFrom321Metadata] placement to gameboard failed:', placed.error)
       }
     }
 

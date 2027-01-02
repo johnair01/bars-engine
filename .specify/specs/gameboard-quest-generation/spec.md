@@ -1,5 +1,7 @@
 # Spec: Gameboard Quest Generation — Kotter-Aligned, Subquest-Ready
 
+> **Retired, 2026-12-31.** Wendell: "Game boards are for parties versus worlds." The campaign gameboard's page and code are gone; `/campaign/board` lands on the campaign hub, and campaign quests finish wherever they are played. Kept as history.
+
 ## Purpose
 
 Define how gameboard quests are generated, filtered, and improved for the Bruised Banana Residency. The gameboard should show only quests aligned with the current Kotter stage (period). Each quest must support subquests. This spec provides a model for quest generation quality and improvement feedback.

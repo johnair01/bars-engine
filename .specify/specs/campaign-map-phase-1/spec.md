@@ -1,5 +1,7 @@
 # Spec: Campaign Map — Phase 1 (Opening Momentum)
 
+> **Retired, 2026-12-31.** Wendell: "Game boards are for parties versus worlds." The campaign gameboard's page and code are gone; `/campaign/board` lands on the campaign hub, and campaign quests finish wherever they are played. Kept as history.
+
 ## Purpose
 
 Implement the initial Campaign Map layer for the Bruised Banana Residency campaign. The Campaign Map provides players with situational awareness of the current campaign phase, visible activity in the system, and available areas of contribution. This spec extends the existing gameboard rather than replacing it — the current gameboard is the MVP of Layer 1.

@@ -668,16 +668,6 @@ export function AdventurePlayer({
               <div className="p-4 bg-green-900/20 border border-green-800/50 rounded-xl text-center">
                 <p className="text-green-400 font-bold">Completing quest...</p>
               </div>
-            ) : error && error.includes('gameboard') && questId && currentNode.linkedQuestId === questId ? (
-              <div className="p-4 bg-amber-900/20 border border-amber-800/50 rounded-xl text-center space-y-3">
-                <p className="text-amber-300 font-medium">This campaign quest must be completed on the featured field.</p>
-                <Link
-                  href="/campaign/board?ref=bruised-banana"
-                  className="inline-block px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium rounded-lg transition-colors"
-                >
-                  Go to featured field →
-                </Link>
-              </div>
             ) : questId && currentNode.linkedQuestId === questId ? (
               <div className="p-4 bg-green-900/20 border border-green-800/50 rounded-xl text-center">
                 <p className="text-green-400 font-bold">Quest completed!</p>
@@ -806,7 +796,7 @@ export function AdventurePlayer({
         </div>
       )}
 
-      {error && !error.includes('gameboard') && (
+      {error && (
         <div className="p-4 bg-red-900/20 border border-red-800/50 rounded-xl flex justify-end items-start gap-2">
           <p className="text-red-400 text-sm flex-1 min-w-0">{error}</p>
           <CopyTextButton text={error} aria-label="Copy error message" />

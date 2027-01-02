@@ -28,7 +28,7 @@ export function CampaignSeedReadyCard({ seeds }: { seeds: Seed[] }) {
                 startTransition(async () => {
                   const result = await promoteCampaignBarToInstance(s.id)
                   if (result.error) alert(result.error)
-                  else if (result.slug) window.location.href = `/campaign/board?ref=${result.slug}`
+                  else if (result.slug) window.location.href = `/campaign/hub?ref=${result.slug}`
                 })
               }}
               className="shrink-0 px-3 py-1.5 rounded-lg bg-green-700/50 text-green-200 hover:bg-green-600/60 text-sm font-medium disabled:opacity-50"

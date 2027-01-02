@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import {
   getPlacementOptionsForQuest,
   addQuestToThread,
-  addQuestAsSubquestToGameboard,
 } from '@/actions/quest-placement'
 
 export function PlacementDropdown({ questId }: { questId: string }) {
@@ -13,7 +12,6 @@ export function PlacementDropdown({ questId }: { questId: string }) {
   const [open, setOpen] = useState(false)
   const [options, setOptions] = useState<{
     threads: Array<{ id: string; title: string }>
-    gameboardSlots: Array<{ slotQuestId: string; slotTitle: string; campaignTitle: string }>
   } | null>(null)
   const [loading, setLoading] = useState(false)
   const [placing, setPlacing] = useState<string | null>(null)
@@ -25,15 +23,10 @@ export function PlacementDropdown({ questId }: { questId: string }) {
     getPlacementOptionsForQuest(questId).then((res) => {
       setLoading(false)
       if ('error' in res) {
-        setOptions({ threads: [], gameboardSlots: [] })
+        setOptions({ threads: [] })
       } else {
         setOptions({
           threads: res.threads.slice(0, 3).map((t) => ({ id: t.id, title: t.title })),
-          gameboardSlots: res.gameboardSlots.slice(0, 3).map((s) => ({
-            slotQuestId: s.slotQuestId,
-            slotTitle: s.slotTitle,
-            campaignTitle: s.campaignTitle,
-          })),
         })
       }
     })
@@ -55,15 +48,7 @@ export function PlacementDropdown({ questId }: { questId: string }) {
     if (!('error' in res)) router.refresh()
   }
 
-  const handleAddToGameboard = async (slotQuestId: string) => {
-    setPlacing(slotQuestId)
-    const res = await addQuestAsSubquestToGameboard(questId, slotQuestId)
-    setPlacing(null)
-    setOpen(false)
-    if (!('error' in res)) router.refresh()
-  }
-
-  const hasOptions = options && (options.threads.length > 0 || options.gameboardSlots.length > 0)
+  const hasOptions = options && options.threads.length > 0
 
   return (
     <div ref={ref} className="relative">
@@ -89,16 +74,6 @@ export function PlacementDropdown({ questId }: { questId: string }) {
                   className="block w-full px-3 py-2 text-left text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
                 >
                   {placing === t.id ? '…' : `→ Thread: ${t.title}`}
-                </button>
-              ))}
-              {options.gameboardSlots.map((s) => (
-                <button
-                  key={s.slotQuestId}
-                  onClick={() => handleAddToGameboard(s.slotQuestId)}
-                  disabled={!!placing}
-                  className="block w-full px-3 py-2 text-left text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
-                >
-                  {placing === s.slotQuestId ? '…' : `→ Gameboard: ${s.slotTitle}`}
                 </button>
               ))}
               {!hasOptions && (

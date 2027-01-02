@@ -51,10 +51,10 @@ export default async function AdventureHubPage({
         <div className="text-center space-y-4">
           <p className="text-zinc-400">No adventures linked to this quest yet.</p>
           <Link
-            href={campaignRef ? `/campaign/board?ref=${campaignRef}` : '/campaign/board'}
+            href={campaignRef ? `/campaign/hub?ref=${encodeURIComponent(campaignRef)}` : '/campaign/hub'}
             className="text-purple-400 hover:text-purple-300 text-sm"
           >
-            ← Back to gameboard
+            ← Back to campaign hub
           </Link>
         </div>
       </div>
@@ -67,13 +67,13 @@ export default async function AdventureHubPage({
     redirect(playHref)
   }
 
-  const backHref = campaignRef ? `/campaign/board?ref=${campaignRef}` : '/campaign/board'
+  const backHref = campaignRef ? `/campaign/hub?ref=${encodeURIComponent(campaignRef)}` : '/campaign/hub'
 
   return (
     <div className="min-h-screen bg-black text-zinc-200 p-8">
       <div className="max-w-lg mx-auto space-y-6">
         <Link href={backHref} className="text-sm text-zinc-500 hover:text-white">
-          ← Back to gameboard
+          ← Back to campaign hub
         </Link>
         <h1 className="text-2xl font-bold text-white">{quest.title}</h1>
         <p className="text-zinc-400 text-sm">

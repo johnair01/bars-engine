@@ -130,15 +130,6 @@ export const NARRATIVE_SPACE_SECTIONS: NarrativeSpaceSection[] = [
         moveTag: 'Show Up',
       },
       {
-        id: 'for-board',
-        label: 'Campaign field',
-        description: 'Eight live draws for the residency period (instance deck).',
-        href: forestCampaign('/campaign/board'),
-        accent: 'border-purple-700/50 hover:border-purple-600/60',
-        tag: 'text-purple-400',
-        moveTag: 'Show Up',
-      },
-      {
         id: 'for-market',
         label: 'Campaign stalls',
         description: 'List BARs and quests — mall stalls for this campaign.',

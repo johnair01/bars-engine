@@ -1,5 +1,7 @@
 # Spec: Gameboard and Campaign Deck — Onboarding Blocker
 
+> **Retired, 2026-12-31.** Wendell: "Game boards are for parties versus worlds." The campaign gameboard's page and code are gone; `/campaign/board` lands on the campaign hub, and campaign quests finish wherever they are played. Kept as history.
+
 ## Purpose
 
 Implement the gameboard as the surface where campaign quests are completed. The game map transcends quests and adventures (structural, experiential); the gameboard is where campaign work happens. Each period, 8 quests are drawn from the campaign deck onto the gameboard. Players complete them there, spend vibeulons to convert cards to subquests or add custom subquests, and completed slots are replaced by new draws. This unblocks the onboarding flow.

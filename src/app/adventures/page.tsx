@@ -217,14 +217,14 @@ export default async function PlayPage() {
             <MoveBadge move="showUp" recommended={false} label="Campaign" />
             <div className="grid gap-2 sm:grid-cols-2">
               <Link
-                href={`/campaign/board?ref=${activeCampaign.campaignRef ?? ''}`}
+                href={`/campaign/hub?ref=${encodeURIComponent(activeCampaign.campaignRef ?? 'bruised-banana')}`}
                 className="flex items-center justify-between w-full bg-zinc-900/60 border border-zinc-800 hover:border-teal-600/40 hover:bg-zinc-900 rounded-2xl px-5 py-4 transition-all group"
               >
                 <div>
                   <div className="font-semibold text-white group-hover:text-teal-200 transition-colors">
                     {activeCampaign.name}
                   </div>
-                  <div className="text-sm text-zinc-500 mt-0.5">Featured field (deck)</div>
+                  <div className="text-sm text-zinc-500 mt-0.5">Campaign hub</div>
                 </div>
                 <div className="text-zinc-600 group-hover:text-teal-400 transition-colors text-lg">→</div>
               </Link>

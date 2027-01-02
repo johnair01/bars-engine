@@ -1,5 +1,7 @@
 # Spec: Gameboard UI Update — Completion Validation, Admin Edit, Add Quest Modal
 
+> **Retired, 2026-12-31.** Wendell: "Game boards are for parties versus worlds." The campaign gameboard's page and code are gone; `/campaign/board` lands on the campaign hub, and campaign quests finish wherever they are played. Kept as history.
+
 ## Purpose
 
 Improve the gameboard UX to prevent accidental quest completions, enable admin editing, consolidate add-quest actions into a modal, and support quest creation from the wizard with gameboard context—including an admin-only grammatical quest generator aligned with nation, playbook, and gameboard state.

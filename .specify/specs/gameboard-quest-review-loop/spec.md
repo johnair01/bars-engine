@@ -1,5 +1,7 @@
 # Spec: Gameboard Quest Review Loop
 
+> **Retired, 2026-12-31.** Wendell: "Game boards are for parties versus worlds." The campaign gameboard's page and code are gone; `/campaign/board` lands on the campaign hub, and campaign quests finish wherever they are played. Kept as history.
+
 ## Purpose
 
 Split the gameboard's fire-and-forget quest generation into a preview-review-accept-publish flow so the admin can see, refine, and approve AI-generated quests before they land on the gameboard.

@@ -628,14 +628,6 @@ export function PassageRenderer({
                                 <p className="text-red-400 text-sm flex-1 min-w-0">{error}</p>
                                 <CopyTextButton text={error} aria-label="Copy error message" />
                             </div>
-                            {error.includes('gameboard') && (
-                                <Link
-                                    href="/campaign/board?ref=bruised-banana"
-                                    className="inline-block px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium rounded-lg transition-colors"
-                                >
-                                    Complete on gameboard →
-                                </Link>
-                            )}
                         </div>
                     )}
 

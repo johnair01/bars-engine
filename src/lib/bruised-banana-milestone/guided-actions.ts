@@ -11,7 +11,7 @@ function withRef(href: string, campaignRef: string): string {
 
 /**
  * Deterministic guided actions for BBMT (pure).
- * Priority: onboarding → vault cap → gameboard participation → hub / event / market.
+ * Priority: onboarding → vault cap → hub / event / market.
  */
 export function computeGuidedActions(ctx: GuidanceContext): GuidedAction[] {
   const { campaignRef } = ctx
@@ -41,13 +41,6 @@ export function computeGuidedActions(ctx: GuidanceContext): GuidedAction[] {
       kind: 'vault',
       label: 'Hand — drafts & quests',
       href: '/vault',
-    })
-  } else if (!ctx.hasGameboardParticipation) {
-    out.push({
-      kind: 'gameboard',
-      label: 'Pick a slot on the gameboard',
-      hint: 'Steward or bid on a quest slot so your work shows up in the collective field.',
-      href: `/campaign/board?ref=${q}`,
     })
   } else {
     out.push({
@@ -83,11 +76,6 @@ export function computeGuidedActions(ctx: GuidanceContext): GuidedAction[] {
       kind: 'campaign',
       label: 'Campaign story',
       href: `/campaign/twine?ref=${q}`,
-    })
-    tryAdd({
-      kind: 'gameboard',
-      label: 'Gameboard',
-      href: `/campaign/board?ref=${q}`,
     })
     tryAdd({
       kind: 'hub',

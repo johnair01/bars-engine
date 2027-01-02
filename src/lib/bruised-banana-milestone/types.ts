@@ -26,7 +26,6 @@ export type MilestoneSnapshot = {
 export type GuidedActionKind =
   | 'onboarding'
   | 'vault'
-  | 'gameboard'
   | 'hub'
   | 'event'
   | 'market'
@@ -45,7 +44,6 @@ export type GuidanceContext = {
   onboardingComplete: boolean
   vaultDraftsAtCap: boolean
   vaultUnplacedAtCap: boolean
-  hasGameboardParticipation: boolean
   isEventMode: boolean
 }
 

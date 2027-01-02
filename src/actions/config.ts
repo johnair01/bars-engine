@@ -260,7 +260,7 @@ export async function getPostOnboardingRedirect(): Promise<PostOnboardingRedirec
     }
 }
 
-async function resolvePostOnboardingBoardPath(): Promise<string> {
+async function resolvePostOnboardingHubPath(): Promise<string> {
     const cfg = await db.appConfig.findUnique({
         where: { id: 'singleton' },
         select: { activeInstanceId: true },
@@ -271,9 +271,9 @@ async function resolvePostOnboardingBoardPath(): Promise<string> {
             select: { campaignRef: true, slug: true },
         })
         const ref = inst?.campaignRef ?? inst?.slug ?? 'bruised-banana'
-        return `/campaign/board?ref=${encodeURIComponent(ref)}`
+        return `/campaign/hub?ref=${encodeURIComponent(ref)}`
     }
-    return '/campaign/board?ref=bruised-banana'
+    return '/campaign/hub?ref=bruised-banana'
 }
 
 /**
@@ -297,13 +297,13 @@ export async function getPostSignupRedirect(): Promise<'conclave' | 'dashboard'>
 /**
  * Compute dashboard redirect URL for a player with orientation progress.
  * Returns /?focusQuest={questId} when there is a current orientation quest, else `/` or
- * `/campaign/board?ref=…` when `features.postOnboardingRedirect` is `campaign-map`.
+ * `/campaign/hub?ref=…` when `features.postOnboardingRedirect` is `campaign-map`.
  */
 export async function getDashboardRedirectForPlayer(playerId: string): Promise<string> {
     const applyHomePreference = async (path: string): Promise<string> => {
         if (path !== '/' && path !== '') return path
         const prefer = await getPostOnboardingRedirect()
-        if (prefer === 'campaign-map') return resolvePostOnboardingBoardPath()
+        if (prefer === 'campaign-map') return resolvePostOnboardingHubPath()
         return '/'
     }
 

@@ -22,8 +22,8 @@ const ELEMENT_KEYS: ElementKey[] = ['metal', 'water', 'wood', 'fire', 'earth']
 export type GenerateQuestFromContextInput = {
   campaignRef: string
   kotterStage?: number
-  slotId?: string
-  slotQuestId?: string
+  /** An existing campaign quest the new one attaches under. */
+  parentQuestId?: string
   allyshipDomain?: string
   template?: 'epiphany_bridge' | 'kotter'
   moveType?: string
@@ -65,7 +65,7 @@ function buildGameboardContext(
 
 /**
  * Admin-only. Generate a grammatical quest from context.
- * When slotId/slotQuestId provided, auto-attaches to slot. Otherwise returns draft for manual placement.
+ * With parentQuestId, attaches under that campaign quest. Otherwise returns a draft for manual placement.
  */
 export async function generateQuestFromContext(
   input: GenerateQuestFromContextInput
@@ -110,19 +110,10 @@ export async function generateQuestFromContext(
 
   let parentQuest: { id: string; title: string; description: string | null; allyshipDomain?: string | null } | null =
     null
-  let slotQuestId: string | undefined = input.slotQuestId
 
-  if (input.slotId) {
-    const slot = await db.gameboardSlot.findUnique({
-      where: { id: input.slotId },
-      include: { quest: true },
-    })
-    if (!slot || !slot.quest) return { error: 'Slot or slot quest not found' }
-    parentQuest = slot.quest
-    slotQuestId = slot.questId ?? undefined
-  } else if (input.slotQuestId) {
+  if (input.parentQuestId) {
     parentQuest = await db.customBar.findUnique({
-      where: { id: input.slotQuestId },
+      where: { id: input.parentQuestId },
       select: { id: true, title: true, description: true, allyshipDomain: true },
     })
   }
@@ -159,18 +150,17 @@ export async function generateQuestFromContext(
 
   const packet = compileResult.packet as SerializableQuestPacket
 
-  if (parentQuest && slotQuestId) {
+  if (parentQuest) {
     const publishResult = await publishGameboardAlignedQuestToPlayer(
       packet,
       player.id,
-      slotQuestId,
+      parentQuest.id,
       input.campaignRef,
       parentQuest.title
     )
 
     if (!publishResult.success) return { error: publishResult.error }
 
-    revalidatePath('/campaign/board')
     revalidatePath('/')
     return { success: true, questId: publishResult.questId }
   }

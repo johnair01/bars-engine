@@ -12,7 +12,6 @@ import { TransitionCeremony } from '@/components/charge-capture/TransitionCeremo
 import {
   getPlacementOptionsForQuest,
   addQuestToThread,
-  addQuestAsSubquestToGameboard,
 } from '@/actions/quest-placement'
 import type { QuestSuggestion } from '@/lib/charge-quest-generator'
 import type { PlacementOptions } from '@/actions/quest-placement'
@@ -76,7 +75,7 @@ export function ChargeExploreFlow({ barId }: { barId: string }) {
   const handleAddToWallet = (questId: string) => {
     startTransition(async () => {
       const opts = await getPlacementOptionsForQuest(questId)
-      if ('error' in opts || (opts.threads.length === 0 && opts.gameboardSlots.length === 0)) {
+      if ('error' in opts || opts.threads.length === 0) {
         setPhase({ kind: 'done', questId })
       } else {
         setPhase({ kind: 'placing', questId, options: opts as PlacementOptions })
@@ -91,22 +90,6 @@ export function ChargeExploreFlow({ barId }: { barId: string }) {
     setError(null)
     startTransition(async () => {
       const result = await addQuestToThread(questId, threadId)
-      if ('error' in result) {
-        setError(result.error)
-      } else {
-        setPhase({ kind: 'done', questId })
-      }
-      setPlacingId(null)
-    })
-  }
-
-  const handleAddToSlot = (slotQuestId: string) => {
-    if (phase.kind !== 'placing') return
-    const questId = phase.questId
-    setPlacingId(slotQuestId)
-    setError(null)
-    startTransition(async () => {
-      const result = await addQuestAsSubquestToGameboard(questId, slotQuestId)
       if ('error' in result) {
         setError(result.error)
       } else {
@@ -169,7 +152,7 @@ export function ChargeExploreFlow({ barId }: { barId: string }) {
             className="w-full text-left rounded-xl border border-zinc-800 bg-zinc-950/50 px-5 py-4 hover:bg-zinc-900 transition disabled:opacity-50"
           >
             <p className="text-white font-semibold">Add to Vault</p>
-            <p className="text-zinc-400 text-sm mt-0.5">Save it and place it in a thread or gameboard slot when ready.</p>
+            <p className="text-zinc-400 text-sm mt-0.5">Save it and place it in a thread when ready.</p>
           </button>
         </div>
       </div>
@@ -226,26 +209,6 @@ export function ChargeExploreFlow({ barId }: { barId: string }) {
                 )}
                 {placingId === t.id && (
                   <p className="text-purple-400 text-xs mt-1">Adding...</p>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {options.gameboardSlots.length > 0 && (
-          <div className="space-y-2">
-            <h3 className="text-xs uppercase tracking-widest text-zinc-500">Add as subquest to gameboard</h3>
-            {options.gameboardSlots.map((s) => (
-              <button
-                key={s.slotQuestId}
-                onClick={() => handleAddToSlot(s.slotQuestId)}
-                disabled={isPending}
-                className="w-full text-left rounded-lg border border-zinc-800 bg-zinc-950/50 px-4 py-3 hover:border-amber-700/50 hover:bg-amber-950/20 transition disabled:opacity-50"
-              >
-                <p className="text-zinc-300 text-xs uppercase tracking-wider">{s.campaignTitle}</p>
-                <p className="text-white text-sm font-medium mt-0.5">{s.slotTitle}</p>
-                {placingId === s.slotQuestId && (
-                  <p className="text-amber-400 text-xs mt-1">Attaching...</p>
                 )}
               </button>
             ))}

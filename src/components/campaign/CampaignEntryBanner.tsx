@@ -93,7 +93,7 @@ export function CampaignEntryBanner({
             {starterQuests.map((q) => (
               <li key={q.id}>
                 <Link
-                  href="/campaign/board?ref=bruised-banana"
+                  href="/campaign/hub?ref=bruised-banana"
                   className="inline-block px-3 py-1.5 bg-zinc-800/80 border border-zinc-700 rounded-lg text-sm text-zinc-200 hover:border-emerald-600/50 hover:text-white transition"
                 >
                   {q.title}
