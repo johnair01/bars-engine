@@ -1,0 +1,14 @@
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { dequantize } from '@gltf-transform/functions';
+import { MeshoptDecoder } from 'meshoptimizer';
+import fs from 'fs';
+import crypto from 'crypto';
+await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+const doc = await io.read(process.argv[2]);
+await doc.transform(dequantize());
+for (const e of doc.getRoot().listExtensionsUsed()) if (['EXT_meshopt_compression', 'KHR_mesh_quantization'].includes(e.extensionName)) e.dispose();
+await io.write(process.argv[3], doc);
+const b = fs.readFileSync(process.argv[3]);
+console.log(JSON.stringify({ wrote: process.argv[3], bytes: b.length, sha256: crypto.createHash('sha256').update(b).digest('hex'), extensionsUsed: doc.getRoot().listExtensionsUsed().map(e => e.extensionName), nodes: doc.getRoot().listNodes().length, skins: doc.getRoot().listSkins().length }));
