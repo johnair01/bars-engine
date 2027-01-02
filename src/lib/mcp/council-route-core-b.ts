@@ -735,9 +735,10 @@ export async function farmWorldTool(name: string, args: Record<string, unknown>,
   if (name === 'farm_world_change') {
     // Planting is the player's own act: only that player's own sign-in may plant from their satchel through the board.
     if (args.kind === 'plant') {
-      // A named worker's live claim is its own sign-in for its own satchel, so it plants there as the player would.
+      // A named worker's live claim is its own sign-in, so it carries a seed from its own satchel and plants it in its own
+      // homestead farm, as the player would.
       if (!who || who.via !== 'oauth' || (who.playerId !== playerId && !(await workerPlaysAs(args, who, playerId))))
-        return bad('farm_world_change: only the player, signed in as themselves or through its own live work claim (workSession and ticket), plants from their own satchel')
+        return bad('farm_world_change: only the player, signed in as themselves or through its own live work claim (workSession and ticket), plants a seed from their own satchel in their homestead farm')
       const seedId = typeof args.seedId === 'string' ? args.seedId : ''
       if (!seedId || !Number.isInteger(args.slot)) return bad('farm_world_change: plant needs seedId and slot')
       const { plantSatchelSeed } = await import('@/lib/between/farm-world-store')
