@@ -729,6 +729,11 @@ async function adminActsAs(who: Principal, playerId: string): Promise<boolean> {
   return ownerActsAs(who, playerId, id => db.player.findUnique({ where: { id }, select: { creatorType: true, contactType: true, contactValue: true } }))
 }
 
+/** True when this call may play for that character: its named worker's live claim, or the owner's admin grant. */
+export async function playsForCharacter(args: Record<string, unknown>, who: Principal, playerId: string): Promise<boolean> {
+  return (await workerPlaysAs(args, who, playerId)) || (await adminActsAs(who, playerId))
+}
+
 export async function farmWorldTool(name: string, args: Record<string, unknown>, who?: Principal): Promise<ToolResult> {
   const playerId = typeof args.playerId === 'string' ? args.playerId.trim() : ''
   if (!playerId) return bad(`${name} needs playerId`)

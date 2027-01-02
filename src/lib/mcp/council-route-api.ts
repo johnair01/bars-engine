@@ -477,6 +477,11 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const { GAME_ID } = await import('@/lib/cultivation/chat/play')
     if (!GAME_ID.test(game)) return bad('game needs a name of lowercase letters, digits and dashes, up to 48, e.g. `dinner`')
     const play = await import('@/lib/cultivation/chat/store')
+    const { playerForPlay } = await import('@/lib/mcp/private-play-tools')
+    const { playsForCharacter } = await import('@/lib/mcp/council-route-core-b')
+    const player = await playerForPlay(name, who.playerId, args, id => playsForCharacter(args, who, id))
+    if (!player.ok) return bad(player.why)
+    const playerId = player.playerId
     const card = (a: Parameters<typeof playCardView>[0]): ToolResult => {
       const view = playCardView(a)
       return {
@@ -489,19 +494,19 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     if (name === 'play_read') {
       if (args.round !== undefined && (typeof args.round !== 'number' || !Number.isSafeInteger(args.round) || args.round < 1))
         return bad('round needs a positive integer native BAR round.')
-      const a = await play.playReadStored(db, who.playerId, game, typeof args.text === 'string' ? args.text : undefined,
+      const a = await play.playReadStored(db, playerId, game, typeof args.text === 'string' ? args.text : undefined,
         typeof args.round === 'number' ? args.round : undefined)
       return card(a)
     }
     if (name === 'play_record_reading') {
       if (typeof args.digest !== 'string' || (args.when !== 'before' && args.when !== 'after'))
         return bad('play_record_reading needs digest and when: before or after')
-      const a = await play.recordPlayReading(db, who.playerId, game, args.digest.trim(), args.when, args.reading)
+      const a = await play.recordPlayReading(db, playerId, game, args.digest.trim(), args.when, args.reading)
       return { content: [text(a)], isError: !!a.refused }
     }
     if (typeof args.say !== 'string') return bad('play_say needs say: the number of a move play_read offered')
     if (typeof args.digest !== 'string') return bad('play_say needs digest: the state the player saw, from play_read')
-    const a = await play.playSayStored(db, who.playerId, game, args.say, args.digest.trim(), {
+    const a = await play.playSayStored(db, playerId, game, args.say, args.digest.trim(), {
       by: authorStamp(who, byOf(args)),
       ...(typeof args.sourceSeedId === 'string' ? { sourceSeedId: args.sourceSeedId } : {}),
       ...(typeof args.goalId === 'string' && args.goalId.trim() ? { goalId: args.goalId.trim() } : {}),
