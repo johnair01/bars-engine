@@ -722,6 +722,12 @@ async function workerPlaysAs(args: Record<string, unknown>, who: Principal, play
   return r.ok && r.actorPlayerId === playerId
 }
 
+/** True when the Board owner's admin grant acts for a character or a test player, who live in the game. */
+async function adminActsAs(who: Principal, playerId: string): Promise<boolean> {
+  const { ownerActsAs } = await import('@/lib/mcp/test-player-checkout')
+  return ownerActsAs(who, playerId, id => db.player.findUnique({ where: { id }, select: { creatorType: true, contactType: true, contactValue: true } }))
+}
+
 export async function farmWorldTool(name: string, args: Record<string, unknown>, who?: Principal): Promise<ToolResult> {
   const playerId = typeof args.playerId === 'string' ? args.playerId.trim() : ''
   if (!playerId) return bad(`${name} needs playerId`)
@@ -733,11 +739,11 @@ export async function farmWorldTool(name: string, args: Record<string, unknown>,
   const now = new Date().toISOString()
   const lane = typeof args.lane === 'string' ? args.lane : 'agent'
   if (name === 'farm_world_change') {
-    // Planting is the player's own act: only that player's own sign-in may plant from their satchel through the board.
+    // A real person plants only by their own sign-in. Characters and test players live in the game, so the owner's admin grant acts as them.
     if (args.kind === 'plant') {
       // A named worker's live claim is its own sign-in for its own satchel, so it plants there as the player would.
-      if (!who || who.via !== 'oauth' || (who.playerId !== playerId && !(await workerPlaysAs(args, who, playerId))))
-        return bad('farm_world_change: only the player, signed in as themselves or through its own live work claim (workSession and ticket), plants from their own satchel')
+      if (!who || who.via !== 'oauth' || (who.playerId !== playerId && !(await workerPlaysAs(args, who, playerId)) && !(await adminActsAs(who, playerId))))
+        return bad('farm_world_change: a real player plants from their own satchel, signed in as themselves. A character or test player also plants through its live work claim (workSession and ticket) or the admin account')
       const seedId = typeof args.seedId === 'string' ? args.seedId : ''
       if (!seedId || !Number.isInteger(args.slot)) return bad('farm_world_change: plant needs seedId and slot')
       const { plantSatchelSeed } = await import('@/lib/between/farm-world-store')
