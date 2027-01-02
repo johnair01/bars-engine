@@ -10,8 +10,11 @@ import { getHexagramStructure, type Trigram } from '@/lib/iching-struct'
 import type { GameMasterFace } from './types'
 
 /**
- * Face → preferred trigram (Game Master sect alignment).
- * Single source of truth for the face↔trigram sect mapping — see
+ * Face → preferred trigram, used only to score hexagram alignment.
+ * This is a face affinity, not a list of sects. Sects are trigram sects: Heaven
+ * holds all six Elders (one per face, Wendell 2026-11-07). Heaven, Mountain
+ * (Mountain Passage) and Lake (Intimate) are named; the other trigram sects are
+ * candidates, not ratified. See
  * .agent/context/game-master-sects.md. Consumers must import this rather than
  * re-declaring their own copy.
  */
