@@ -210,6 +210,10 @@ export const MoveRecordSchema = z.object({
   proposedVibeulons: z.array(z.object({ origin: z.literal('rolled') }).passthrough()).max(10).optional()
     .describe('Rolled award proposal for owner; no mint.'),
   block: Text(2000).optional().describe('Clean Up block.'),
+  clears: z.strictObject({
+    weed: Text(200),
+    proof: z.union([z.strictObject({ command: Text(500), exit: z.literal(0) }), z.strictObject({ look: Text(200) })]),
+  }).optional().describe('Clean Up: the marked weed whose cause is gone, and the proof: a passing check, or a look with its three rounds.'),
   card: Text(120).optional().describe('Clean Up: EA move ID, e.g. fire_earth.'),
   chargeBar: Text(120).optional().describe('Clean Up: open charge BAR.'),
   sources: z.array(z.object({}).passthrough()).max(30).optional()
@@ -449,6 +453,7 @@ function auditReceiptWithVerification(record: MoveRecord, interviewVerified: boo
 }
 
 function contentErrors(record: MoveRecord, ctx: MoveContext): string[] {
+  if (record.clears && record.move !== 'cleanUp') return ['clears belongs to a Clean Up: it names the weed whose cause is gone']
   if (record.interview) {
     if (record.move !== 'openUp') return ['interview is only an Open Up witness']
     if (record.unpacking || record.rolls || record.proposedVibeulons?.length)

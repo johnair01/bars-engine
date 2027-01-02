@@ -619,6 +619,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'computer_status') return callComputerStatus(args, who)
   if (name === 'mark_weed') return callMarkWeed(args, who, {
     write: async (doc, source) => sessionWriteGoverned(db, [doc], false, undefined, undefined, source),
+    actsFor: async id => (await import('@/lib/mcp/council-route-core-b')).adminActsAs(who, id),
+    grow: async weed => (await import('@/lib/homestead/marked-weeds')).growInHomestead(db, weed),
   })
   if (name === 'whoami') {
     return ok({

@@ -9,13 +9,14 @@ import { ordinarySourceId } from '@/lib/cultivation/chat/source-game'
 import { readNativeRound } from '@/lib/cultivation/chat/native-bar'
 import { readOwnedSavedSoil, saveOwnedSoilIfCurrent } from '@/lib/between/farm-store'
 import * as F from '@/lib/between/farm'
+import { proofFor } from '@/lib/homestead/marked-weeds'
 import { markCoins, withCoinIds } from '@/lib/economy/coin-marks'
 
 type Tx = Prisma.TransactionClient
 type Db = PrismaClient
 type Saved = NonNullable<Awaited<ReturnType<typeof readOwnedSavedSoil>>>
-type Action = 'harvest_weed' | 'deposit_compost' | 'collect_compost' | 'fertilize'
-type Offer = { id: string; action: Action; slot?: number; barId?: string; materialId?: string; batchId?: string; maturity?: F.CompostMaturity; quantity?: number; line: string; needs: 'text' | 'none' }
+type Action = 'cut_weed' | 'harvest_weed' | 'deposit_compost' | 'collect_compost' | 'fertilize'
+type Offer = { id: string; action: Action; slot?: number; weedId?: string; barId?: string; materialId?: string; batchId?: string; maturity?: F.CompostMaturity; quantity?: number; line: string; needs: 'text' | 'none' }
 type Draft = Omit<Offer, 'id'>
 const hash = (x: unknown) => createHash('sha256').update(canonical(x)).digest('hex')
 const offered = (x: Draft): Offer => ({ ...x, id: 'material-' + hash(x) })
@@ -25,6 +26,7 @@ function act(farm: F.Farm, o: Offer|Draft, line: string, now: Date): F.Result {
   const today = now.toISOString().slice(0, 10)
   const ms = now.getTime()
   switch (o.action) {
+    case 'cut_weed': return F.cutMarkedWeed(farm, o.slot!, o.weedId!, line, today)
     case 'harvest_weed': return F.harvestWeed(farm, o.slot!, o.barId!, line, today)
     case 'deposit_compost': return F.depositCompost(farm, o.materialId!, ms)
     case 'collect_compost': return F.collectCompost(farm, o.batchId!, ms)
@@ -52,6 +54,9 @@ async function state(db: Tx | Db, saved: Saved, now: Date) {
     }
     materialOffers.push(offered(draft))
   }
+  // A marked weed is offered to the sickle only once its owner's Clean Up has shown the cause is gone.
+  for (const { slot, weed } of F.marked(farm)) if ((await proofFor(db, saved.playerId, weed)).ok)
+    add({ action:'cut_weed', slot, weedId:weed.id, line:'Cut this weed: ' + weed.title + ' (' + F.RECLEAR_COST + ' mana)', needs:'text' })
   for (const [key, plot] of Object.entries(farm.slots)) {
     const slot = Number(key), plant = plot.plant
     if (!Number.isInteger(slot) || slot < 0 || slot >= F.SLOTS || !plant || plant.ripe) continue
@@ -75,6 +80,7 @@ async function state(db: Tx | Db, saved: Saved, now: Date) {
     mana:farm.mana, plots:Object.fromEntries(Object.entries(farm.slots).map(([k,s]) => [k, {
       state:s.state, barId:s.plant?.barId ?? null, ripe:s.plant?.ripe ?? false, days:s.plant?.tendedDays ?? 0,
       fertilizerApplied:s.plant?.fertilizer?.length ?? 0,
+      ...(s.weeds?.length ? { weeds: s.weeds.map(w => ({ id:w.id, title:w.title, times:w.times })) } : {}),
     }])),
     harvests:farm.harvests.map(h=>({id:h.id,fromBarId:h.fromBarId})),
     materials:materials.map(m=>({id:m.id,kind:m.kind,quantity:m.quantity})),
@@ -108,16 +114,16 @@ export async function materialPick(db: Db, playerId: string, request: { digest:s
       if (current.materialDigest !== request.digest) return fail(409,'Farm changed. Read your current material offers.')
       const offer = current.materialOffers.find(o=>o.id===request.offerId)
       if (!offer) return fail(422,'That material action is not offered here.')
-      if (offer.needs==='text' && (typeof request.line!=='string' || !request.line.trim() || request.line.length>280)) return fail(400,'Name what kept you away before harvesting this weed.')
+      if (offer.needs==='text' && (typeof request.line!=='string' || !request.line.trim() || request.line.length>280)) return fail(400,offer.action==='cut_weed' ? 'Name what this weed blocked before you cut it.' : 'Name what kept you away before harvesting this weed.')
       const result = act(current.farm,offer,typeof request.line==='string'?request.line:'',now)
       if (!result.ok || !result.materialReceipt) return fail(422,result.why ?? 'That material action did not occur.')
       // Preserve existing farm return reward and budget, in the same transaction as its existing CAS.
-      if (result.mint !== (offer.action==='harvest_weed' ? 1 : 0)) throw new Error('Unexpected material mint')
+      if (result.mint !== (offer.action==='harvest_weed' || offer.action==='cut_weed' ? 1 : 0)) throw new Error('Unexpected material mint')
       const today = now.toISOString().slice(0,10)
       const next = F.credit(result.farm,result.mint,today)
       if (!await saveOwnedSoilIfCurrent(tx,playerId,observed,next)) throw new Changed()
       const coins = withCoinIds(Array.from({length:result.mint},()=>({
-        ownerId:playerId, originSource:'farm', originId:'farm-'+offer.slot+'-'+today, originTitle:'Farm return',
+        ownerId:playerId, originSource:'farm', originId:offer.action==='cut_weed' ? 'farm-weed-'+offer.weedId : 'farm-'+offer.slot+'-'+today, originTitle:'Farm return',
       })))
       if (coins.length) {
         await tx.vibulon.createMany({data:coins})

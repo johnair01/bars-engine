@@ -336,7 +336,7 @@ export async function actorOf(
   return (await creatorTypeOf(who.playerId)) === 'agent' ? 'agent' : 'person'
 }
 
-export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'interview', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'card', 'chargeBar', 'builds', 'feedings', 'shows', 'reached', 'plot', 'options',
+export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'interview', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'clears', 'card', 'chargeBar', 'builds', 'feedings', 'shows', 'reached', 'plot', 'options',
   'chosenBy', 'answeredBy', 'socratic', 'stillOpen', 'buildStarted', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
 
 export function recordArgs(move: unknown, args: Record<string, unknown>): Record<string, unknown> {

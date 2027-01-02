@@ -41,7 +41,12 @@ export type Plant = {
   marks?: Mark[]
   fertilizer?: AppliedFertilizer[]
 }
-export type Slot = { state: 'tilled' | 'planted' | 'weeded'; clearedAt: string; plant: Plant | null }
+/**
+ * A blocker marked at the Commons computer, growing here (Wendell, 2027-01-01 and 2027-01-02). `id` is the weed's own
+ * record. `times` counts how often the same cause has come back: a weed that returns grows back bigger.
+ */
+export type MarkedWeed = { id: string; title: string; placedAt: string; placedOn: string; times: number }
+export type Slot = { state: 'tilled' | 'planted' | 'weeded'; clearedAt: string; plant: Plant | null; weeds?: MarkedWeed[] }
 /** `crop` and `marks` travel with a picked crop (H-harvest-crop), so its family and form survive and a later mark can still land on it. */
 export type Harvest = { id?: string; fromBarId: string; line: string; notes: Note[]; pickedOn: string; vibeulon: 1; quests: string[]; crop?: Crop; marks?: Mark[]; sourcePlot?: { slot: number; plantedAt: string }; fertilizer?: AppliedFertilizer[] }
 /**
@@ -74,7 +79,7 @@ export type Kit = { satchel: string[]; materials?: MaterialLot[] }
 export const DEFAULT_SATCHEL = ['tool:hoe', 'tool:watering-can']
 /** The day the mana was last refilled, and the vibeulons the farm has minted on that day so far (tomorrow's budget). */
 export type Budget = { day: string; minted: number }
-export type Farm = { firstEntryAt: string | null; mana: number; slots: Record<string, Slot>; harvests: Harvest[]; kit?: Kit; budget?: Budget; compostHeap?: CompostBatch[]; compostHumus?: number }
+export type Farm = { firstEntryAt: string | null; mana: number; slots: Record<string, Slot>; harvests: Harvest[]; kit?: Kit; budget?: Budget; compostHeap?: CompostBatch[]; compostHumus?: number; cutWeeds?: { id: string; on: string; times: number }[] }
 export type Result = { farm: Farm; ok: boolean; why?: string; mint: number; harvest?: Harvest; materialReceipt?: MaterialReceipt }
 
 export const newFarm = (): Farm => ({ firstEntryAt: null, mana: STARTING_MANA, slots: {}, harvests: [] })
@@ -229,6 +234,7 @@ export function harvestWeed(farm: Farm, i: number, expectedBarId: string, line: 
   const s0 = inGrid(i) ? farm.slots[String(i)] : undefined
   const l = words(line)
   if (!s0?.plant || s0.state !== 'weeded') return fail(farm, 'No weeds there')
+  if (s0.weeds?.length) return fail(farm, 'A marked weed grows here. Clear what it blocks first')
   if (!expectedBarId || s0.plant.barId !== expectedBarId) return fail(farm, 'That BAR is not in this plot')
   const since = s0.plant.untendedSince
   if (!okDate(today) || !since || !okDate(since) || daysBetween(since, today) < WEEDS_AFTER) return fail(farm, 'No settled weed recurrence')
@@ -244,6 +250,76 @@ export function harvestWeed(farm: Farm, i: number, expectedBarId: string, line: 
     recurrence: encodeURIComponent(JSON.stringify([i, s0.plant.barId, s0.plant.plantedAt, since])) }
   const lot: MaterialLot = { id: 'material:weed:' + source.recurrence, kind: 'biomass', quantity: 1, source, harvestedOn: today }
   if (materialSatchelOf(farm).some(x => x.id === lot.id) || compostHeapOf(farm).some(x => x.materialId === lot.id)) return fail(farm, 'That weed is already harvested')
+  writeMaterialSatchel(f, [...materialSatchelOf(f), lot])
+  return { farm: f, ok: true, mint: 1, materialReceipt: { stage: 'harvest', materialId: lot.id, source, quantity: 1, harvestedOn: today } }
+}
+
+/** An agent's farm starts at 9 by 9 beds (Wendell, 2027-01-01). With that many under weeds it takes no new ticket. */
+export const AGENT_BEDS = 81
+export const marked = (farm: Farm): { slot: number; weed: MarkedWeed }[] =>
+  Object.entries(farm.slots).flatMap(([k, s]) => (s.weeds ?? []).map(weed => ({ slot: Number(k), weed })))
+
+/**
+ * A marked blocker comes up. Tied to work growing in a bed, it covers that bed; otherwise it lands on a free one, picked
+ * from the weed's own id, so the same mark always picks the same bed. The same mark twice grows once, and one already cut
+ * stays cut. `again` names an earlier weed with the same cause.
+ */
+export function growMarkedWeed(farm: Farm, a: { id: string; title: string; now: string; today: string; barId?: string; again?: string }): Result & { slot?: number } {
+  const title = words(a.title)
+  if (!a.id || !title) return fail(farm, 'A weed needs its record and its name')
+  if (!okDate(a.today)) return fail(farm, 'No date')
+  const here = marked(farm).find(m => m.weed.id === a.id)
+  if (here) return { farm, ok: true, mint: 0, slot: here.slot }
+  if (farm.cutWeeds?.some(w => w.id === a.id)) return { farm, ok: true, mint: 0 }
+  let slot = -1
+  if (a.barId) {
+    const k = Object.keys(farm.slots).find(key => farm.slots[key].plant?.barId === a.barId)
+    if (k === undefined) return fail(farm, 'The work it blocks is not planted here')
+    if (farm.slots[k].plant!.ripe) return fail(farm, 'That work is already full, so nothing blocks it')
+    slot = Number(k)
+  } else {
+    const free = Array.from({ length: SLOTS }, (_, i) => i).filter(i => { const s = farm.slots[String(i)]; return !s || (s.state === 'tilled' && !s.plant) })
+    if (!free.length) return fail(farm, 'No free bed for it')
+    slot = free[[...a.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % free.length]
+  }
+  const f = clone(farm)
+  const before = a.again ? Math.max(0, ...(f.cutWeeds ?? []).filter(w => w.id === a.again).map(w => w.times), ...marked(f).filter(m => m.weed.id === a.again).map(m => m.weed.times)) : 0
+  const s = f.slots[String(slot)] ?? { state: 'weeded', clearedAt: a.now, plant: null }
+  f.slots[String(slot)] = { ...s, state: 'weeded', weeds: [...(s.weeds ?? []), { id: a.id, title, placedAt: a.now, placedOn: a.today, times: before + 1 }] }
+  return { farm: f, ok: true, mint: 0, slot }
+}
+
+/**
+ * The sickle on a marked weed. The caller has already read the Clean Up that proves the cause is gone; the farm does not
+ * judge that. It costs what any weed costs, leaves the same material for the heap, and the bed opens when its last weed goes.
+ */
+export function cutMarkedWeed(farm: Farm, i: number, weedId: string, line: string, today: string): Result {
+  const s0 = inGrid(i) ? farm.slots[String(i)] : undefined
+  const weed = s0?.weeds?.find(w => w.id === weedId)
+  const l = words(line)
+  if (!s0 || !weed) return fail(farm, 'That weed is not in this bed')
+  if (!okDate(today)) return fail(farm, 'No date')
+  if (!l) return fail(farm, 'One line about what it blocked')
+  if (farm.mana < RECLEAR_COST) return fail(farm, 'Not enough mana')
+  const f = clone(farm)
+  f.mana -= RECLEAR_COST
+  const s = f.slots[String(i)]
+  const left = s.weeds!.filter(w => w.id !== weedId)
+  if (left.length) s.weeds = left
+  else {
+    delete s.weeds
+    if (!s.plant) s.state = 'tilled'
+    else if (!s.plant.untendedSince) {
+      s.state = 'planted'
+      // The bed could not be watered under the weed, so clearing it counts as today's tending, as any other weed does.
+      if (s.plant.lastTendedOn !== today) tend(s.plant, today)
+    }
+  }
+  s.plant?.notes.push({ on: today, line: l })
+  f.cutWeeds = [...(f.cutWeeds ?? []), { id: weed.id, on: today, times: weed.times }]
+  const source: MaterialSource = { slot: i, barId: s0.plant?.barId ?? weed.id, plantedAt: s0.plant?.plantedAt ?? weed.placedAt,
+    untendedSince: weed.placedOn, recurrence: encodeURIComponent(JSON.stringify([i, weed.id])) }
+  const lot: MaterialLot = { id: 'material:weed:' + source.recurrence, kind: 'biomass', quantity: 1, source, harvestedOn: today }
   writeMaterialSatchel(f, [...materialSatchelOf(f), lot])
   return { farm: f, ok: true, mint: 1, materialReceipt: { stage: 'harvest', materialId: lot.id, source, quantity: 1, harvestedOn: today } }
 }
@@ -328,7 +404,7 @@ export function ripenByMark(farm: Farm, a: { barId: string; ref: string; today: 
   if (!k) return fail(farm, 'No crop with that BAR')
   const f = clone(farm)
   const p = f.slots[k].plant!
-  if (f.slots[k].state === 'weeded') f.slots[k].state = 'planted'
+  if (f.slots[k].state === 'weeded' && !f.slots[k].weeds?.length) f.slots[k].state = 'planted'
   if (!p.ripe) {
     p.notes.push({ on: a.today, line: 'Marked by the game master' })
     p.tendedDays = GROW_DAYS

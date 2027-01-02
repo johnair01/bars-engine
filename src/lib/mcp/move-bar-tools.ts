@@ -27,6 +27,7 @@ const SHORT_FORM: Record<string, Record<string, unknown>> = {
   // q2/q4 are filled by the server when roll:true; the rule module requires them in the final receipt.
   }, required: ['q1', 'q3', 'q5', 'q6'] },
   rolls: { type: 'array' },
+  clears: { type: 'object', description: '{weed, proof: {command, exit: 0} or {look}}' },
   cites: { type: 'array', description: 'Wake Up source ids.' },
   skipped: { type: 'array', description: 'Passed stages: {move, reason}.' },
   exemptions: { type: 'array', description: 'Early exemptions: {move, reason}.' },

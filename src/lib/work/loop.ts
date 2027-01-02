@@ -15,6 +15,7 @@ import {
   makeSessionSecret, parseSessionKey, planAfter, sessionKeyOf, sessionSecretMatches, type CloseEvidence,
   type StageStep,
 } from './loop-rules'
+import { homesteadFull } from '@/lib/between/farm-store'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -572,6 +573,11 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
 
   // Outside the claim's transaction: two chats calling a new name at once race on its unique index, and the loser reads the winner's row.
   const worker: WorkerRef | null = named ? { id: (await (deps.workerPlayer ?? workerPlayer)(db, named.name)).id, name: named.name } : null
+  // Weeds eat capacity: an agent whose every bed is under one clears them before taking anything new (Wendell, 2027-01-01).
+  if (worker) {
+    const weeds = await homesteadFull(db, worker.id)
+    if (weeds) return fail(409, 'homestead-full-of-weeds', `${worker.name}'s every bed is under a weed. Clear one before taking a ticket: ${weeds.slice(0, 5).join('; ')}`, { weeds })
+  }
 
   try {
     return await withContext<BeginAnswer>(db, await inTx<LoopResult<BeginAnswer>>(db, async (tx) => {
