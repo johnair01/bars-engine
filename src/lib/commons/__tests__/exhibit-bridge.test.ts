@@ -20,10 +20,16 @@ describe('exhibit bridge messages', () => {
     expect(r?.body).not.toHaveProperty('playerId')
     expect(parseExhibitRequest({ channel: 'bars-exhibit', v: 1, id: 'a', do: 'walk-read' })).toEqual({ id: 'a', method: 'GET', body: null })
   })
+  it('passes a character and a character read, with only the recipe', () => {
+    const r = parseExhibitRequest({ channel: 'bars-exhibit', v: 1, id: 'a', do: 'character', recipe: { version: 6 }, playerId: 'victim' })
+    expect(r).toEqual({ id: 'a', method: 'POST', body: { do: 'character', recipe: { version: 6 } } })
+    expect(parseExhibitRequest({ channel: 'bars-exhibit', v: 1, id: 'a', do: 'character-read' })).toEqual({ id: 'a', method: 'GET', body: null })
+  })
   it('hosts only listed exhibits', () => {
     expect(isExhibitSlug('iching-cosmic-way')).toBe(true)
     expect(isExhibitSlug('first-hour-walk-001')).toBe(true)
     expect(isExhibitSlug('first-hour-commons-001')).toBe(true)
+    expect(isExhibitSlug('character-creator-room-001')).toBe(true)
     expect(isExhibitSlug('../admin')).toBe(false)
   })
 })

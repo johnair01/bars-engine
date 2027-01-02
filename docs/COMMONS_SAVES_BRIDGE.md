@@ -11,6 +11,11 @@ Saved with models that already existed: a proved practice is a private `CustomBa
 Rules: only a tried proof with all four fields saves and mints; the server sets the count (3); a crafted item needs a BAR
 the player proved and mints nothing; no read returns a proof's sentences.
 
+The creator room (`character-creator-room-001`) keeps the player's character with `do: 'character'` and brings it back with
+`do: 'character-read'` (`src/lib/commons/character-saves.ts`): one `Asset` of type `commons_character` per player, held by the
+`proof_claims` key `character:self`. A shaped face is `recipe.head = { mode: 'composer', look }`; any page draws it with
+`/foundry/composer/composer.js`.
+
 ## Exhibit side (paste into a live page)
 
 ```js
@@ -19,7 +24,7 @@ window.addEventListener('message', function (e) {
   var d = e.data; if (!d || d.channel !== 'bars-host' || !pending[d.id]) return;
   pending[d.id](d); delete pending[d.id];
 });
-function barsSave(msg) { // msg: { do: 'proof'|'item'|'inventory', ... }
+function barsSave(msg) { // msg: { do: 'proof'|'item'|'inventory'|'walk'|'character'|'character-read', ... }
   return new Promise(function (resolve) {
     var id = String(Date.now()) + Math.random().toString(36).slice(2);
     pending[id] = resolve;
