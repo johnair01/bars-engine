@@ -91,12 +91,17 @@ function walkDir(dir: string, ext: string[], files: string[] = []): string[] {
     return files
 }
 
+const isTest = (file: string) => /[\\/]__tests__[\\/]/.test(file) || /\.test\.tsx?$/.test(file)
+
 function main(): number {
     const srcDir = path.join(process.cwd(), 'src')
     const files = walkDir(srcDir, ['.tsx', '.ts'])
     const violations: { file: string; reason: string }[] = []
 
     for (const file of files) {
+        // Tests run under vitest and Next never bundles them, so "use client" means nothing there. A test that runs a
+        // live page's script (owned-walk-bridge.test.ts, #1716) names document and localStorage and blocked every commit.
+        if (isTest(file)) continue
         const content = fs.readFileSync(file, 'utf-8')
         if (usesHooksOrClientOnly(content) && !hasUseClient(content) && !hasUseServer(content)) {
             violations.push({

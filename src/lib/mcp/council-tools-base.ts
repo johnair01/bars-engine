@@ -539,11 +539,11 @@ export const TOOLS = [
     name: 'farm_world_change',
     title: 'Change a player\'s farm',
     description: 'Answer a player\'s capture by changing their farm. DATA changes apply at once: '
-      + 'kind seed (text, 60 characters; it goes straight in the player\'s satchel, one per `captureId` BAR, and no parcel is sent), '
+      + 'kind seed (text, 60 characters; it goes straight in the player\'s satchel, one per `captureId` BAR), '
       + 'plant (the player, signed in as themselves, plants a satchel seed: `seedId` and `slot`), note (text, 280) or object (lantern, bench, stone, flowers '
       + 'or scarecrow, with optional text) on a slot 0 to 153. Anything that changes how the farm plays is a RULE: it is refused, '
       + 'kept as a not-yet with its reason, and you bring it to Wendell as one board row. Send `ask` instead of `kind` to '
-      + 'file a rule request. Pass `before`, an https link to a picture of the place as it was.',
+      + 'file a rule request. Pass `before`, an https link to a before picture.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -557,6 +557,8 @@ export const TOOLS = [
         before: { type: 'string', description: 'https link to the before picture.' },
         ask: { type: 'string', description: 'A rule-level request, in words, to keep as a not-yet.' },
         lane: { type: 'string', description: 'The environment that made the change, e.g. claude-code.' },
+        ticket: { type: 'string' },
+        workSession: { type: 'object' },
       },
       required: ['playerId', 'captureId'],
     },
