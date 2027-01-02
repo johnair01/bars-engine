@@ -9,6 +9,7 @@ import { vestOnCompletion, ticketEvent } from '@/lib/board/vesting'
 import { AUTO_HELD, crashesOf, crashRun, idleClaims, isCrash, MAX_ATTEMPTS, WORKER_CRASH } from './recovery'
 import { dryLanes, type Db } from './queue-shared'
 import { returnLapsed } from './queue-admit'
+import { answeredLine, unanswered } from './notes'
 import { unmergedRefusal, WAITING_ON_MERGE } from './merged-gate'
 
 type Move = 'heartbeat' | 'done' | 'release' | 'failed'
@@ -30,8 +31,12 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
   if (move === 'done') {
     const unmerged = await unmergedRefusal(result!)
     if (unmerged) return { ok: false as const, status: 409, error: unmerged }
+    // Notes left on this work are answered before it is done, and what became of each is read in the result (notes.ts).
+    const waiting = await unanswered(db, id, now)
+    if (waiting) return { ok: false as const, status: 409, error: waiting }
   }
   const pr = move === 'done' ? (result ?? '').match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/) : null
+  if (move === 'done' && !result!.startsWith('{')) result = [result, await answeredLine(db, id, now)].filter(Boolean).join('\n')
   const draft = pr ? { url: pr[0], label: `${pr[2]} #${pr[3]}` } : null
   const basis = (look || draft) && move === 'done'
     ? { ...((t.basis ?? {}) as object), ...(look ? { look } : {}), ...(draft ? { draft } : {}) } : undefined
