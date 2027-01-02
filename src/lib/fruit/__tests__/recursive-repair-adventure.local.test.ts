@@ -1,3 +1,4 @@
+import { sceneDriver } from '@/lib/homestead/__tests__/scene-play'
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import type { PlayAnswer } from '@/lib/cultivation/chat/play'
@@ -61,10 +62,12 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
         return (await (await (kind === 'commons' ? playRoute.POST(req) : homeRoute.POST(req))).json()).play as PlayAnswer
       }
       const first = (await (await get()).json()).play
-      let play = kind === 'commons' ? await say(first.digest, 'plant', campaign) : await say(first.digest, 'till: 4')
+      const physical = sceneDriver(homeRoute.POST, homeURL)
+      let play = kind === 'commons' ? await say(first.digest, 'plant', campaign) : (await physical(seedId, first.digest, 'till', 3))[0] as PlayAnswer
       if (kind === 'homestead') {
-        expect(play.moves.map(m => m.id)).toEqual(['plant:3', 'inspect'])
-        play = await say(play.digest, '1')
+        expect(play.moves.map(m => m.id)).toEqual(['inspect'])
+        expect((play as unknown as { placementCandidates: { id: string }[] }).placementCandidates.map(m => m.id)).toEqual(['plant:3'])
+        play = (await physical(seedId, play.digest, 'plant', 3))[0] as PlayAnswer
       }
       expect(play.refused).toBeUndefined()
       const show = { move: 'showUp', result: 'Local route made and used the seed', bar: seedId, frame, builds: ['bar:' + seedId], shows: [kind === 'commons' ? base + '/play?seedId=' + seedId : homeURL + '?barId=' + seedId], reached: 'picked', skipped: [{ move: 'cleanUp', reason: 'No block in qualification fixture' }, { move: 'growUp', reason: 'No new capability required in qualification fixture' }] }
@@ -127,13 +130,24 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
           expect((await select('return_repair',prematureReturn.digest)).status).toBe(422)
           expect(await db.twineRun.count({where:{playerId:player,questId:child.id}})).toBe(1)
           const material = async (action: string, line?: string) => {
-            const { soil } = await (await get()).json()
-            const offer = soil.materialOffers.find((m: { action: string }) => m.action === action)
-            expect(offer, action).toBeDefined()
-            const response = await homeRoute.POST(new Request(homeURL, { method: 'POST', body: JSON.stringify({ action: 'material', digest: soil.materialDigest, offerId: offer.id, line }) }))
-            const result = await response.json()
-            expect(response.status, JSON.stringify(result)).toBe(200)
-            return result
+            // A concurrent serializable writer can invalidate even a just-read offer.
+            // Play its actual 409 recovery: re-read, require the same bound action
+            // (its ID hashes target, material, and quantity), and use the fresh digest.
+            // A changed/missing offer, any other refusal, or a third conflict still fails.
+            let originalOfferId: string | undefined
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const { soil } = await (await get()).json()
+              const offer = soil.materialOffers.find((m: { action: string }) => m.action === action)
+              expect(offer, action).toBeDefined()
+              originalOfferId ??= offer.id
+              expect(offer.id, 'Refreshed offer must retain the original action binding').toBe(originalOfferId)
+              const response = await homeRoute.POST(new Request(homeURL, { method: 'POST', body: JSON.stringify({ action: 'material', digest: soil.materialDigest, offerId: offer.id, line }) }))
+              const result = await response.json()
+              if (attempt < 2 && response.status === 409 && result.error === 'Farm changed. Read your current material offers.') continue
+              expect(response.status, JSON.stringify(result)).toBe(200)
+              return result
+            }
+            throw new Error('Material offer recovery exhausted')
           }
           const weed = await material('harvest_weed', 'I cleared the plot to return to this BAR')
           expect(weed.materialReceipt.source).toMatchObject({ barId: seedId, slot: 3 })

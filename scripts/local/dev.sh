@@ -181,6 +181,37 @@ env_lines() {
 load_env() { eval "$(env_lines "$1")"; }
 
 # ─── Commands ───────────────────────────────────────────────────────────────────────────────────────────────────────
+# Prisma's schema-only baseline cannot express SQL trigger functions. The board ledger and record
+# reference resolver require a current head for each save, including writes made by native tools.
+# Use the original idempotent migration rather than duplicating or changing production authority SQL.
+board_heads_ready() {
+  local ready
+  ready="$(psql "$PG_URL/$DB_NAME" -v ON_ERROR_STOP=1 -Atqc "
+    SELECT EXISTS (
+      SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+      WHERE t.tgrelid = to_regclass('board_saves') AND t.tgname = 'board_saves_doc_heads'
+        AND p.proname = 'board_doc_heads_upsert' AND t.tgtype = 5
+        AND NOT t.tgisinternal AND t.tgenabled IN ('O', 'A')
+    ) AND NOT EXISTS (
+      SELECT 1 FROM (
+        SELECT DISTINCT ON (board, collection, doc_id) board, collection, doc_id, id
+        FROM board_saves ORDER BY board, collection, doc_id, received_at DESC, id DESC
+      ) s LEFT JOIN board_doc_heads h USING (board, collection, doc_id)
+      WHERE h.save_id IS DISTINCT FROM s.id
+    )")" || return 1
+  [ "$ready" = t ]
+}
+
+ensure_board_heads() {
+  if ! board_heads_ready; then
+    say "Repairing local board-head SQL trigger/backfill omitted by the schema-only baseline..."
+    psql "$PG_URL/$DB_NAME" --single-transaction -v ON_ERROR_STOP=1 -q \
+      -f prisma/migrations/20261207130000_board_doc_heads/migration.sql >"$STATE/board-heads.log" 2>&1 \
+      || { tail -20 "$STATE/board-heads.log" >&2; die "local board-head repair failed"; }
+  fi
+  board_heads_ready || die "local board-head trigger or latest-save readback is missing; database not ready"
+}
+
 cmd_up() {
   ensure_server
   local fresh=0
@@ -201,11 +232,13 @@ cmd_up() {
   fi
   say "Database $DB_NAME on ${PG_URL##*@}: applying pending migrations..."
   npx prisma migrate deploy >"$STATE/migrate.log" 2>&1 || { tail -20 "$STATE/migrate.log" >&2; die "migrate deploy failed (log: .local-dev/migrate.log)"; }
+  ensure_board_heads
   npx prisma generate >/dev/null 2>&1
   if [ "$fresh" = 1 ] || [ "${RESEED:-}" = 1 ]; then
     say "Seeding (roles, nations, archetypes, admin@admin.local / password, player id test-admin)..."
     npx tsx prisma/seed.ts >"$STATE/seed.log" 2>&1 || { tail -20 "$STATE/seed.log" >&2; die "seed failed (log: .local-dev/seed.log)"; }
   fi
+  board_heads_ready || die "local board-head post-seed verification failed; database not ready"
   printf '%s\n' "$PG_URL" >"$STATE/pg_url"
   say "Local database ready: $DB_NAME"
 }
