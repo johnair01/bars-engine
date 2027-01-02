@@ -1054,7 +1054,8 @@ export const TOOLS = [
               path: { type: 'string', description: '`<game>/<file>`, e.g. `lantern-walk/index.html`.' },
               text: { type: 'string', description: 'The file as text.' },
               base64: { type: 'string', description: 'The file as base64, for pictures, models, sound and wasm.' },
-              sha: { type: 'string', description: 'Or the sha256 of bytes sent with open_upload.' },
+              sha: { type: 'string', description: 'Or its sha256, with size: answers an upload slip.' },
+              size: { type: 'integer' },
             },
             required: ['path'],
           },
@@ -1136,8 +1137,7 @@ export const TOOLS = [
   {
     name: 'open_upload',
     title: 'Open an upload',
-    description: 'For files too big to type: a 15-minute slip each. PUT the bytes from your shell, then publish with '
-      + 'put_live_files or put_kit_files as {path, sha}.',
+    description: 'Upload slips for files too big to type. put_live_files and put_kit_files give them too.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1173,7 +1173,8 @@ export const TOOLS = [
               path: { type: 'string', description: '`<game>/<file>`, e.g. `sect-battle/dev/pix.py`.' },
               text: { type: 'string', description: 'The file as text.' },
               base64: { type: 'string', description: 'The file as base64, for pictures, models and sound.' },
-              sha: { type: 'string', description: 'Or the sha256 of bytes sent with open_upload.' },
+              sha: { type: 'string', description: 'Or its sha256, with size: answers an upload slip.' },
+              size: { type: 'integer' },
             },
             required: ['path'],
           },

@@ -6,6 +6,10 @@
  * 2. Its shell PUTs the bytes to /api/live/upload with that slip. No key is in the chat, the shell or the environment.
  * 3. The chat publishes with put_live_files or put_kit_files, giving `{path, sha}` in place of text or base64.
  *
+ * Step 1 also happens inside step 3. A chat keeps the tool list it read when it connected, so a chat opened before
+ * `open_upload` shipped never sees it, but extra fields on a tool it holds do arrive. A put that gives `{path, sha, size}`
+ * for bytes nobody has sent is answered with the slip for them (record weed-chats-act-on-an-old-picture-20270102-001).
+ *
  * A slip can do one thing: park the exact bytes it names, for fifteen minutes. Parked bytes sit under `staged/`, which
  * nothing serves and nothing lists. Publishing still goes through the put tools, so the ticket lock, the inheritance
  * gate and the voice gate read an uploaded file as they read a typed one.
@@ -72,22 +76,44 @@ export async function readStaged(sha: string): Promise<Uint8Array | null> {
   return sha256(bytes) === sha ? bytes : null
 }
 
+/** What a chat does with its slips. One wording, for open_upload and for a put that came before its bytes. */
+export function slipsFor(files: { sha: unknown; size: unknown }[]) {
+  const url = `${process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') || 'https://bars-engine.vercel.app'}/api/live/upload`
+  const slips = files.map(({ sha, size }) => {
+    const why = slipRefusal(sha, size)
+    if (why) throw new Error(why)
+    return { sha: sha as string, slip: signSlip(sha as string, size as number) }
+  })
+  return { url, header: SLIP_HEADER, minutes: SLIP_MINUTES, slips, send: `curl -fsS -T FILE -H "${SLIP_HEADER}: SLIP" ${url}` }
+}
+
+export type NeedsUpload = ReturnType<typeof slipsFor> & { needsUpload: string[]; then: string }
+
 /**
  * Turns each `{path, sha}` into the text or base64 the put tools already take, before any gate reads the files. Text
- * files become text, so the voice gate reads them. Answers an error naming the first file that was never uploaded.
+ * files become text, so the voice gate reads them. When bytes were never sent, nothing is published: files that gave
+ * their size get their slips in `upload`, and one that did not is named with what to add.
  */
-export async function fillStaged(files: unknown[], isText: (path: string) => boolean): Promise<{ ok: true; files: unknown[] } | { ok: false; error: string }> {
-  const out: unknown[] = []
+export async function fillStaged(files: unknown[], isText: (path: string) => boolean): Promise<{ ok: true; files: unknown[] } | { ok: false; error: string; upload?: NeedsUpload }> {
+  const out: unknown[] = [], unsent: { path: string; sha: unknown; size: unknown }[] = []
   for (const raw of files) {
     const f = (raw ?? {}) as Record<string, unknown>
     if (f.sha === undefined) { out.push(raw); continue }
     const path = typeof f.path === 'string' ? f.path.trim() : ''
     if (f.text !== undefined || f.base64 !== undefined) return { ok: false, error: `${path}: send sha, text or base64, one of them` }
     const bytes = typeof f.sha === 'string' ? await readStaged(f.sha) : null
-    if (!bytes) return { ok: false, error: `${path}: nothing was uploaded with that sha. Call open_upload, send the bytes with its slip, then publish` }
+    if (!bytes) { unsent.push({ path, sha: f.sha, size: f.size }); continue }
     if (!isText(path)) { out.push({ path, base64: Buffer.from(bytes).toString('base64') }); continue }
     try { out.push({ path, text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) }) }
     catch { return { ok: false, error: `${path}: a text file must be UTF-8` } }
   }
-  return { ok: true, files: out }
+  if (!unsent.length) return { ok: true, files: out }
+  const bare = unsent.find((f) => f.size === undefined)
+  if (bare) return { ok: false, error: `${bare.path}: nothing was uploaded with that sha. Send this call again with size, the file's length in bytes, `
+    + 'beside path and sha, and the answer holds an upload slip for it. No other tool is needed' }
+  const wrong = unsent.map((f) => ({ f, why: slipRefusal(f.sha, f.size) })).find((x) => x.why)
+  if (wrong) return { ok: false, error: `${wrong.f.path}: ${wrong.why}` }
+  const needsUpload = unsent.map((f) => f.path)
+  return { ok: false, error: `Nothing was published yet: ${needsUpload.length} of ${files.length} files have not been sent.`,
+    upload: { needsUpload, ...slipsFor([...new Map(unsent.map((f) => [f.sha, f])).values()]), then: 'Send each file with its slip, then make this same call again.' } }
 }

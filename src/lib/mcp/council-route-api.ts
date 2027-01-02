@@ -637,6 +637,9 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       })(),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
       tools: toolsFor(who).map((t) => t.name),
+      ifYouLackOne: 'A tool named here that you cannot call shipped after this chat read its list, and looking again may not bring it. New fields '
+        + 'on a tool you hold do arrive. For a big file, put_kit_files and put_live_files take {path, sha, size} and answer the upload slip. '
+        + 'For a job only the new tool does, hand it to a new chat now.',
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
