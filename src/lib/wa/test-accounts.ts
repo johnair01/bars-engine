@@ -28,6 +28,13 @@ export function newTestAccount(): NewTestAccount {
   }
 }
 
+/** A wa-test account with a chosen email and player name: a named worker's (src/lib/wa/worker-accounts.ts). */
+export function namedTestAccount(email: string, name: string): NewTestAccount {
+  if (!isTestAccountEmail(email)) throw new Error(`not a ${TEST_EMAIL_PREFIX}<hex>${TEST_EMAIL_DOMAIN} email`)
+  const tag = email.slice(TEST_EMAIL_PREFIX.length, -TEST_EMAIL_DOMAIN.length)
+  return { tag, email, password: randomBytes(12).toString('base64url'), name, inviteToken: `${TEST_EMAIL_PREFIX}${tag}` }
+}
+
 /** Match only the original synthetic player/invite, never a lookalike account or another player. */
 export function generatedTestPlayerBinding(email: string, playerId: string) {
   return {

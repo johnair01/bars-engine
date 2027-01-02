@@ -3,12 +3,13 @@ import { randomBytes } from 'node:crypto'
 import { db } from '@/lib/db'
 import { hashPassword } from '@/lib/auth-utils'
 import { WA_ADMIN_API_TOKEN } from '@/lib/wa/config'
-import { generatedTestPlayerBinding, isTestAccountEmail, newTestAccount, TEST_EMAIL_DOMAIN, TEST_EMAIL_PREFIX } from '@/lib/wa/test-accounts'
+import { generatedTestPlayerBinding, isTestAccountEmail, newTestAccount, type NewTestAccount, TEST_EMAIL_DOMAIN, TEST_EMAIL_PREFIX } from '@/lib/wa/test-accounts'
 import { makeSignInToken, SIGNIN_TTL_MS } from '@/lib/wa/test-signin'
 
-export async function createDisposableTestPlayer(origin: string) {
+/** A named worker passes its own account (src/lib/wa/worker-accounts.ts); everyone else gets a fresh random one. */
+export async function createDisposableTestPlayer(origin: string, account: NewTestAccount = newTestAccount()) {
   if (!WA_ADMIN_API_TOKEN) throw new Error('WA test account sign-in is not configured')
-  const account = newTestAccount()
+  if (!isTestAccountEmail(account.email)) throw new Error('only a wa-test account can be made here')
   const passwordHash = await hashPassword(account.password)
 
   const player = await db.$transaction(async (tx) => {
