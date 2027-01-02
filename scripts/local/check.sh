@@ -94,6 +94,12 @@ done
 # lights read off it compared to the look dataset. It can lack a browser or a copy of three, which are skips (exit 2,
 # reported as skipped here) and not faults; only a real drift stops the push.
 step --skip-2 look-frame $DEV run -- npm run check:look:frame -- --post
+# The cold-walk check (scripts/check-patreon-demo-walk.mjs, ticket cmxt952wp08iskv9n6put82rl): opens the live Patreon demo
+# door in a fresh browser, walks it at phone size, and expects the satchel to show the chosen name and body. It only reads
+# a page (PATREON_DEMO_URL picks which; it defaults to production) and touches no database. No Playwright, no chromium
+# or no answer from the live store is a skip (exit 2); a missing name or body fails. The daily ship session runs this
+# step after the batch merges. A real-phone walk stays with ticket cmxngomgh00chkv9nagdmhjsa.
+step --skip-2 patreon-demo-walk npm run check:patreon-demo-walk
 # The editorial check for player-facing copy (scripts/copy-scan.py): lines with no concrete referent, trailing and,
 # and-joins, and-chains, negation pairs, over every file in scripts/copy-scan.files, whole file. It FAILS the run on any
 # hit (Wendell, 2026-11-17, board row copy-scan-gate-1: "C, Fail it, and rewrite the 19 older lines too"). A hit is
