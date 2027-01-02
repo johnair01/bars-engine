@@ -196,6 +196,9 @@ export function forPlayer(doc: WorldDoc) {
 /** A satchel seed. `parcelId` names the parcel it was opened from, or is null for a seed stowed straight in the satchel. */
 export type Seed = { id: string; parcelId: string | null; captureId: string; label: string; at: string }
 
+/** What a full satchel answers. placeOpenUpSeed reads it to take the next rung of the ladder. */
+export const FULL_SATCHEL = 'This satchel already holds the most seeds it can'
+
 /** The most seeds one satchel pouch holds; a stow past it is refused, never dropped. */
 export const MAX_SEEDS = 24
 
@@ -211,7 +214,7 @@ export function stowSeed(seeds: Seed[], input: { captureId?: unknown; label?: un
   if (!label) return { ok: false, changed: false, seeds, why: 'a seed needs its label in text' }
   const held = seeds.find(s => s.captureId === captureId)
   if (held) return { ok: true, changed: false, seeds, seed: held }
-  if (seeds.length >= MAX_SEEDS) return { ok: false, changed: false, seeds, why: 'This satchel already holds the most seeds it can' }
+  if (seeds.length >= MAX_SEEDS) return { ok: false, changed: false, seeds, why: FULL_SATCHEL }
   const seed: Seed = { id: `seed-${captureId}`, parcelId: null, captureId, label, at: now }
   return { ok: true, changed: true, seeds: [...seeds, seed], seed }
 }
@@ -234,4 +237,38 @@ export function openParcel(doc: WorldDoc, seeds: Seed[], id: string, act: unknow
   w.log.push({ at: now, lane: 'player', did: `${act} ${id}` })
   const out = act === 'take' ? [...seeds, { id: `seed-${id}`, parcelId: id, captureId: p.captureId, label: p.label, at: now }] : seeds
   return { ok: true, changed: true, doc: w, seeds: out, state: p.state }
+}
+
+/**
+ * Where an Open Up's seed goes (Wendell, 2027-01-01: "instead of being dropped it forces an integration OR goes to the
+ * campaign seed library for another agent to pick up"; "Seeds don't go missing they have no agency").
+ *
+ * 1. The satchel of the worker whose claim signed the move, or the BAR's owner when no worker signed it.
+ * 2. That satchel is full: the seed rests in the campaign seed library, where a worker in the same campaign draws it.
+ *    When a seed already in the satchel grew in the same campaign, the answer also names it and asks for an integration
+ *    that braids the two into one seed, which frees a place (the integrate skill). Both originals are kept.
+ * A refusal other than a full satchel is thrown, so the move is not written with its seed nowhere.
+ */
+export type SeedPlacement =
+  | { where: 'satchel' | 'plot'; owner: string; added: boolean; seedId: string | null; slot?: number }
+  | { where: 'library'; owner: string; record: string; kin: string[]; next: string }
+export type SeedLadder = {
+  stow: (owner: string) => Promise<{ ok: true; changed: boolean; where: 'satchel' | 'plot'; seed: Seed | null; slot?: number } | { ok: false; why: string }>
+  held: (owner: string) => Promise<Seed[]>
+  kinOf: (captureIds: string[], campaign: string) => Promise<string[]>
+  rest: (entry: { bar: string; label: string; campaign: string | null; ticket: string; owner: string; kin: string[] }) => Promise<string>
+}
+export async function placeOpenUpSeed(ladder: SeedLadder, input: { worker: string | null; owner: string; bar: string; label: string; campaign: string | null; ticket: string }): Promise<SeedPlacement> {
+  const owner = input.worker || input.owner
+  const s = await ladder.stow(owner)
+  if (s.ok) return { where: s.where, owner, added: s.changed, seedId: s.seed?.id ?? null, ...(s.where === 'plot' && s.slot !== undefined ? { slot: s.slot } : {}) }
+  if (s.why !== FULL_SATCHEL) throw new Error(s.why)
+  const held = (await ladder.held(owner)).map(x => x.captureId).filter(id => id !== input.bar)
+  const kin = input.campaign && held.length ? await ladder.kinOf(held, input.campaign) : []
+  const record = await ladder.rest({ bar: input.bar, label: input.label, campaign: input.campaign, ticket: input.ticket, owner, kin })
+  const draw = `A worker in this campaign draws it with farm_world_change kind seed, captureId ${input.bar}, into its own satchel.`
+  const next = kin.length
+    ? `The satchel of ${owner} is full. Integrate: braid seed-${input.bar} with seed-${kin[0]} (same campaign) into one seed, keeping both originals, and the freed place takes it. Until then it rests in the seed library (record ${record}). ${draw}`
+    : `The satchel of ${owner} is full. The seed rests in the campaign seed library (record ${record}). ${draw}`
+  return { where: 'library', owner, record, kin, next }
 }

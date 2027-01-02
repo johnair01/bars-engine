@@ -15,6 +15,8 @@ function fakeDb() {
   }
 }
 
+/** What a look says so the three-rounds rule (three-rounds.test.ts) passes it over: this file tests the picture gate. */
+const words = { about: 'words', why_no_reference: 'The test reads the row, not a drawing.' }
 const row = { kind: 'terms', pass: 'worklist-api-slice-a', lane: 'claude', term: 'probe', plain: 'A probe term.' }
 
 describe('sessionWrite rows (worklist-api)', () => {
@@ -68,7 +70,7 @@ describe('sessionWrite rows (worklist-api)', () => {
   it('refuses a look whose pictures are not in the content store (the seal), and writes one that has them', async () => {
     const aboard = 'a'.repeat(64), lost = 'b'.repeat(64)
     const missing = async (shas: string[]) => shas.filter(s => s !== aboard)
-    const look = (sha: string) => ({ kind: 'questions', pass: 'homeport-1', faces: ['regent'], q: 'Does it read?', look: true,
+    const look = (sha: string) => ({ kind: 'questions', pass: 'homeport-1', faces: ['regent'], q: 'Does it read?', look: true, ...words,
       options: [{ v: 'A', label: 'Yes' }], still: `https://bars-engine.vercel.app/board/stills/sha/${aboard}.jpg`,
       href: `https://bars-engine.vercel.app/board/look?t=x&i=sha%2F${sha}.png` })
     const db = fakeDb()
@@ -91,7 +93,7 @@ describe('sessionWrite rows (worklist-api)', () => {
 })
 
 describe('the picture gate (a look he cannot see is refused)', () => {
-  const q = { kind: 'questions', pass: 'p', faces: ['regent'], q: 'Does it read?', look: true, options: [{ v: 'A', label: 'Yes' }] }
+  const q = { kind: 'questions', pass: 'p', faces: ['regent'], q: 'Does it read?', look: true, ...words, options: [{ v: 'A', label: 'Yes' }] }
   const pic = 'https://example.com/a.png'
   const yes = async () => true, no = async () => false, none = async () => [] as string[]
 
@@ -136,7 +138,7 @@ describe('the picture gate (a look he cannot see is refused)', () => {
 
   it('judges a step update on the merged document, and takes an image file as the picture', async () => {
     const db = fakeDb()
-    await sessionWrite(db as never, [{ collection: 'steps', docId: 's-look-1', data: { do: 'x', look: true, files: [{ src: pic }] } }], false, none, yes)
+    await sessionWrite(db as never, [{ collection: 'steps', docId: 's-look-1', data: { do: 'x', look: true, ...words, files: [{ src: pic }] } }], false, none, yes)
     expect(db.rows).toHaveLength(1)
     const r = await sessionWrite(db as never, [{ collection: 'steps', docId: 's-look-1', data: { do: 'y' } }], false, none, yes)
     expect(r.written).toEqual(['steps/s-look-1'])

@@ -80,6 +80,25 @@ export function mayCheckoutTestPlayer(who: Principal): boolean {
   return !!owner && who.via === 'oauth' && who.scope === 'council' && who.access === 'admin' && who.playerId === owner
 }
 
+/**
+ * Someone who lives in the game: a character (an agent player) or a checked-out test player. They are always signed in,
+ * because they have no outside of the game to sign in from (Wendell, 2027-01-02: "Our characters are always signed in
+ * (conceptuslly) because they live in the game"). A real person's player is never one.
+ */
+export function livesInTheGame(p: { creatorType: string | null; contactType: string | null; contactValue: string | null } | null): boolean {
+  if (!p) return false
+  if (p.contactType === 'agent') return p.creatorType === 'agent'
+  return p.contactType === 'email' && isTestAccountEmail(p.contactValue ?? '')
+}
+
+/** The Board owner's admin grant acts as a character or a test player; for a real person, only their own sign-in does. */
+export async function ownerActsAs(
+  who: Principal, playerId: string,
+  read: (id: string) => Promise<Parameters<typeof livesInTheGame>[0]>,
+): Promise<boolean> {
+  return mayCheckoutTestPlayer(who) && livesInTheGame(await read(playerId))
+}
+
 export async function checkoutTestPlayer(who: Principal) {
   if (!mayCheckoutTestPlayer(who)) return { ok: false as const, error: 'Only the Board owner OAuth grant may check out a test player.' }
   if (!WA_ADMIN_API_TOKEN) return { ok: false as const, error: 'WA test account sign-in is not configured.' }

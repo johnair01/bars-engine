@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client'
 import { applyWrite, validateSave } from './save'
 import { missingObjects } from './content-store'
 import { backfillCarveOut } from './backfill-looks'
+import { roundErrors } from './three-rounds'
 
 /** What a Claude session writes to the Council Board: the Your steps lists and steps, Outreach's contacts and shows,
  * the council's rows (src/lib/board/rows.ts), and the council's records — its callsheets, passes and ledger as
@@ -115,11 +116,18 @@ export async function sessionWrite(db: Pick<PrismaClient, 'boardSave'>, docs: Se
       where: { board: 'council', collection, docId }, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
     })
     const prev = (latest?.data as Record<string, unknown> | undefined) ?? null
+    if (collection === 'records' && mode === 'update') {
+      if (!prev) { out.refused.push(`${key}: no record by that docId, so there is no catalog card to change`); continue }
+      const heir = (data as Record<string, unknown>).supersededBy
+      if (typeof heir === 'string' && (heir === docId || !(await db.boardSave.findFirst({ where: { board: 'council', collection, docId: heir }, select: { id: true } })))) {
+        out.refused.push(`${key}: supersededBy names ${heir}, which is not another stored record`); continue
+      }
+    }
     const next = applyWrite(prev, v.save)
     if (collection === 'rows' || collection === 'steps') {
       // Judged on the document as it will stand (an update merges onto the latest), so a step edit cannot strip the picture.
       const carved = collection === 'rows' && backfillCarveOut(docId, next)  // the one pre-gate exception (backfill-looks.ts)
-      const bad = carved ? [] : lookErrors(docId, next)
+      const bad = carved ? [] : [...lookErrors(docId, next), ...(isLook(docId, next) ? roundErrors(next, prev) : [])]
       const pic = cardPicture(next)
       if (!carved && !bad.length && pic && !(collection === 'rows' && HOLD_URL.test(pic)) && !(await loads(pic)))
         bad.push(`LOOK NOT POSTED: its picture ${pic.slice(-70)} does not answer 200 as an image; push it or take it again`)
