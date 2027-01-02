@@ -1,4 +1,5 @@
 import { eligibleInsight, grantedCards, grantSelect, satchelCard, satchelSelect } from '@/lib/live/satchel-insight'
+import { looseBars } from '@/lib/live/bench-bars'
 import { NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { db } from '@/lib/db'
@@ -14,11 +15,10 @@ export async function GET() {
   const bars = await db.customBar.findMany({
     where: {
       creatorId: player.id,
-      // The Council can author an owned BAR as type "insight". A capture-only
-      // filter silently drops the exact source that the character must carry.
-      type: { not: 'quest' },
+      // Carry the original active owned BAR regardless of its type.
       status: 'active',
       archivedAt: null,
+      ...looseBars,
     },
     orderBy: { createdAt: 'desc' },
     select: satchelSelect,

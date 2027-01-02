@@ -1,0 +1,30 @@
+# Starts a ship-queue count the moment a pull request could fill the queue: it gets `ship-next`, leaves draft with it on, or
+# its checks turn green with it on. The hourly run alone came three to nine hours apart (record
+# weed-ship-queue-count-needs-a-key-20270101-001). This only presses the button: the count runs on main in steward-queue.yml.
+# It always ends green, because a red check here would stop GitHub calling the pull request clean and the queue would lose it.
+name: ship-queue-call
+on:
+  pull_request:
+    types: [labeled, ready_for_review]
+  workflow_run:
+    workflows: [Frontend check]
+    types: [completed]
+permissions:
+  actions: write
+  pull-requests: read
+jobs:
+  call:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Count the ship queue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+        run: |
+          queued=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.state == "open" and .draft == false) | .labels[].name | select(. == "ship-next")] | length' || echo 0)
+          if [ "${queued:-0}" -gt 0 ]; then
+            gh workflow run steward-queue.yml --repo "$REPO" --ref main || echo "::warning::The count did not start. The hourly run is the net."
+          else
+            echo "Not in the ship queue."
+          fi

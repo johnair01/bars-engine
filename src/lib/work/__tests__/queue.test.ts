@@ -296,6 +296,12 @@ describe('the ceiling', () => {
     expect(routeLane(['calrunian'], lit, { calrunian: 30 })).toMatchObject({ lane: 'calrunian' })
     expect(routeLane(['claude', 'calrunian'], lit, { claude: 30, calrunian: 3 })).toMatchObject({ lane: 'calrunian' })
   })
+  it('keeps the attended lanes out of overflow: FreeMilk takes a ticket naming it alone, never the shortest deck', () => {
+    const lit = new Set(['claude', 'freebuff', 'freemilk', 'deepai'])
+    expect(routeLane(['freemilk'], lit, { freemilk: 30 })).toMatchObject({ lane: 'freemilk' })
+    expect(routeLane(['claude', 'freemilk'], lit, { claude: 30, deepai: 2 })).toMatchObject({ lane: 'deepai' })
+    expect(routeLane(['claude'], lit, { claude: 30, freemilk: 0 })).toMatchObject({ lane: 'deepai' })
+  })
   it('reports no lane when every lane in the order has its lamp out', () => {
     expect(routeLane(['claude', 'freebuff'], new Set(), {})).toBeNull()
   })

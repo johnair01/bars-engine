@@ -185,7 +185,7 @@ export const LOOP_TOOL_NAMES = new Set<string>(LOOP_TOOLS.map((t) => t.name))
 /** A lane token reads the board and calls the four work loop tools for its own lane; it never writes anything else. */
 export const toolAllowedForWho = (who: Principal, tool: string): boolean => {
   if (who.via === 'lane-token') return READ_ONLY_TOOLS.includes(tool) || LOOP_TOOL_NAMES.has(tool)
-  // A world steward (newcomer or member) also reaches the live-store tools; stewardRefusal holds them to the world.
+  // A world steward (newcomer or member) also reaches world-local tools; stewardRefusal holds them to that world.
   if (isWorldSteward(who) && STEWARD_TOOLS.includes(tool)) return true
   if (who.via === 'oauth' && who.scope === SCOPE_NEWCOMER) return toolAllowedFor(SCOPE_NEWCOMER, tool)
   if (who.via === 'oauth' && who.access === 'member') return memberToolAllowed(tool, who.memberRole)
@@ -319,8 +319,12 @@ export const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture w
   + 'in a pull request. A round starts at pipeline_status and asset_brief, and asset_verify reads the judge receipt '
   + 'before its look posts. A character is composed with compose_sprite, from the parts list_sprite_parts answers: the '
   + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published. '
+  + 'Every piece of work is done by a named worker: call work_begin with ticketId, worker (his name) and summoner (who '
+  + 'called him) before any move. A call with no worker is refused and lists the workers whose past work fits; call one of '
+  + 'them, or name a new one. '
   + 'Play the five basic moves for real: each move is a create_custom_bar (moveType wakeUp, openUp, cleanUp, growUp or showUp, '
-  + 'with `agent` naming you) first, then a log_move against the ticket; a vibeulon is a felt shift only the board owner '
+  + 'with `agent` set to that worker\'s name) first, then a log_move against the ticket with his workSession; a move no '
+  + 'named worker\'s live claim signs is refused; a vibeulon is a felt shift only the board owner '
   + 'awards. See docs/move-protocol.md. Close every move by showing him its charge card: call show_look with the `closingRead.id` '
   + 'that log_move or work_finish answered, or give him `closingRead.url` if your client draws no cards. '
   + LANE_SLOT_RULE + ' work_begin refuses with no_slots_available only at that ceiling, or when the lane usage lamp reports the '

@@ -47,16 +47,16 @@ const FOUR = ['I said no', 'a friend', 'it was quiet', 'it worked']
 const proof = { practiceKey: 'bar-41', outcome: 'tried', fields: FOUR, practice: 'The Inner No', hexagram: 41 }
 
 describe('Commons proof save', () => {
-    it('saves a tried proof as one private BAR and mints three coins once', async () => {
+    it('saves a tried proof as one private BAR and mints nothing (practice earns no vibeulons)', async () => {
         const w = world()
         const r = await saveProof(w.tx, 'p1', proof)
         expect(r).toMatchObject({ ok: true, duplicate: false, minted: PROOF_COIN_COUNT })
         expect(w.bars).toHaveLength(1)
         expect(w.bars[0]).toMatchObject({ creatorId: 'p1', visibility: 'private', rootId: w.bars[0].id })
-        expect(w.vibulons).toHaveLength(3)
-        expect(w.vibulons[0]).toMatchObject({ ownerId: 'p1', originSource: 'practice_proof', originId: w.bars[0].id })
-        expect(w.marks).toHaveLength(3)
-        expect(w.events[0]).toMatchObject({ amount: 3, source: 'practice_proof', questId: w.bars[0].id })
+        expect(PROOF_COIN_COUNT).toBe(0)
+        expect(w.vibulons).toHaveLength(0)
+        expect(w.marks).toHaveLength(0)
+        expect(w.events).toHaveLength(0)
     })
 
     it('the same proof never mints twice, and a second player mints for their own', async () => {
@@ -64,10 +64,10 @@ describe('Commons proof save', () => {
         await saveProof(w.tx, 'p1', proof)
         const again = await saveProof(w.tx, 'p1', { ...proof, fields: ['changed', 'a', 'b', 'c'] })
         expect(again).toMatchObject({ ok: true, duplicate: true, minted: 0 })
-        expect(w.vibulons).toHaveLength(3)
+        expect(w.vibulons).toHaveLength(PROOF_COIN_COUNT)
         expect(w.bars).toHaveLength(1)
         await saveProof(w.tx, 'p2', proof)
-        expect(w.vibulons).toHaveLength(6)
+        expect(w.vibulons).toHaveLength(PROOF_COIN_COUNT * 2)
     })
 
     it('refuses what is not a proof: partial, missing fields, bad key', () => {
@@ -82,7 +82,7 @@ describe('Commons proof save', () => {
     it('does not trust the page for the coin count', async () => {
         const w = world()
         await saveProof(w.tx, 'p1', { ...proof, minted: 99, count: 99 } as never)
-        expect(w.vibulons).toHaveLength(3)
+        expect(w.vibulons).toHaveLength(PROOF_COIN_COUNT)
     })
 })
 
@@ -115,7 +115,7 @@ describe('Commons inventory read', () => {
         const p = (await saveProof(w.tx, 'p1', proof)) as { barId: string }
         await saveItem(w.tx, 'p1', { kind: 'talisman', title: 'Inner No stone', sourceBarId: p.barId })
         const inv = await readInventory(w.tx, 'p1')
-        expect(inv.vibeulons).toBe(3)
+        expect(inv.vibeulons).toBe(PROOF_COIN_COUNT)
         expect(inv.bars).toHaveLength(1)
         expect(inv.items[0]).toMatchObject({ kind: 'talisman', title: 'Inner No stone', sourceBarId: p.barId })
         expect(JSON.stringify(inv)).not.toContain('I said no')

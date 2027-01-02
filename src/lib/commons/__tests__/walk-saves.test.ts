@@ -5,7 +5,7 @@ import type { Tx } from '@/lib/economy/bar-mint'
 type Row = Record<string, unknown>
 /** Just the models the walk save touches: claims, BARs and assets. */
 function world() {
-    const claims: Row[] = [], bars: Row[] = [], assets: Row[] = []
+    const claims: Row[] = [], bars: Row[] = [], assets: Row[] = [], coins: Row[] = []
     let n = 0
     const match = (r: Row, w: Row) => Object.entries(w).every(([k, v]) => r[k] === v)
     const claimOf = (w: { playerId_proofKey: { playerId: string; proofKey: string } }) => claims.find((c) => c.playerId === w.playerId_proofKey.playerId && c.proofKey === w.playerId_proofKey.proofKey)
@@ -19,13 +19,16 @@ function world() {
             create: async ({ data }: { data: Row }) => (bars.push({ ...data, id: `bar${++n}` }), { id: `bar${n}` }),
             update: async ({ where, data }: { where: { id: string }; data: Row }) => Object.assign(bars.find((b) => b.id === where.id)!, data),
         },
+        vibulon: { createMany: async ({ data }: { data: Row[] }) => { coins.push(...data); return { count: data.length } }, findMany: async () => [] },
+        vibulonMark: { createMany: async ({ data }: { data: Row[] }) => ({ count: data.length }) },
+        vibulonEvent: { create: async ({ data }: { data: Row }) => data },
         asset: {
             create: async ({ data }: { data: Row }) => (assets.push({ ...data, id: `a${++n}` }), { id: `a${n}`, metadataJson: data.metadataJson }),
             findFirst: async ({ where }: { where: Row }) => assets.find((a) => match(a, where)) ?? null,
             update: async ({ where, data }: { where: { id: string }; data: Row }) => Object.assign(assets.find((a) => a.id === where.id)!, data),
         },
     } as unknown as Tx
-    return { tx, claims, bars, assets }
+    return { tx, claims, bars, assets, coins }
 }
 const base = { goal: 'p1', bar: 'Finish the offer I keep putting off' }
 
@@ -43,6 +46,12 @@ describe('first-hour walk save', () => {
         expect(r).toMatchObject({ ok: true, created: true, minted: 0, assetId: null })
         expect(w.bars).toHaveLength(1)
         expect(w.bars[0]).toMatchObject({ creatorId: 'p1', visibility: 'private', reward: 0 })
+    })
+    it('mints for finished campaign quests and their milestone once, and never for the walk alone', async () => {
+        const w = world()
+        expect(await saveWalk(w.tx, 'p1', { stage: 'bar', ...base, facts: { 'done.q-clear': 1 } })).toMatchObject({ ok: true, minted: 2 })
+        expect(await saveWalk(w.tx, 'p1', { stage: 'bar', ...base, facts: { 'done.q-clear': 1 } })).toMatchObject({ ok: true, minted: 0 })
+        expect(w.coins).toHaveLength(2)
     })
     it('keeps flat facts for every quest, drops anything else, and only adds to them', async () => {
         expect(cleanFacts({ 'done.q-clear': 1, polarity: 'downward', bad: { a: 1 }, 'x y': 1, t: true, list: [1] })).toEqual({ 'done.q-clear': 1, polarity: 'downward', t: 1 })

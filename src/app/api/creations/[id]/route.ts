@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { changeCreation, readCreation, type CreationStore } from '@/lib/live/player-creations'
+import { changeCreation, keepAtBench, readCreation, type CreationDb } from '@/lib/live/player-creations'
 
 export const dynamic = 'force-dynamic'
 const headers = { 'Cache-Control': 'private, no-store' }
-const store = db as unknown as CreationStore
+const store = db as unknown as CreationDb
 type Context = { params: Promise<{ id: string }> }
 
 export async function GET(_req: Request, { params }: Context) {
@@ -21,6 +21,12 @@ export async function PATCH(req: Request, { params }: Context) {
   const player = await getCurrentPlayer()
   if (!player) return NextResponse.json({ error: 'Sign in required' }, { status: 401, headers })
   const body = await req.json().catch(() => null)
+  if (body?.kind === 'keep') {
+    const { eventId, bench, decided, changed, recipe } = body
+    if (recipe !== undefined && (!recipe || typeof recipe !== 'object' || Array.isArray(recipe))) return NextResponse.json({ error: 'Invalid creation action' }, { status: 400, headers })
+    const kept = await keepAtBench(store, player.id, (await params).id, { eventId, bench, decided, changed, recipe })
+    return NextResponse.json(kept, { status: kept.ok ? 200 : kept.status, headers })
+  }
   if (!body || !(['act', 'collective'].includes(body.kind)) ||
       (body.kind === 'act' && typeof body.eventId !== 'string') ||
       (body.kind === 'collective' && typeof body.shared !== 'boolean'))

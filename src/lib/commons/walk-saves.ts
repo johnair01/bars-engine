@@ -8,9 +8,11 @@
  *   - the walk's progress is one `Asset` (type `first_hour_walk`) whose metadata holds stage, tending step and reflection;
  *   - the made asset is an `Asset` (type `crafted_asset`) linked to the BAR, so it shows in the same inventory;
  *   - `ProofClaim` keys (`walk:first-hour`, `walk:first-hour:asset`) make each of these save once.
- * Progress only moves forward. The walk mints nothing: what a craft earns is not ruled (board row commons-craft-earn-q-1).
+ * Progress only moves forward. Making an asset earns nothing; campaign quests and milestones the walk reports done pay once
+ * each (campaign-completions.ts).
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
+import { awardCompletions } from './campaign-completions'
 
 type Tx = Prisma.TransactionClient | PrismaClient
 
@@ -41,7 +43,7 @@ export type WalkState = {
     asset: { title: string; form: string } | null
     facts: Record<string, string | number>
 }
-export type WalkResult = { ok: true; created: boolean; barId: string; assetId: string | null; walk: WalkState; minted: 0 }
+export type WalkResult = { ok: true; created: boolean; barId: string; assetId: string | null; walk: WalkState; minted: number }
 export type WalkRefusal = { status: 400; error: string }
 
 export const MAX_FACTS = 300
@@ -156,7 +158,8 @@ export async function saveWalk(tx: Tx, playerId: string, raw: WalkInput): Promis
             assetId = had?.assetId ?? null
         }
     }
-    return { ok: true, created, barId, assetId, walk, minted: 0 }
+    const minted = await awardCompletions(tx, playerId, barId, walk.facts)
+    return { ok: true, created, barId, assetId, walk, minted }
 }
 
 /** The player's own walk, to restore it after a reload or on another device. Null when they have not started. */

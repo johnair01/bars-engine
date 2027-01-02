@@ -219,5 +219,69 @@ class SignIn(unittest.TestCase):
             self.assertEqual(q.sign_in(), (q.BOARD, 'x'))
 
 
+
+class GitHubCounts(unittest.TestCase):
+    """A chat with no council key gets the count from a GitHub run."""
+    LOG = '\n'.join('2027-01-01T20:48:0%d.1Z %s' % (i, line) for i, line in enumerate(
+        ['setup', q.BEGIN, '#1 counts: PR 1', '', '1 of 5. Under: nothing ships. Stop here.', q.END, 'cleanup']))
+
+    def ask(self, *answers, log=LOG, conclusion='success', tries=40):
+        """ask_github over run lists given in turn; the last one repeats. Counts how often a run was started."""
+        left, started = list(answers), []
+        def read(path):
+            if path.endswith('/jobs'):
+                self.asked = int(path.split('/')[-2])
+                return {'jobs': [{'name': 'queue', 'id': 1, 'conclusion': 'success'}, {'name': 'ship-queue', 'id': 2, 'conclusion': conclusion}]}
+            return {'workflow_runs': left.pop(0) if len(left) > 1 else left[0]}
+        return q.ask_github('--join', read, lambda: started.append(1), lambda job: log, lambda _: None, tries), started
+
+    @staticmethod
+    def made(run_id, status='completed', conclusion='success'):
+        return {'id': run_id, 'status': status, 'conclusion': conclusion}
+
+    def test_it_starts_one_run_waits_for_it_and_answers_its_words(self):
+        old = self.made(7)
+        (said, good), started = self.ask([old], [old], [self.made(8, 'queued', None), old], [self.made(8), old])
+        self.assertEqual((said, good, len(started), self.asked), ('#1 counts: PR 1\n\n1 of 5. Under: nothing ships. Stop here.', True, 1, 8))
+
+    def test_a_run_another_chat_replaced_is_not_the_answer(self):
+        self.ask([], [self.made(8, conclusion='cancelled'), self.made(9)])
+        self.assertEqual(self.asked, 9)
+
+    def test_an_old_run_never_answers(self):
+        with self.assertRaises(q.Refused):
+            self.ask([self.made(7)], tries=3)
+
+    def test_a_log_with_no_count_is_refused(self):
+        with self.assertRaises(q.Refused):
+            self.ask([], [self.made(8)], log='2027-01-01T00:00:00Z boom', conclusion='failure')
+
+    def closed(self, tool, args):
+        raise refusal(401)
+
+    def test_main_gives_github_s_answer_and_its_exit(self):
+        with mock.patch.dict(q.os.environ, {}, clear=True):
+            for counted, code in ((True, 0), (False, 1)):
+                with mock.patch.object(q, 'ask_github', lambda mode: ('5 of 5. FULL', counted)):
+                    got, text, _ = run('--join', self.closed)
+                self.assertEqual(got, code)
+                self.assertIn('5 of 5. FULL', text)
+
+    def test_when_github_cannot_count_either_it_is_unknown_and_fails(self):
+        def nobody(mode):
+            raise q.Refused('no')
+        with mock.patch.dict(q.os.environ, {}, clear=True), mock.patch.object(q, 'ask_github', nobody):
+            code, text, _ = run('--join', self.closed)
+        self.assertEqual(code, 1)
+        self.assertIn('whats_next', text)
+        self.assertIn('UNKNOWN', text)
+
+    def test_the_github_job_never_asks_itself(self):
+        def loop(mode):
+            raise AssertionError('asked itself')
+        with mock.patch.dict(q.os.environ, {'GITHUB_ACTIONS': 'true'}, clear=True), mock.patch.object(q, 'ask_github', loop):
+            self.assertEqual(run('--apply', self.closed)[0], 1)
+
+
 if __name__ == '__main__':
     unittest.main()

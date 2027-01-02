@@ -5,7 +5,7 @@
 import { db } from '@/lib/db'
 import { draftWhere, unplacedPersonalQuestWhere } from '@/lib/vault-queries'
 
-const DEFAULT_MAX_PRIVATE_DRAFTS = 100
+const DEFAULT_MAX_PRIVATE_DRAFTS = 200
 const DEFAULT_MAX_UNPLACED_QUESTS = 50
 
 /** @internal exported for tests */

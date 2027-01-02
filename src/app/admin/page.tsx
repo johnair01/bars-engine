@@ -93,7 +93,6 @@ export default async function AdminDashboard() {
                     <NavLink href="/admin/book-tour-help" label="Book Tour help offers" />
                     <NavLink href="/admin/docs" label="Documentation" />
                     <NavLink href="/admin/backlog" label="Spec backlog" />
-                    <NavLink href="/lobby" label="Lobby" external />
                 </Section>
             </div>
 

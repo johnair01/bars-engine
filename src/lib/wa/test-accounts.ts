@@ -12,12 +12,7 @@ export const TEST_EMAIL_DOMAIN = '@test.invalid'
 
 export function isTestAccountEmail(email: string): boolean {
   const value = email.trim().toLowerCase()
-  return (
-    value.startsWith(TEST_EMAIL_PREFIX) &&
-    value.endsWith(TEST_EMAIL_DOMAIN) &&
-    value.length > TEST_EMAIL_PREFIX.length + TEST_EMAIL_DOMAIN.length &&
-    !value.slice(0, -TEST_EMAIL_DOMAIN.length).includes('@')
-  )
+  return /^wa-test-[a-f0-9]+@test\.invalid$/.test(value)
 }
 
 export type NewTestAccount = { tag: string; email: string; password: string; name: string; inviteToken: string }
@@ -30,5 +25,25 @@ export function newTestAccount(): NewTestAccount {
     password: randomBytes(12).toString('base64url'),
     name: `WA Test ${tag.slice(0, 4)}`,
     inviteToken: `${TEST_EMAIL_PREFIX}${tag}`,
+  }
+}
+
+/** Match only the original synthetic player/invite, never a lookalike account or another player. */
+export function generatedTestPlayerBinding(email: string, playerId: string) {
+  return {
+    id: playerId,
+    creatorType: 'human',
+    contactType: 'email',
+    contactValue: email,
+    invite: {
+      is: {
+        token: email.slice(0, -TEST_EMAIL_DOMAIN.length),
+        status: 'used',
+        uses: 1,
+        maxUses: 1,
+        preassignedRoleKey: null,
+        forgerId: null,
+      },
+    },
   }
 }
